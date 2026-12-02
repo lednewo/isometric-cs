@@ -43,7 +43,13 @@ const CONFIG = Object.freeze({
   // Som: atravessa paredes. Um passo a cada `stepDistance` andados.
   stepDistance: 1.4,
   stepHearRange: 9,
-  shotHearRange: 15,
+  shotHearRange: 15, // padrão; cada arma tem o seu alcance de som (WEAPONS.sound)
+  // Andar devagar (Shift / botão ANDAR): sem som de passo, mais lento e
+  // com só uma parte da imprecisão por movimento.
+  walkSpeed: 0.55,
+  walkInaccuracy: 0.35,
+  // Bots que ouvem um inimigo viram para o som por alguns segundos.
+  botHearMemory: 3,
   botReaction: 0.45,
   botTurnRate: 7,
   botSpread: 0.075,
@@ -91,17 +97,17 @@ const AGENT_NAMES = { faisca: 'Faísca', arpao: 'Arpão', aurora: 'Aurora', nevo
 // interval = 1 / cadência; pellets > 1 = escopeta (dano por bago).
 const WEAPONS = Object.freeze({
   // Sparrow e Wasp trocaram os status: a Wasp é mais cara, então é a mais forte.
-  sparrow: { name: 'Sparrow', cat: 'pistol', price: 0, damage: 18, interval: 0.111, range: 8, mag: 8, reserve: 16, reload: 1.5, spread: 0.06, moveSpread: 1, tier: 0 },
-  wasp: { name: 'Wasp', cat: 'pistol', price: 450, damage: 26, interval: 0.25, range: 10, mag: 10, reserve: 20, reload: 1.5, spread: 0.03, moveSpread: 1, tier: 1 },
-  deadeye: { name: 'Deadeye', cat: 'pistol', price: 800, damage: 55, interval: 0.625, range: 16, mag: 8, reserve: 8, reload: 2, spread: 0.02, moveSpread: 1, tier: 2 },
-  rattler: { name: 'Rattler', cat: 'smg', price: 950, damage: 22, interval: 0.083, range: 9, mag: 25, reserve: 50, reload: 2, spread: 0.05, moveSpread: 1, tier: 3 },
-  hurricane: { name: 'Hurricane', cat: 'smg', price: 1600, damage: 25, interval: 0.077, range: 12, mag: 25, reserve: 50, reload: 2.2, spread: 0.04, moveSpread: 1, tier: 4 },
-  warden: { name: 'Warden', cat: 'rifle', price: 2200, damage: 40, interval: 0.222, range: 20, mag: 30, reserve: 60, reload: 2.2, spread: 0.02, moveSpread: 1, tier: 5 },
-  tempest: { name: 'Tempest', cat: 'rifle', price: 2900, damage: 36, interval: 0.111, range: 18, mag: 30, reserve: 60, reload: 2.4, spread: 0.035, moveSpread: 1, tier: 6 },
-  mule: { name: 'Mule', cat: 'shotgun', price: 900, damage: 9, pellets: 12, interval: 0.91, range: 5, mag: 5, reserve: 10, reload: 2.5, spread: 0.22, moveSpread: 1, tier: 2 },
-  thunder: { name: 'Thunder', cat: 'shotgun', price: 1850, damage: 7, pellets: 10, interval: 0.333, range: 6, mag: 5, reserve: 10, reload: 2.5, spread: 0.2, moveSpread: 1, tier: 4 },
-  falcon: { name: 'Falcon', cat: 'sniper', price: 1100, damage: 50, interval: 1, range: 30, mag: 1, reserve: 10, reload: 2.5, spread: 0.008, moveSpread: 1, tier: 3 },
-  leviathan: { name: 'Leviathan', cat: 'sniper', price: 4700, damage: 150, interval: 1.67, range: 60, mag: 1, reserve: 5, reload: 3, spread: 0.005, moveSpread: 1, tier: 6 },
+  sparrow: { name: 'Sparrow', cat: 'pistol', price: 0, damage: 18, interval: 0.111, range: 8, mag: 8, reserve: 16, reload: 1.5, spread: 0.06, moveSpread: 1, sound: 12, tier: 0 },
+  wasp: { name: 'Wasp', cat: 'pistol', price: 450, damage: 26, interval: 0.25, range: 10, mag: 10, reserve: 20, reload: 1.5, spread: 0.03, moveSpread: 1, sound: 12, tier: 1 },
+  deadeye: { name: 'Deadeye', cat: 'pistol', price: 800, damage: 55, interval: 0.625, range: 16, mag: 8, reserve: 8, reload: 2, spread: 0.02, moveSpread: 1, sound: 15, tier: 2 },
+  rattler: { name: 'Rattler', cat: 'smg', price: 950, damage: 22, interval: 0.083, range: 9, mag: 25, reserve: 50, reload: 2, spread: 0.05, moveSpread: 1, sound: 13, tier: 3 },
+  hurricane: { name: 'Hurricane', cat: 'smg', price: 1600, damage: 25, interval: 0.077, range: 12, mag: 25, reserve: 50, reload: 2.2, spread: 0.04, moveSpread: 1, sound: 14, tier: 4 },
+  warden: { name: 'Warden', cat: 'rifle', price: 2200, damage: 40, interval: 0.222, range: 20, mag: 30, reserve: 60, reload: 2.2, spread: 0.02, moveSpread: 1, sound: 16, tier: 5 },
+  tempest: { name: 'Tempest', cat: 'rifle', price: 2900, damage: 36, interval: 0.111, range: 18, mag: 30, reserve: 60, reload: 2.4, spread: 0.035, moveSpread: 1, sound: 16, tier: 6 },
+  mule: { name: 'Mule', cat: 'shotgun', price: 900, damage: 9, pellets: 12, interval: 0.91, range: 5, mag: 5, reserve: 10, reload: 2.5, spread: 0.22, moveSpread: 1, sound: 15, tier: 2 },
+  thunder: { name: 'Thunder', cat: 'shotgun', price: 1850, damage: 7, pellets: 10, interval: 0.333, range: 6, mag: 5, reserve: 10, reload: 2.5, spread: 0.2, moveSpread: 1, sound: 15, tier: 4 },
+  falcon: { name: 'Falcon', cat: 'sniper', price: 1100, damage: 50, interval: 1, range: 30, mag: 1, reserve: 10, reload: 2.5, spread: 0.008, moveSpread: 1, sound: 20, tier: 3 },
+  leviathan: { name: 'Leviathan', cat: 'sniper', price: 4700, damage: 150, interval: 1.67, range: 60, mag: 1, reserve: 5, reload: 3, spread: 0.005, moveSpread: 1, sound: 24, tier: 6 },
 });
 // Coletes: absorvem o dano antes da vida.
 const ARMORS = Object.freeze({
@@ -1435,13 +1441,14 @@ function tryFire(world, round, a, rng, spread) {
   a.cooldown = w.interval;
   // Desvio da arma; andando, soma a imprecisão por movimentação (IMP).
   const dev = spread + w.spread
-    + (a.moving ? CONFIG.moveInaccuracy * CONFIG.moveSpreadMax * (w.moveSpread || 1) : 0);
+    + (a.moving ? CONFIG.moveInaccuracy * (a.walking ? CONFIG.walkInaccuracy : 1)
+      * CONFIG.moveSpreadMax * (w.moveSpread || 1) : 0);
   // Escopeta: vários bagos, cada um com o próprio desvio.
   for (let i = 0; i < (w.pellets || 1); i++) {
     const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * dev);
     if (i < 3) {
       round.events.push({
-        type: 'shot', id: a.id, shooterId: a.id, pellet: i, team: a.team, x0: a.x, y0: a.y,
+        type: 'shot', id: a.id, shooterId: a.id, pellet: i, team: a.team, x0: a.x, y0: a.y, hear: w.sound,
         x1: a.x + shot.dx * shot.dist, y1: a.y + shot.dy * shot.dist,
       });
     }
@@ -1551,13 +1558,25 @@ function visionShape(world, x, y, angle, halfFov, range, arcStep = 0.04) {
   return pts;
 }
 
+/** Bots que ouvem um passo ou tiro inimigo (sem ver) guardam de onde veio. */
+function botsHear(world, round, from) {
+  for (let i = from; i < round.events.length; i++) {
+    const ev = round.events[i];
+    if (ev.type !== 'step' && !(ev.type === 'shot' && !ev.pellet)) continue;
+    for (const b of round.agents) {
+      if (!b.alive || !b.bot || !hearsSound(world, round, b, ev)) continue;
+      b.bot.heard = { x: ev.type === 'shot' ? ev.x0 : ev.x, y: ev.type === 'shot' ? ev.y0 : ev.y, t: round.elapsed };
+    }
+  }
+}
+
 /**
  * `listener` ouve o evento de som (`shot` ou `step`) sem ver quem o fez?
  * Som atravessa parede; só conta inimigo fora da visão da equipe.
  */
 function hearsSound(world, round, listener, ev) {
   if (!listener || ev.team === listener.team) return false;
-  const range = ev.type === 'shot' ? CONFIG.shotHearRange : ev.type === 'step' ? CONFIG.stepHearRange : 0;
+  const range = ev.type === 'shot' ? ev.hear || CONFIG.shotHearRange : ev.type === 'step' ? CONFIG.stepHearRange : 0;
   const x = ev.type === 'shot' ? ev.x0 : ev.x;
   const y = ev.type === 'shot' ? ev.y0 : ev.y;
   if (Math.hypot(x - listener.x, y - listener.y) > range) return false;
@@ -1615,8 +1634,10 @@ function applyPlayer(world, round, a, input, dt, rng) {
   if (a.equipped && !canUseAbility(round, a, a.equipped)) a.equipped = null;
   const mag = Math.min(1, Math.hypot(mx, my));
   a.moving = !a.wantsAction && mag > 0.05;
+  a.walking = a.moving && !!input.walk;
   if (a.moving) {
-    const k = (CONFIG.playerSpeed * speedMul(round, a) * dt * mag) / Math.hypot(mx, my);
+    const walk = a.walking ? CONFIG.walkSpeed : 1;
+    const k = (CONFIG.playerSpeed * speedMul(round, a) * walk * dt * mag) / Math.hypot(mx, my);
     moveAgent(world, a, mx * k, my * k);
   }
   if (!input.fire) a.fireLock = false;
@@ -1710,12 +1731,15 @@ function chooseBotGoal(world, round, a, rng) {
 // Para onde um bot parado olha: o lado de onde o inimigo costuma vir.
 const WATCH_POINTS = Object.freeze({ attack: { x: 24, y: 3 }, defense: { x: 24, y: 28 } });
 
-function followPath(world, a, dt) {
+function followPath(world, round, a, dt) {
   const b = a.bot;
   a.moving = false;
   if (!b.path || b.pathIdx >= b.path.length) {
-    const w = WATCH_POINTS[a.team];
-    a.angle = rotateToward(a.angle, Math.atan2(w.y - a.y, w.x - a.x), CONFIG.botTurnRate * 0.3 * dt);
+    // Parado: olha para o último som inimigo que ouviu; senão, para o
+    // lado de onde o inimigo costuma vir.
+    const heard = b.heard && round.elapsed - b.heard.t < CONFIG.botHearMemory ? b.heard : null;
+    const w = heard || WATCH_POINTS[a.team];
+    a.angle = rotateToward(a.angle, Math.atan2(w.y - a.y, w.x - a.x), CONFIG.botTurnRate * (heard ? 0.8 : 0.3) * dt);
     return;
   }
   let wp = b.path[b.pathIdx];
@@ -1744,6 +1768,9 @@ function updateBot(world, round, a, dt, rng) {
         b.targetId = enemy.id;
         // Quem está parado "segurando o ângulo" reage mais rápido.
         b.reaction = CONFIG.botReaction * (0.7 + rng() * 0.6) * (a.moving ? 1.25 : 0.7);
+        // Já esperava o inimigo ali (ouviu o som): reage mais rápido.
+        const h = b.heard;
+        if (h && round.elapsed - h.t < CONFIG.botHearMemory && Math.hypot(enemy.x - h.x, enemy.y - h.y) < 4) b.reaction *= 0.6;
       }
       round.intel[a.team] = { x: enemy.x, y: enemy.y, t: round.elapsed };
     } else {
@@ -1789,7 +1816,7 @@ function updateBot(world, round, a, dt, rng) {
     return;
   }
   if (a.ammo < weaponOf(a).mag * 0.4) startReload(a);
-  followPath(world, a, dt);
+  followPath(world, round, a, dt);
 }
 
 function separateAgents(world, round) {
@@ -1908,7 +1935,7 @@ function stepRound(world, round, dt, input, rng) {
     world.barrierOn = true;
     for (const a of round.agents) {
       if (!a.alive || a.team !== 'defense') continue;
-      if (a.isPlayer) applyPlayer(world, round, a, { move: input.move, aim: input.aim }, dt, rng);
+      if (a.isPlayer) applyPlayer(world, round, a, { move: input.move, aim: input.aim, walk: input.walk }, dt, rng);
       else updateBot(world, round, a, dt, rng);
     }
     separateAgents(world, round);
@@ -1930,6 +1957,7 @@ function stepRound(world, round, dt, input, rng) {
     return;
   }
   world.barrierOn = false;
+  const soundFrom = round.events.length; // sons deste passo: os bots ouvem
   round.elapsed += dt;
   if (round.bomb.state !== 'planted') round.time = Math.max(0, round.time - dt);
   for (const a of round.agents) {
@@ -1956,15 +1984,18 @@ function stepRound(world, round, dt, input, rng) {
     const py = a.y;
     if (a.isPlayer) applyPlayer(world, round, a, input, dt, rng);
     else if (a.bot) updateBot(world, round, a, dt, rng);
-    // Passos: quem anda faz barulho (só o deslocamento próprio, não o empurrão).
-    if (a.moving) {
+    // Passos: quem corre faz barulho (só o deslocamento próprio, não o
+    // empurrão). Andando devagar (Shift / ANDAR) não sai som.
+    if (a.moving && !a.walking) {
       a.stepAcc += Math.hypot(a.x - px, a.y - py);
       if (a.stepAcc >= CONFIG.stepDistance) {
         a.stepAcc -= CONFIG.stepDistance;
+        a.lastStepAt = round.elapsed;
         round.events.push({ type: 'step', id: a.id, team: a.team, x: a.x, y: a.y });
       }
     }
   }
+  botsHear(world, round, soundFrom);
   separateAgents(world, round);
   updateAbilities(world, round, dt, rng);
   if (round.mode === 'training') updateDummies(round);
@@ -2036,6 +2067,7 @@ const groundPlane = typeof THREE !== 'undefined' ? new THREE.Plane(new THREE.Vec
 
 const labels = {
   you: 'Você',
+  walk: 'ANDAR',
   plant: 'PLANTAR',
   defuse: 'DESARMAR',
   planting: 'Plantando a bomba…',
@@ -2100,6 +2132,7 @@ const input = {
   reload: false,
   drop: false,
   ability: null,
+  walkToggle: false, // botão ANDAR (toque liga/desliga); no PC, segurar Shift
   keys: new Set(),
   mouse: null,
   pointers: new Map(),
@@ -2184,6 +2217,7 @@ function setWorld(rows, training) {
     });
   }
   buildMap();
+  minimapBase = null; // o minimapa redesenha o mapa novo
 }
 
 function buildMap() {
@@ -2665,6 +2699,8 @@ function initializeScene() {
   hud.blind = document.getElementById('hud-blind');
   hud.dmg = document.getElementById('hud-dmg');
   hud.shop = document.getElementById('hud-shop');
+  hud.walk = document.getElementById('btn-walk');
+  hud.minimap = document.getElementById('hud-minimap');
   for (const team of TEAMS) {
     hud['alive-' + team].innerHTML = '<span></span>'.repeat(5);
   }
@@ -2743,6 +2779,7 @@ function frame(now) {
   }
   syncScene(dt);
   updateHud();
+  drawMinimap(now);
   renderer.render(scene, camera);
 }
 
@@ -2765,7 +2802,7 @@ function drainEvents() {
       if (firstPellet) {
         const listener = focusAgent();
         const own = !!source && source.isPlayer;
-        playWorldSound('shot', ev.x0, ev.y0, listener, CONFIG.shotHearRange * 1.6,
+        playWorldSound('shot', ev.x0, ev.y0, listener, (ev.hear || CONFIG.shotHearRange) * 1.6,
           own ? AUDIO.ownShotVolume : AUDIO.shotVolume);
       }
       if (ev.type === 'shot' && seen) spawnTracer(ev);
@@ -3392,6 +3429,117 @@ function formatTime(t) {
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
 
+// ── Minimapa ────────────────────────────────────────────────────────
+// Visto na mesma rotação da câmera (o mapa fica em losango): "para cima"
+// no minimapa é "para cima" na tela. Seta verde = você; setas azuis = os
+// aliados vivos; bomba: o ataque vê sempre, a defesa só depois de plantada.
+// Círculo em volta de você = o alcance em que os inimigos ouvem seus passos.
+let minimapBase = null;
+let minimapAt = 0;
+const MINI = { size: 150, pad: 6 };
+
+function miniPoint(x, y) {
+  const w = world;
+  const span = (w.width + w.height) / Math.SQRT2;
+  const k = (MINI.size - 2 * MINI.pad) / span;
+  return {
+    x: MINI.pad + ((x - y) / Math.SQRT2 + w.height / Math.SQRT2) * k,
+    y: MINI.pad + ((x + y) / Math.SQRT2) * k,
+    k,
+  };
+}
+
+function buildMinimapBase() {
+  const c = document.createElement('canvas');
+  c.width = c.height = MINI.size * 2;
+  const g = c.getContext('2d');
+  g.scale(2, 2);
+  const corner = (x, y) => miniPoint(x, y);
+  for (let ty = 0; ty < world.height; ty++) {
+    for (let tx = 0; tx < world.width; tx++) {
+      const ch = world.rows[ty][tx];
+      const solid = world.solid[ty * world.width + tx] === 1;
+      if (solid && ch === '#') continue; // parede de fora: transparente
+      g.fillStyle = solid ? '#3a4250' : ch === 'A' || ch === 'B' ? '#6b3a2a' : '#8b95a3';
+      const a = corner(tx, ty); const b = corner(tx + 1, ty); const d = corner(tx + 1, ty + 1); const e = corner(tx, ty + 1);
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(d.x, d.y); g.lineTo(e.x, e.y); g.closePath();
+      g.fill();
+      g.lineWidth = 0.6; g.strokeStyle = g.fillStyle; g.stroke(); // sem frestas entre os tiles
+    }
+  }
+  g.font = '700 10px "Chakra Petch", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const site of ['A', 'B']) {
+    const tiles = world.sites[site];
+    if (!tiles.length) continue;
+    const cx = tiles.reduce((s, t) => s + t.x + 0.5, 0) / tiles.length;
+    const cy = tiles.reduce((s, t) => s + t.y + 0.5, 0) / tiles.length;
+    const pt = miniPoint(cx, cy);
+    g.fillStyle = '#ffd9c8';
+    g.fillText(site, pt.x, pt.y);
+  }
+  return c;
+}
+
+function miniArrow(g, a, color) {
+  const pt = miniPoint(a.x, a.y);
+  // Direção do mundo para a tela (mesma rotação do mapa).
+  const dx = (Math.cos(a.angle) - Math.sin(a.angle)) / Math.SQRT2;
+  const dy = (Math.cos(a.angle) + Math.sin(a.angle)) / Math.SQRT2;
+  const ang = Math.atan2(dy, dx);
+  g.save();
+  g.translate(pt.x, pt.y);
+  g.rotate(ang);
+  g.beginPath();
+  g.moveTo(6, 0); g.lineTo(-4, -4.2); g.lineTo(-1.8, 0); g.lineTo(-4, 4.2); g.closePath();
+  g.fillStyle = color; g.fill();
+  g.lineWidth = 1; g.strokeStyle = '#0b0d10'; g.stroke();
+  g.restore();
+}
+
+function drawMinimap(now) {
+  const el = hud.minimap;
+  if (!el || !round || !world) return;
+  if (now - minimapAt < 66) return; // ~15 quadros por segundo bastam
+  minimapAt = now;
+  if (!minimapBase) minimapBase = buildMinimapBase();
+  if (el.width !== MINI.size * 2) { el.width = el.height = MINI.size * 2; }
+  const g = el.getContext('2d');
+  g.setTransform(2, 0, 0, 2, 0, 0);
+  g.clearRect(0, 0, MINI.size, MINI.size);
+  g.drawImage(minimapBase, 0, 0, MINI.size, MINI.size);
+  const player = round.agents.find((a) => a.isPlayer);
+  const side = player ? player.team : round.playerSide;
+  // Passos: enquanto você faz barulho, o círculo mostra até onde se ouve.
+  if (player && player.alive && player.lastStepAt != null && round.elapsed - player.lastStepAt < 0.6) {
+    const pt = miniPoint(player.x, player.y);
+    const fade = 1 - (round.elapsed - player.lastStepAt) / 0.6;
+    g.beginPath();
+    g.arc(pt.x, pt.y, CONFIG.stepHearRange * pt.k, 0, Math.PI * 2);
+    g.fillStyle = `rgba(255, 90, 78, ${0.12 * fade})`; g.fill();
+    g.lineWidth = 1.5; g.strokeStyle = `rgba(255, 90, 78, ${0.85 * fade})`; g.stroke();
+  }
+  // Bomba: o ataque sabe onde está; a defesa só vê depois de plantada.
+  const bomb = round.bomb;
+  if (bomb.state !== 'none' && bomb.state !== 'exploded' && (side === 'attack' || bomb.state === 'planted' || bomb.state === 'defused')) {
+    const carrier = bomb.state === 'carried' ? round.agents.find((a) => a.id === bomb.carrierId) : null;
+    const bx = carrier ? carrier.x : bomb.x;
+    const by = carrier ? carrier.y : bomb.y;
+    const pt = miniPoint(bx, by);
+    const blink = bomb.state === 'planted' ? 0.55 + 0.45 * Math.sin(now / 140) : 1;
+    g.save(); g.translate(pt.x, pt.y + (carrier ? -7 : 0)); g.rotate(Math.PI / 4);
+    g.fillStyle = bomb.state === 'defused' ? '#3fd0c9' : `rgba(255, 70, 60, ${blink})`;
+    g.fillRect(-3.2, -3.2, 6.4, 6.4);
+    g.lineWidth = 1; g.strokeStyle = '#0b0d10'; g.strokeRect(-3.2, -3.2, 6.4, 6.4);
+    g.restore();
+  }
+  for (const a of round.agents) {
+    if (!a.alive || a.isPlayer || a.dummy || a.team !== side) continue;
+    miniArrow(g, a, '#4aa8ff');
+  }
+  if (player && player.alive) miniArrow(g, player, '#3ee06b');
+}
+
 function updateHud() {
   if (!round) return;
   const bomb = round.bomb;
@@ -3528,6 +3676,10 @@ function bindInput() {
   hold(hud.action, () => { input.action = true; }, () => { input.action = false; });
   hold(hud.reload, () => { input.reload = true; }, () => {});
   hold(hud.drop, () => { input.drop = true; }, () => {});
+  hold(hud.walk, () => {
+    input.walkToggle = !input.walkToggle;
+    hud.walk.classList.toggle('on', input.walkToggle);
+  }, () => {});
   // Barra de habilidades: toque no botão usa na direção da mira.
   hud.abilities.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -3664,7 +3816,9 @@ function readInput() {
   const mag = Math.hypot(move.x, move.y);
   if (mag > 1) { move.x /= mag; move.y /= mag; }
   // Teclado: Q/E/C/X habilidades; F planta/desarma.
-  return { move, aim, fire, action: input.action || k.has('KeyF'), reload: input.reload, drop: input.drop, ability: input.ability };
+  // Andar devagar e sem som: segurar Shift, ou o botão ANDAR ligado.
+  const walk = input.walkToggle || k.has('ShiftLeft') || k.has('ShiftRight');
+  return { move, aim, fire, walk, action: input.action || k.has('KeyF'), reload: input.reload, drop: input.drop, ability: input.ability };
 }
 
 // ── Comandos Flutter → JS (validam tudo, ignoram o desconhecido) ────
@@ -3760,6 +3914,8 @@ function setLabels(payload) {
   if (hud.scoreBtn) hud.scoreBtn.setAttribute('aria-label', labels.scoreButton);
   if (hud.shopBtn) hud.shopBtn.setAttribute('aria-label', labels.shopButton);
   if (hud.drop) hud.drop.textContent = labels.dropBomb;
+  const walkLabel = document.getElementById('btn-walk-label');
+  if (walkLabel) walkLabel.textContent = labels.walk;
   if (scoreOpen) renderScoreboard();
   if (shopOpen) renderShop();
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);

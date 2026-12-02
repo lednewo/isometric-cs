@@ -667,6 +667,10 @@
     "@hudDropBomb": {
         "description": "Isometric CS game text"
     },
+    "hudWalk": "WALK",
+    "@hudWalk": {
+        "description": "Isometric CS game text: button to walk silently"
+    },
     "hudBombPickup": "Walk over the bomb to pick it up",
     "@hudBombPickup": {
         "description": "Isometric CS game text"

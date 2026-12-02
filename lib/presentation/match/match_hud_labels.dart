@@ -47,6 +47,7 @@ Map<String, String> hudLabels(AppLocalizations l10n) => {
   'armorHeavy': l10n.hudArmorHeavy,
   'armor': l10n.hudArmor,
   'dropBomb': l10n.hudDropBomb,
+  'walk': l10n.hudWalk,
   'bombPickup': l10n.hudBombPickup,
   'shopAbilities': l10n.hudShopAbilities,
   'abilityReady': l10n.hudAbilityReady,

@@ -17,7 +17,7 @@ vm.runInNewContext(
     '\n;this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
-    ' canSee, clearSight, visibleToTeam, visionShape, hearsSound, fovOf, wallCorners, SOLID_TILES, FLOOR_TILES,' +
+    ' canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, wallCorners, SOLID_TILES, FLOOR_TILES,' +
     ' ensureStats, recordKill, rankSquad, killAgent,' +
     ' awardRound, startRoundEconomy,' +
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
@@ -495,6 +495,39 @@ test('som: ouve inimigo fora da visão, através da parede, dentro do alcance', 
   // Inimigo à vista: não vira som (a cena desenha o traçante).
   enemy.x = 23.5; enemy.y = 18.5; me.angle = -Math.PI / 2;
   assert.equal(g.hearsSound(world, round, me, { ...step, x: enemy.x, y: enemy.y }), false);
+});
+
+test('andar (Shift / ANDAR): mais devagar, sem som de passo e menos imprecisão', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  me.x = 23.5; me.y = 25.5;
+  round.events.length = 0;
+  for (let i = 0; i < 20; i++) g.stepRound(world, round, 0.05, { move: { x: 0, y: -1 }, walk: true }, seeded(1));
+  assert.equal(round.events.filter((e) => e.type === 'step' && e.id === me.id).length, 0, 'andando não faz barulho');
+  const walked = 25.5 - me.y;
+  assert.ok(Math.abs(walked - g.CONFIG.playerSpeed * g.CONFIG.walkSpeed) < 0.2, 'andou ' + walked);
+  assert.equal(me.walking, true);
+  assert.ok(g.CONFIG.walkInaccuracy < 1);
+});
+
+test('som de tiro: cada arma tem o seu alcance e os bots inimigos ouvem', () => {
+  for (const w of Object.values(g.WEAPONS)) assert.ok(w.sound >= 10, w.name);
+  assert.ok(g.WEAPONS.leviathan.sound > g.WEAPONS.sparrow.sound);
+  const round = liveRound('attack');
+  const me = player(round);
+  me.weapon = 'tempest'; me.ammo = 30; me.cooldown = 0;
+  for (const a of round.agents) if (a.team === 'attack' && !a.isPlayer) { a.x = 3.5; a.y = 28.5; a.angle = Math.PI; }
+  const bot = round.agents.find((x) => x.team === 'defense');
+  for (const a of round.agents) if (a.team === 'defense' && a !== bot) { a.x = 44.5; a.y = 3.5; }
+  bot.x = 23.5; bot.y = 20.5; bot.angle = -Math.PI / 2; // de costas para a parede
+  me.x = 28.5; me.y = 20.5; me.angle = 0; // atrás da parede leste, atirando para longe
+  const from = round.events.length;
+  g.tryFire(world, round, me, seeded(2), 0);
+  const shot = round.events.find((e) => e.type === 'shot' && e.id === me.id);
+  assert.equal(shot.hear, g.WEAPONS.tempest.sound);
+  g.botsHear(world, round, from);
+  assert.ok(bot.bot.heard, 'o bot ouviu o tiro');
+  assert.deepEqual([bot.bot.heard.x, bot.bot.heard.y], [me.x, me.y]);
 });
 
 test('mapa: só tiles conhecidos; sólidos bloqueiam e chão não', () => {

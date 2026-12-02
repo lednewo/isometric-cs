@@ -67,7 +67,14 @@ function loadScene(options = {}) {
   const ctx2d = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } });
   const document = {
     hidden: false,
-    getElementById: (id) => elements[id] || (elements[id] = fakeElement()),
+    getElementById: (id) => {
+      if (!elements[id]) {
+        elements[id] = fakeElement();
+        // O minimapa é um <canvas> de verdade na página.
+        if (id === 'hud-minimap') elements[id].getContext = () => ctx2d;
+      }
+      return elements[id];
+    },
     createElement: (tag) => {
       const el = fakeElement();
       if (tag === 'canvas') el.getContext = () => ctx2d;
@@ -189,6 +196,38 @@ test('round com o jogador andando usa os modelos dos agentes sem erro', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 2, playerSide: 'attack' });
   s.pump(200);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('minimapa: setas do time, bomba para o ataque e círculo dos passos', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 2, playerSide: 'attack' });
+  s.pump(30);
+  const out = s.run(`(() => {
+    const calls = { arc: 0, fill: 0 };
+    const g = hud.minimap.getContext('2d');
+    g.arc = () => { calls.arc++; };
+    g.fill = () => { calls.fill++; };
+    const me = round.agents.find((a) => a.isPlayer);
+    me.alive = true;
+    me.lastStepAt = null;
+    minimapAt = -1e9; drawMinimap(1e9);
+    const quiet = calls.arc;
+    me.lastStepAt = round.elapsed;
+    minimapAt = -1e9; drawMinimap(2e9);
+    const allies = round.agents.filter((a) => a.alive && a.team === me.team && !a.isPlayer).length;
+    return { quiet, noisy: calls.arc, fills: calls.fill, allies, base: !!minimapBase };
+  })()`);
+  assert.equal(out.base, true);
+  assert.equal(out.quiet, 0, 'parado: sem círculo');
+  assert.equal(out.noisy, 1, 'fazendo barulho: um círculo');
+  // Setas dos aliados + a sua + a bomba (o ataque vê) + o círculo.
+  assert.ok(out.fills >= out.allies + 1, 'fills: ' + out.fills);
+  // Shift anda sem som.
+  s.run("input.keys.add('ShiftLeft')");
+  assert.equal(s.run('readInput().walk'), true);
+  s.run("input.keys.delete('ShiftLeft')");
+  assert.equal(s.run('readInput().walk'), false);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 

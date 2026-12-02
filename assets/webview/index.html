@@ -85,6 +85,15 @@
       #btn-drop { height: 40px; padding: 0 12px; border-radius: 8px; display: none; font-size: 11px; letter-spacing: .12em;
                   right: calc(max(20px, env(safe-area-inset-right)) + 62px); bottom: 118px; background: #c0392bcc; border-color: #ff7a6a; }
 
+      /* Minimapa (canto de cima, à esquerda) e botão ANDAR (passos sem som) */
+      #hud-minimap { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left));
+                     width: 150px; height: 150px; background: #0b0d10aa; border: 1px solid #ffffff26; border-radius: 12px;
+                     pointer-events: none; }
+      #btn-walk { height: 38px; padding: 0 12px; border-radius: 19px; left: max(14px, env(safe-area-inset-left)); bottom: 84px;
+                  font-size: 11px; font-weight: 700; letter-spacing: .14em; gap: 6px; background: #0008; border-color: #ffffff44; }
+      #btn-walk.on { background: #3fd0c9cc; border-color: #9ff7f1; color: #0b0d10; }
+      #btn-walk svg { flex: none; }
+
       .stick { position: absolute; width: 110px; height: 110px; margin: -55px 0 0 -55px;
                border-radius: 50%; border: 2px solid #ffffff44; background: #ffffff12;
                pointer-events: none; display: none; }
@@ -164,6 +173,10 @@
       <div class="btn" id="btn-action"></div>
       <div class="btn" id="btn-reload">R</div>
       <div class="btn" id="btn-drop" role="button">SOLTAR BOMBA</div>
+      <canvas id="hud-minimap" aria-label="Minimapa"></canvas>
+      <div class="btn" id="btn-walk" role="button" aria-label="Andar sem fazer barulho (Shift)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="13" cy="4" r="2"/><path d="M9 21l2-6 3 3v3M7 12l3-4 4 1 2 4M11 15l-1-5"/></svg><span id="btn-walk-label">ANDAR</span></div>
       <div id="hud-abilities" aria-label="Habilidades"></div>
       <div id="hud-dmg"></div>
       <div id="hud-blind"></div>
