@@ -196,5 +196,673 @@ const AgentModels = (() => {
     return root;
   }
 
-  return Object.freeze({ faisca });
+  function ghost(color, opacity) {
+    const key = 'h' + color + '_' + opacity;
+    if (!materials.has(key)) {
+      materials.set(key, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
+    }
+    return materials.get(key);
+  }
+
+  // Pistola padrão na mão do braço que mira (eixo do braço = frente).
+  function pistol(arm, C) {
+    solid(box(5, 20, 6), C.gear, 0, -36, 1, [5, 20, 6], arm);
+    solid(box(5, 6, 9), C.gear, 0, -29, -5, [5, 6, 9], arm);
+    decal(box(5.4, 6, 1), C.orange, 0, -31, 4.2, arm);
+  }
+
+  // Pernas genéricas (calça + calçado), devolve os pivôs.
+  function legPair(body, C, hipY, spread, pants, shoe, legW = 12, shoeLen = 19) {
+    return [-1, 1].map((side) => {
+      const leg = pivot(body, side * spread, hipY, 0);
+      solid(chamferBox(legW, 16, legW + 1), pants, 0, -8, 0, [legW, 16, legW + 1], leg);
+      solid(chamferBox(legW + 2, 9, shoeLen, 0.1), shoe, 0, -hipY + 4.5, 2, [legW + 2, 9, shoeLen], leg);
+      return leg;
+    });
+  }
+
+  // ── Aurora (Suporte) ─────────────────────────────────────────────
+  function aurora() {
+    const C = {
+      coat: toon(0x5e6b3b), pants: toon(0x3e4530), gear: toon(0x1e2229), skin: toon(0xebc6a8),
+      hair: toon(0xb4471d), tiara: toon(0x6b7a42), shoe: toon(0x1a1c21), orange: toon(0xf26a21),
+      white: toon(0xd9dee4), metal: toon(0x5d6673), teal: glow(0x3fd0c9), core: glow(0xbff8f4),
+      dark: glow(0x0e1014), eye: glow(0x5e7a3a), pack: toon(0xc0392b),
+    };
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.scale.setScalar(UNIT);
+    root.add(body);
+
+    const legs = legPair(body, C, 26, 8, C.pants, C.shoe, 11, 18);
+
+    const torso = pivot(body, 0, 26, 0);
+    torso.rotation.x = 0.06;
+    // Saia do casaco (mais larga embaixo) — balança ao andar.
+    const skirt = pivot(torso, 0, 2, 0);
+    solid(chamferBox(38, 18, 26, -0.14), C.coat, 0, -7, 0, [38, 18, 26], skirt);
+    decal(box(8, 17, 1), C.pants, 0, -7, 14.6, skirt);
+    solid(chamferBox(33, 24, 22), C.coat, 0, 15, 0, [33, 24, 22], torso);
+    decal(box(13, 20, 1), C.gear, 0, 14, 11.2, torso);
+    decal(box(5, 6, 1.2), C.white, -3, 16, 11.8, torso);
+    decal(box(5, 6, 1.2), C.white, 3.5, 16, 11.8, torso);
+    decal(box(14, 3, 1.2), C.gear, 0, 4, 11.6, torso);
+    solid(chamferBox(30, 6, 24), C.coat, 0, 28, 0, [30, 6, 24], torso);
+    const pack = solid(box(20, 20, 8), C.pack, 0, 15, -15, [20, 20, 8], torso);
+    pack.visible = false;
+
+    // Braço da arma (direito, -x) e braço livre (esquerdo, +x), que balança ao andar.
+    function sleeve(side) {
+      const a = pivot(torso, side * 20, 22, 0);
+      a.rotation.z = -side * 0.1;
+      solid(chamferBox(10, 13, 10), C.coat, 0, -5.5, 0, [10, 13, 10], a);
+      solid(chamferBox(10, 10, 10), C.gear, 0, -16, 0, [10, 10, 10], a);
+      decal(chamferBox(10.8, 1.6, 10.8), C.teal, 0, -15, 0, a);
+      return a;
+    }
+    const gunArm = sleeve(-1);
+    solid(chamferBox(8.5, 7, 8.5), C.skin, 0, -24, 0.5, [8.5, 7, 8.5], gunArm);
+    pistol(gunArm, C);
+    gunArm.rotation.x = -1.35;
+    const orbArm = sleeve(1);
+    decal(chamferBox(10.8, 4, 10.8), C.orange, 0, -4, 0, orbArm);
+    decal(box(1.5, 3, 1), C.white, 0, -4, 5.6, orbArm);
+    decal(box(3, 1.5, 1), C.white, 0, -4, 5.6, orbArm);
+    solid(chamferBox(8.5, 7, 8.5), C.skin, 0, -24, 0.5, [8.5, 7, 8.5], orbArm);
+    // Orbe de cura (habilidade): fica escondida; o jogo mostra quando a cura for usada.
+    const orb = pivot(orbArm, 0, -26, 14);
+    orb.visible = false;
+    const sphere = new THREE.Mesh(new THREE.IcosahedronGeometry(6.5, 1), C.core);
+    orb.add(sphere);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(10, 12, 8), ghost(0x3fd0c9, 0.18));
+    orb.add(halo);
+    const spin = pivot(orb, 0, 0, 0);
+    spin.rotation.z = 0.4;
+    [0, Math.PI / 3, (2 * Math.PI) / 3].forEach((r) => {
+      const m = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.45, 4, 24), C.teal);
+      m.rotation.y = r;
+      spin.add(m);
+    });
+    const ring = pivot(orb, 0, 0, 0);
+    ring.rotation.x = 1.25;
+    ring.add(new THREE.Mesh(new THREE.TorusGeometry(11, 0.35, 4, 32), ghost(0x3fd0c9, 0.6)));
+    const sat = new THREE.Mesh(box(2.4, 2.4, 2.4), C.orange);
+    sat.position.x = 11;
+    ring.add(sat);
+
+    // Cabeça: rosto, cabelo ruivo liso, tiara, monóculo e fone com antena.
+    const head = pivot(torso, 0, 31, 0);
+    solid(chamferBox(26, 26, 24), C.skin, 0, 13, 1, [26, 26, 24], head);
+    // Cabelo: casca em volta da cabeça (só o rosto fica de fora) + caimento até os ombros.
+    solid(chamferBox(31, 26, 26), C.hair, 0, 14, -3.5, [31, 26, 26], head);
+    solid(box(30, 16, 8), C.hair, 0, -1, -9.5, [30, 16, 8], head);
+    solid(chamferBox(32, 10, 29, 0.3), C.hair, 0, 27, -1, [32, 10, 29], head);
+    solid(box(6, 22, 6), C.hair, -14, 12, 9, [6, 22, 6], head);
+    solid(box(6, 22, 6), C.hair, 14, 12, 9, [6, 22, 6], head);
+    decal(box(22, 6, 1.2), C.hair, 3, 22.5, 13.4, head, -0.18);
+    solid(box(28, 3, 3), C.tiara, 0, 30.5, 6, [28, 3, 3], head);
+    decal(box(3, 3, 1), C.teal, 0, 30.5, 7.8, head);
+    decal(box(4, 2.5, 1), C.eye, -6, 15, 13.3, head);
+    decal(box(2.6, 2.2, 1), C.dark, 6, 15, 13.3, head);
+    const mono = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.9, 4, 12), C.metal);
+    mono.position.set(6, 15, 13.8);
+    head.add(mono);
+    decal(new THREE.CircleGeometry(3, 10), ghost(0x3fd0c9, 0.55), 6, 15, 13.9, head);
+    decal(box(5, 1.5, 1), toon(0xc4776a), 0, 7.5, 13.3, head);
+    solid(box(4, 8, 6), C.gear, 14.8, 14, 2, [4, 8, 6], head);
+    const antenna = pivot(head, 15.5, 18, 2);
+    antenna.rotation.z = -0.3;
+    antenna.add(new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 14, 5), C.metal));
+    antenna.children[0].position.y = 7;
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(1.8, 8, 6), C.teal);
+    tip.position.y = 14.5;
+    antenna.add(tip);
+
+    // Drone batedor (habilidade): fica escondido; o jogo mostra quando a habilidade for usada.
+    const drone = pivot(body, 28, 70, -4);
+    drone.visible = false;
+    solid(chamferBox(12, 7, 12), C.gear, 0, 0, 0, [12, 7, 12], drone);
+    decal(box(7, 2.5, 1), C.teal, 0, 0, 6.2, drone);
+    decal(box(3, 3, 3), C.tiara, 0, -5, 0, drone);
+    const wings = [];
+    [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([sx, sz]) => {
+      const w = pivot(drone, sx * 5.5, 2, sz * 2.5);
+      const blade = new THREE.Mesh(box(24, 0.6, 6), ghost(0x9ff7f1, 0.4));
+      blade.position.x = sx * 12;
+      blade.rotation.y = sz * 0.25 * sx;
+      w.add(blade);
+      w.userData.side = sx;
+      w.userData.up = sz;
+      wings.push(w);
+    });
+    const scan = pivot(drone, 0, -3, 2);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(12, 34, 12, 1, true), ghost(0x3fd0c9, 0.14));
+    cone.position.y = -17;
+    scan.add(cone);
+    scan.rotation.x = 0.55;
+
+    let phase = 0;
+    let t = 0;
+    function animate(dt, speed, alive) {
+      if (!alive) return;
+      t += dt;
+      const walking = speed > 0.3;
+      phase += walking ? speed * dt * 4.2 : 0;
+      const s = walking ? Math.sin(phase) : 0;
+      const bob = walking ? 1.6 * Math.abs(Math.sin(phase)) : 0.5 * Math.sin(t * 2.2);
+      legs[0].rotation.x = 0.5 * s;
+      legs[1].rotation.x = -0.5 * s;
+      torso.position.y = 26 + bob;
+      skirt.rotation.x = walking ? 0.08 * Math.abs(s) : 0.02 * Math.sin(t * 1.6);
+      gunArm.rotation.x = -1.35 + 0.06 * s;
+      orbArm.rotation.x = 0.42 * s;
+      if (orb.visible) {
+        spin.rotation.y = t * 2.4;
+        ring.rotation.z = t * 2.6;
+        orb.position.y = -26 + Math.sin(t * 3) * 1.2;
+        halo.scale.setScalar(1 + 0.12 * Math.sin(t * 4));
+      }
+      head.rotation.z = walking ? 0.02 * s : 0.015 * Math.sin(t * 1.1);
+      tip.visible = Math.sin(t * 5) > -0.6;
+      if (drone.visible) {
+        drone.position.y = 70 + Math.sin(t * 2.4) * 2.5;
+        wings.forEach((w) => { w.rotation.z = w.userData.side * (0.35 * Math.sin(t * 60 + (w.userData.up > 0 ? 0 : Math.PI))); });
+        scan.rotation.z = Math.sin(t * 1.6) * 0.6;
+      }
+    }
+    root.userData = { kind: 'aurora', pack, legs, drone, orb, animate };
+    animate(0, 0, true);
+    return root;
+  }
+
+  // ── Névoa (Especialista) ─────────────────────────────────────────
+  function nevoa() {
+    const C = {
+      robe: toon(0x2e3646), inner: toon(0x1b1f29), skin: toon(0xd9dce3), hair: toon(0x15181f),
+      ice: toon(0xbfeff2), gear: toon(0x1e2229), metal: toon(0x5d6673), orange: toon(0xf26a21),
+      eye: glow(0x9ff7f1), dark: glow(0x0e1014), iceGlow: glow(0xcff6f8), pack: toon(0xc0392b),
+    };
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.scale.setScalar(UNIT);
+    root.add(body);
+
+    // Pés que aparecem por baixo do manto.
+    const legs = [-1, 1].map((side) => {
+      const leg = pivot(body, side * 7, 12, 0);
+      solid(chamferBox(11, 7, 17, 0.1), C.gear, 0, -8.5, 4, [11, 7, 17], leg);
+      return leg;
+    });
+
+    // Manto longo até o chão (mais largo embaixo), com barra de gelo.
+    const robe = pivot(body, 0, 0, 0);
+    solid(chamferBox(46, 42, 34, 0.3), C.robe, 0, 23, 0, [46, 42, 34], robe);
+    decal(chamferBox(47.5, 2.4, 35.5), C.ice, 0, 3, 0, robe);
+    decal(box(9, 38, 1), C.inner, 0, 22, 15.2, robe, 0);
+    const torso = pivot(body, 0, 40, 0);
+    solid(chamferBox(32, 18, 22), C.robe, 0, 6, 0, [32, 18, 22], torso);
+    decal(box(30, 3, 1), C.inner, 0, 1, 11.3, torso);
+    decal(box(5, 5, 1.4), C.ice, 0, 1, 11.9, torso, Math.PI / 4);
+    solid(chamferBox(42, 6, 28), C.robe, 0, 16, 0, [42, 6, 28], torso);
+    decal(chamferBox(43, 1.6, 29), C.ice, 0, 13.4, 0, torso);
+    const pack = solid(box(20, 20, 8), C.pack, 0, 6, -15, [20, 20, 8], torso);
+    pack.visible = false;
+
+    // Incensário pendurado no cinto (balança).
+    const censer = pivot(torso, 17, 0, 6);
+    censer.add(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 10, 4), C.metal));
+    censer.children[0].position.y = -5;
+    solid(new THREE.CylinderGeometry(4, 4, 8, 6), C.metal, 0, -14, 0, [8, 8, 8], censer);
+    decal(new THREE.CylinderGeometry(4.3, 4.3, 1.6, 6), C.orange, 0, -14, 0, censer);
+    decal(box(3, 3, 8.6), C.eye, 0, -12, 0, censer);
+
+    function sleeve(side) {
+      const a = pivot(torso, side * 19, 12, 0);
+      a.rotation.z = -side * 0.12;
+      solid(chamferBox(11, 14, 11), C.robe, 0, -6, 0, [11, 14, 11], a);
+      solid(chamferBox(14, 8, 14, -0.15), C.robe, 0, -16, 0, [14, 8, 14], a);
+      decal(chamferBox(14.8, 1.5, 14.8), C.ice, 0, -19.5, 0, a);
+      return a;
+    }
+    const gunArm = sleeve(-1);
+    solid(chamferBox(8, 7, 8), C.skin, 0, -24, 0.5, [8, 7, 8], gunArm);
+    pistol(gunArm, { gear: C.gear, orange: C.orange });
+    gunArm.rotation.x = -1.35;
+    const frostArm = sleeve(1);
+    solid(box(9, 5, 10), C.skin, 0, -23, 1, [9, 5, 10], frostArm);
+    [-3, -1, 1, 3].forEach((x, i) => {
+      solid(box(1.8, 1.6, 7 + (i % 2) * 2), C.skin, x, -23, 8 + (i % 2), [1.8, 1.6, 8], frostArm);
+      decal(box(1.6, 1.4, 2), C.ice, x, -23, 12.6 + (i % 2) * 2, frostArm);
+    });
+    frostArm.rotation.x = -1.25;
+    // Cristais de gelo subindo da mão.
+    const frost = pivot(frostArm, 0, -24, 10);
+    const crystals = [0, 1, 2, 3, 4].map((i) => {
+      const c = new THREE.Mesh(new THREE.OctahedronGeometry(1.8, 0), C.iceGlow);
+      c.userData.off = i / 5;
+      frost.add(c);
+      return c;
+    });
+
+    // Capuz pontudo + coroa de gelo + rosto pálido com olhos gélidos.
+    const head = pivot(torso, 0, 19, 0);
+    solid(chamferBox(36, 28, 34), C.robe, 0, 12, -1, [36, 28, 34], head);
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(17, 26, 8), C.robe);
+    peak.position.set(0, 36, -5);
+    peak.rotation.x = -0.35;
+    peak.rotation.y = Math.PI / 8;
+    head.add(peak);
+    const fz = 16;
+    decal(box(24, 22, 1), C.dark, 0, 11, fz + 0.2, head);
+    decal(box(19, 18, 1), C.skin, 0, 10, fz + 0.8, head);
+    decal(box(5, 2, 1), C.eye, -4.5, 13, fz + 1.4, head);
+    decal(box(5, 2, 1), C.eye, 4.5, 13, fz + 1.4, head);
+    decal(box(6, 1.5, 1), C.inner, 0, 5, fz + 1.4, head);
+    decal(box(4, 16, 1.2), C.hair, -10, 9, fz + 1.2, head);
+    decal(box(4, 16, 1.2), C.hair, 10, 9, fz + 1.2, head);
+    decal(box(26, 3, 3), C.ice, 0, 24, fz - 0.5, head);
+    [[-9, 5], [-4.5, 8], [0, 12], [4.5, 8], [9, 5]].forEach(([x, h]) => {
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(1.8, h, 4), C.ice);
+      sp.position.set(x, 25.5 + h / 2, fz - 0.5);
+      head.add(sp);
+    });
+    const crownGem = new THREE.Mesh(new THREE.OctahedronGeometry(2, 0), C.eye);
+    crownGem.position.set(0, 28, fz + 0.5);
+    head.add(crownGem);
+
+    // Hálito gelado e névoa no chão (partículas translúcidas).
+    const breath = [0, 1, 2].map((i) => {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), ghost(0xe6fffd, 0.4));
+      p.userData.off = i / 3;
+      head.add(p);
+      return p;
+    });
+    const fog = [0, 1, 2, 3, 4, 5].map((i) => {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(9, 8, 6), ghost(0xcff6f8, 0.18));
+      p.scale.y = 0.35;
+      const a = (i / 6) * Math.PI * 2;
+      p.userData.a = a;
+      body.add(p);
+      return p;
+    });
+
+    let phase = 0;
+    let t = 0;
+    function animate(dt, speed, alive) {
+      if (!alive) return;
+      t += dt;
+      const walking = speed > 0.3;
+      phase += walking ? speed * dt * 4.2 : 0;
+      const s = walking ? Math.sin(phase) : 0;
+      const bob = walking ? 1.2 * Math.abs(Math.sin(phase)) : 0.6 * Math.sin(t * 1.8);
+      legs[0].position.z = 4 * s;
+      legs[1].position.z = -4 * s;
+      robe.rotation.x = walking ? 0.05 * Math.abs(s) : 0;
+      robe.scale.x = 1 + 0.02 * Math.sin(walking ? phase * 2 : t * 2);
+      torso.position.y = 40 + bob;
+      gunArm.rotation.x = -1.35 + 0.05 * s;
+      frostArm.rotation.x = -1.25 + 0.05 * s;
+      censer.rotation.x = 0.35 * Math.sin(t * 2.2 + phase * 0.5);
+      censer.rotation.z = 0.15 * Math.sin(t * 1.7);
+      head.rotation.z = 0.015 * Math.sin(t * 1.2);
+      crownGem.rotation.y = t * 2;
+      crystals.forEach((c) => {
+        const k = (t * 0.6 + c.userData.off) % 1;
+        const a = c.userData.off * Math.PI * 2 + t * 2;
+        c.position.set(Math.cos(a) * 5, k * 4, 6 + k * 14);
+        c.rotation.y = t * 3;
+        c.scale.setScalar(1 - k * 0.6);
+      });
+      breath.forEach((p) => {
+        const k = (t * 0.35 + p.userData.off) % 1;
+        p.position.set(0, 6 + k * 3, 18 + k * 18);
+        p.scale.setScalar(0.5 + k * 1.4);
+        p.material.opacity = 0.4;
+        p.visible = k < 0.9;
+      });
+      fog.forEach((p) => {
+        const a = p.userData.a + t * 0.25;
+        p.position.set(Math.cos(a) * 24, 3, Math.sin(a) * 18);
+      });
+    }
+    root.userData = { kind: 'nevoa', pack, legs, animate };
+    animate(0, 0, true);
+    return root;
+  }
+
+  // ── Ferrolho (Operador) ──────────────────────────────────────────
+  function ferrolho() {
+    const C = {
+      skin: toon(0xc08a66), hair: toon(0x2a2220), metal: toon(0x6a7482), dmetal: toon(0x353c47),
+      gear: toon(0x1e2229), pants: toon(0x30353e), orange: toon(0xf26a21), core: glow(0xffb37a),
+      coreHot: glow(0xfff3e6), teal: glow(0x3fd0c9), dark: glow(0x0e1014), pack: toon(0xc0392b),
+    };
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.scale.setScalar(UNIT * 1.12);
+    root.add(body);
+
+    // Perna humana (-x) e perna robótica (+x).
+    const human = pivot(body, -10, 28, 0);
+    solid(chamferBox(15, 18, 15), C.pants, 0, -9, 0, [15, 18, 15], human);
+    solid(chamferBox(17, 10, 21, 0.1), C.gear, 0, -23, 2, [17, 10, 21], human);
+    const robot = pivot(body, 10, 28, 0);
+    solid(chamferBox(14, 18, 14), C.metal, 0, -9, 0, [14, 18, 14], robot);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(5.5, 8, 6), C.dmetal);
+    knee.position.set(0, -13, 6);
+    robot.add(knee);
+    solid(chamferBox(17, 9, 22, 0.15), C.dmetal, 0, -23.5, 2.5, [17, 9, 22], robot);
+    [-5, 0, 5].forEach((x) => decal(box(3, 4, 3), C.metal, x, -26, 14.5, robot));
+    decal(box(8, 2, 1), C.teal, 0, -18, 7.6, robot);
+    const legs = [human, robot];
+
+    // Tronco largo: metade colete (humana) e metade blindada (robô).
+    const torso = pivot(body, 0, 28, 0);
+    solid(box(24, 30, 28), C.gear, -12, 16, 0, [24, 30, 28], torso);
+    solid(box(24, 30, 28), C.metal, 12, 16, 0, [24, 30, 28], torso);
+    decal(box(1.6, 30, 1), C.orange, 0, 16, 14.2, torso);
+    decal(box(8, 10, 1), C.pants, -15, 9, 14.2, torso);
+    decal(box(8, 10, 1), C.pants, -6, 9, 14.2, torso);
+    decal(box(18, 1.5, 1), C.dmetal, 12, 22, 14.2, torso);
+    decal(box(18, 1.5, 1), C.dmetal, 12, 8, 14.2, torso);
+    decal(box(48, 5, 29), C.gear, 0, 2, 0, torso);
+    // Núcleo de energia no peito.
+    const coreBase = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 3, 6), C.dmetal);
+    coreBase.rotation.x = Math.PI / 2;
+    coreBase.position.set(0, 19, 14.6);
+    torso.add(coreBase);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(4.8, 10, 8), C.core);
+    core.position.set(0, 19, 16);
+    torso.add(core);
+    const coreGlow = new THREE.Mesh(new THREE.SphereGeometry(6.5, 10, 8), ghost(0xf26a21, 0.3));
+    coreGlow.position.set(0, 19, 16);
+    torso.add(coreGlow);
+    decal(box(10, 1.2, 1), C.orange, -9, 15, 14.5, torso, 0.3);
+    decal(box(10, 1.2, 1), C.orange, 9, 14, 14.5, torso, -0.4);
+    const pack = solid(box(22, 22, 8), C.pack, 0, 16, -18, [22, 22, 8], torso);
+    pack.visible = false;
+
+    // Ombros: humano (pele) e ombreira robótica.
+    solid(chamferBox(15, 10, 16), C.skin, -27, 28, 0, [15, 10, 16], torso);
+    solid(chamferBox(20, 12, 20, 0.2), C.dmetal, 28, 29, 0, [20, 12, 20], torso);
+    [-3, 0, 3].forEach((z) => decal(box(16, 1.2, 1.2), C.gear, 28, 31, z * 2, torso));
+
+    // Braço humano (-x) segura a escopeta; braço robótico (+x) balança.
+    const gunArm = pivot(torso, -27, 24, 0);
+    solid(chamferBox(13, 16, 13), C.skin, 0, -7, 0, [13, 16, 13], gunArm);
+    decal(chamferBox(13.8, 2, 13.8), C.hair, 0, -9, 0, gunArm);
+    solid(chamferBox(12, 13, 12), C.skin, 0, -21, 0, [12, 13, 12], gunArm);
+    decal(chamferBox(12.8, 2.5, 12.8), C.gear, 0, -27, 0, gunArm);
+    solid(chamferBox(11, 9, 11), C.skin, 0, -32, 0.5, [11, 9, 11], gunArm);
+    solid(box(7, 22, 8), C.gear, 0, -42, 2, [7, 22, 8], gunArm);
+    solid(box(8, 9, 10), C.dmetal, 0, -40, -4, [8, 9, 10], gunArm);
+    decal(box(7.4, 4, 1), C.orange, 0, -40, 6.2, gunArm);
+    gunArm.rotation.x = -1.35;
+    const clawArm = pivot(torso, 28, 24, 0);
+    clawArm.rotation.z = -0.12;
+    solid(chamferBox(11, 16, 11), C.metal, 0, -8, 0, [11, 16, 11], clawArm);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(5.5, 8, 6), C.dmetal);
+    elbow.position.y = -17;
+    clawArm.add(elbow);
+    solid(chamferBox(14, 16, 14, -0.1), C.metal, 0, -27, 0, [14, 16, 14], clawArm);
+    decal(chamferBox(14.8, 1.5, 14.8), C.teal, 0, -24, 0, clawArm);
+    decal(chamferBox(14.8, 1.5, 14.8), C.teal, 0, -29, 0, clawArm);
+    solid(chamferBox(13, 6, 13), C.dmetal, 0, -38, 0, [13, 6, 13], clawArm);
+    [-4.5, 0, 4.5].forEach((x) => solid(box(3, 11, 3.5), C.metal, x, -46, 3, [3, 11, 3.5], clawArm));
+    solid(box(3, 9, 3.5), C.metal, 0, -45, -4, [3, 9, 3.5], clawArm);
+
+    // Cabeça: metade humana e metade robótica com olho teal.
+    const head = pivot(torso, 0, 33, 0);
+    solid(chamferBox(26, 10, 24), C.skin, 0, 4, 0, [26, 10, 24], head);
+    solid(box(13, 26, 24), C.skin, -6.5, 17, 0, [13, 26, 24], head);
+    solid(box(13, 26, 24), C.metal, 6.5, 17, 0, [13, 26, 24], head);
+    solid(box(13.6, 5, 24.6), C.hair, -6.5, 28, 0, [13.6, 5, 24.6], head);
+    decal(box(1.4, 26, 1), C.orange, 0, 17, 12.2, head);
+    decal(box(7, 2.5, 1), C.hair, -6, 22, 12.3, head, 0.15);
+    decal(box(4, 2.5, 1), C.dark, -6, 18, 12.3, head);
+    decal(box(1, 12, 1), toon(0x8a5a40), -8, 16, 12.4, head, 0.5);
+    decal(box(8, 1.5, 1), toon(0x5a3a28), -5, 8, 12.3, head);
+    decal(new THREE.CircleGeometry(3.8, 10), C.dark, 6.5, 18, 12.2, head);
+    const eye = decal(new THREE.CircleGeometry(2.2, 10), C.teal, 6.5, 18, 12.4, head);
+    [9, 7, 5].forEach((y) => decal(box(8, 1, 1), C.dark, 6.5, y, 12.3, head));
+    solid(box(3, 8, 9), C.dmetal, 14, 26, -2, [3, 8, 9], head);
+    // Vapor do ombro robótico.
+    const steam = [0, 1].map((i) => {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(3.5, 8, 6), ghost(0xc9d2dc, 0.35));
+      p.userData.off = i / 2;
+      torso.add(p);
+      return p;
+    });
+
+    let phase = 0;
+    let t = 0;
+    function animate(dt, speed, alive) {
+      if (!alive) return;
+      t += dt;
+      const walking = speed > 0.3;
+      phase += walking ? speed * dt * 3.8 : 0;
+      const s = walking ? Math.sin(phase) : 0;
+      const bob = walking ? 1.8 * Math.abs(Math.sin(phase)) : 0.6 * Math.sin(t * 1.9);
+      human.rotation.x = 0.45 * s;
+      robot.rotation.x = -0.45 * s;
+      torso.position.y = 28 + bob;
+      torso.rotation.z = walking ? 0.03 * s : 0;
+      gunArm.rotation.x = -1.35 + 0.05 * s;
+      clawArm.rotation.x = 0.4 * s;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 4);
+      core.scale.setScalar(1 + 0.12 * pulse);
+      coreGlow.scale.setScalar(1 + 0.25 * pulse);
+      eye.visible = Math.sin(t * 1.3) > -0.95;
+      steam.forEach((p) => {
+        const k = (t * 0.5 + p.userData.off) % 1;
+        p.position.set(30 + k * 3, 36 + k * 16, -4);
+        p.scale.setScalar(0.6 + k * 1.2);
+        p.visible = k < 0.85;
+      });
+    }
+    root.userData = { kind: 'ferrolho', pack, legs, animate };
+    animate(0, 0, true);
+    return root;
+  }
+
+  // ── Trabuco (canhão de tripé do Ferrolho) ───────────────────────
+  function trabuco() {
+    const C = { metal: toon(0x6a7482), dmetal: toon(0x353c47), gear: toon(0x1e2229), teal: glow(0x3fd0c9), flash: glow(0xffb37a) };
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.scale.setScalar(UNIT);
+    root.add(body);
+    [0, 1, 2].forEach((i) => {
+      const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+      const leg = pivot(body, 0, 34, 0);
+      leg.rotation.y = a;
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 38, 5), C.metal);
+      strut.position.set(0, -17, 9);
+      strut.rotation.x = 0.5;
+      leg.add(strut);
+      solid(box(6, 2, 6), C.dmetal, 0, -33, 17, [6, 2, 6], leg);
+    });
+    const head = pivot(body, 0, 38, 0);
+    solid(chamferBox(18, 12, 26), C.metal, 0, 0, 0, [18, 12, 26], head);
+    solid(new THREE.CylinderGeometry(2.6, 2.6, 18, 8), C.dmetal, 0, 1, 20, [5, 18, 5], head).rotation.x = Math.PI / 2;
+    solid(new THREE.CylinderGeometry(6, 3, 6, 8), C.metal, 0, 1, 31, [12, 6, 12], head).rotation.x = Math.PI / 2;
+    solid(new THREE.CylinderGeometry(6, 6, 6, 10), C.gear, -11, -1, 0, [6, 12, 12], head).rotation.z = Math.PI / 2;
+    solid(box(20, 16, 2.5), C.dmetal, 0, 1, 13, [20, 16, 2.5], head);
+    decal(box(8, 3, 1), C.teal, 0, 7, 9, head);
+    const flash = new THREE.Mesh(new THREE.ConeGeometry(5, 10, 6), C.flash);
+    flash.rotation.x = Math.PI / 2;
+    flash.position.set(0, 1, 38);
+    flash.visible = false;
+    head.add(flash);
+    let t = 0;
+    function animate(dt) {
+      t += dt;
+      head.rotation.y = Math.sin(t * 0.9) * 0.6;
+      const k = (t % 1.6) / 1.6;
+      flash.visible = k > 0.5 && k < 0.56;
+    }
+    root.userData = { kind: 'trabuco', animate };
+    return root;
+  }
+
+  // ── Arpão (Assassino) ────────────────────────────────────────────
+  // Guerreiro do mar: sem camisa, bermuda, descalço. Em jogo ele segura a
+  // arma comprada; o tridente fica preso nas costas (é a marca dele).
+  function arpao() {
+    const C = {
+      skin: toon(0xa8724f), skinD: toon(0x855638), hair: toon(0x1e1a18), shorts: toon(0x1f3a4a),
+      orange: toon(0xf26a21), white: toon(0xd9dee4), metal: toon(0x6a7482), dmetal: toon(0x353c47),
+      gear: toon(0x1e2229), line: glow(0x6e452d), teal: glow(0x3fd0c9), core: glow(0x9ff7f1),
+      pack: toon(0xc0392b),
+    };
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.scale.setScalar(UNIT * 1.06);
+    root.add(body);
+
+    // Pernas: coxa com a bermuda, canela e pé descalço (tornozeleira teal).
+    const hipY = 28;
+    const legs = [-1, 1].map((side) => {
+      const leg = pivot(body, side * 9, hipY, 0);
+      solid(chamferBox(15, 12, 15), C.shorts, 0, -5, 0, [15, 12, 15], leg);
+      decal(box(1.2, 11, 3), C.orange, side * 7.6, -5, 0, leg);
+      solid(chamferBox(11, 13, 12), C.skin, 0, -17, 0, [11, 13, 12], leg);
+      decal(chamferBox(11.8, 1.6, 12.8), C.teal, 0, -22.5, 0, leg);
+      solid(chamferBox(12, 5, 18, 0.15), C.skin, 0, -25.5, 3, [12, 5, 18], leg);
+      [-3, 0, 3].forEach((x) => decal(box(0.8, 2, 0.8), C.line, x, -25, 12.1, leg));
+      return leg;
+    });
+
+    // Tronco em V: cintura da bermuda, abdômen e peitoral largo.
+    const torso = pivot(body, 0, hipY, 0);
+    torso.rotation.x = 0.06;
+    solid(chamferBox(31, 7, 21), C.shorts, 0, 2, 0, [31, 7, 21], torso);
+    decal(box(0.9, 5, 0.8), C.white, -1.6, 0, 10.9, torso, 0.15);
+    decal(box(0.9, 5, 0.8), C.white, 1.6, 0, 10.9, torso, -0.15);
+    solid(chamferBox(28, 12, 19), C.skin, 0, 11, 0, [28, 12, 19], torso);
+    solid(chamferBox(40, 15, 23, -0.08), C.skin, 0, 24, 0, [40, 15, 23], torso);
+    // Desenho do músculo (linhas) no peito e no abdômen.
+    decal(box(0.9, 22, 0.8), C.line, 0, 16, 11.8, torso);
+    decal(box(13, 1, 0.8), C.line, -7, 19, 12.2, torso, 0.18);
+    decal(box(13, 1, 0.8), C.line, 7, 19, 12.2, torso, -0.18);
+    [14, 10, 6.5].forEach((y) => {
+      decal(box(6, 0.9, 0.8), C.line, -4.5, y, 9.9, torso);
+      decal(box(6, 0.9, 0.8), C.line, 4.5, y, 9.9, torso);
+    });
+    // Marcas de energia em onda (teal).
+    const marks = [
+      decal(box(9, 1.3, 0.8), C.teal, -11, 26.5, 12.3, torso, 0.25),
+      decal(box(9, 1.3, 0.8), C.teal, -11, 26.5 - 2.6, 12.3, torso, -0.25),
+      decal(box(8, 1.3, 0.8), C.teal, -12, 23.4, 12.3, torso, 0.25),
+    ];
+    // Trapézio e pescoço.
+    solid(chamferBox(24, 5, 16, 0.25), C.skin, 0, 33, -1, [24, 5, 16], torso);
+    solid(chamferBox(11, 6, 11), C.skin, 0, 36, 0, [11, 6, 11], torso);
+
+    // Tridente nas costas, na diagonal: a ponta sai por cima do ombro esquerdo.
+    const trident = pivot(torso, 0, 20, -14);
+    trident.rotation.z = -0.55;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 84, 6), C.dmetal);
+    shaft.position.y = 6;
+    trident.add(shaft);
+    decal(new THREE.CylinderGeometry(0.6, 0.6, 70, 4), C.teal, 0, 4, -1.2, trident);
+    solid(box(4, 4, 4), C.metal, 0, -36, 0, [4, 4, 4], trident);
+    solid(box(18, 3.5, 4), C.metal, 0, 48, 0, [18, 3.5, 4], trident);
+    solid(new THREE.ConeGeometry(2.4, 15, 4), C.metal, 0, 57, 0, [4.8, 15, 4.8], trident);
+    [-1, 1].forEach((side) => {
+      solid(box(3, 9, 3), C.metal, side * 8, 53, 0, [3, 9, 3], trident);
+      solid(new THREE.ConeGeometry(2, 8, 4), C.metal, side * 8.6, 61, 0, [4, 8, 4], trident).rotation.z = -side * 0.18;
+    });
+    const tcore = new THREE.Mesh(new THREE.OctahedronGeometry(3), C.core);
+    tcore.position.set(0, 44, 0);
+    trident.add(tcore);
+    const swirl = new THREE.Mesh(new THREE.TorusGeometry(10, 0.7, 4, 18), ghost(0x7fd8f0, 0.55));
+    swirl.position.y = 52;
+    swirl.rotation.x = Math.PI / 2;
+    trident.add(swirl);
+    const drops = [0, 1, 2].map((i) => {
+      const d = new THREE.Mesh(new THREE.OctahedronGeometry(1.3), ghost(0x7fd8f0, 0.8));
+      d.userData.off = i / 3;
+      d.userData.x = (i - 1) * 7;
+      trident.add(d);
+      return d;
+    });
+
+    const pack = solid(box(20, 20, 8), C.pack, 0, 18, -19, [20, 20, 8], torso);
+    pack.visible = false;
+
+    // Braços musculosos: o direito (-x) segura a arma; o esquerdo balança.
+    function arm(side) {
+      const a = pivot(torso, side * 23, 28, 0);
+      a.rotation.z = -side * 0.14;
+      solid(chamferBox(13, 11, 13), C.skin, 0, -2, 0, [13, 11, 13], a);
+      solid(chamferBox(12, 11, 12), C.skin, 0, -11, 0, [12, 11, 12], a);
+      decal(box(0.9, 6, 0.8), C.line, side * 2, -11, 6.2, a);
+      solid(chamferBox(11, 9, 11), C.skin, 0, -20.5, 0, [11, 9, 11], a);
+      solid(chamferBox(12, 6, 12), C.dmetal, 0, -26, 0, [12, 6, 12], a);
+      decal(chamferBox(12.8, 1.4, 12.8), C.teal, 0, -26, 0, a);
+      solid(chamferBox(10, 7, 10), C.skin, 0, -32, 0.5, [10, 7, 10], a);
+      return a;
+    }
+    const gunArm = arm(-1);
+    const freeArm = arm(1);
+    const armMark = decal(box(6, 1.2, 0.8), C.teal, 2, -3, 6.9, freeArm, 0.2);
+    gunArm.rotation.x = -1.35;
+    solid(box(5, 20, 6), C.gear, 0, -42, 1, [5, 20, 6], gunArm);
+    solid(box(5, 6, 9), C.gear, 0, -35, -5, [5, 6, 9], gunArm);
+    decal(box(5.4, 6, 1), C.orange, 0, -37, 4.2, gunArm);
+
+    // Cabeça: cabelo escuro penteado para trás, barba curta, olhos teal.
+    const head = pivot(torso, 0, 38, 0);
+    head.rotation.x = -0.05;
+    solid(chamferBox(23, 25, 22), C.skin, 0, 12.5, 0, [23, 25, 22], head);
+    solid(chamferBox(24.5, 8, 23.5, 0.22), C.hair, 0, 26.5, -0.8, [24.5, 8, 23.5], head);
+    solid(box(24, 15, 7), C.hair, 0, 18, -8.5, [24, 15, 7], head);
+    solid(box(23.5, 9, 9), C.hair, 0, 5, 6.5, [23.5, 9, 9], head);
+    solid(box(10, 5, 5), C.hair, 0, 1.5, 9.5, [10, 5, 5], head);
+    decal(box(22, 3, 1), C.hair, 0, 23.2, 11.1, head);
+    decal(box(6.5, 1.6, 1), C.hair, -5.5, 18.6, 11.2, head, -0.12);
+    decal(box(6.5, 1.6, 1), C.hair, 5.5, 18.6, 11.2, head, 0.12);
+    const eyes = [-5.2, 5.2].map((x) => decal(box(5, 1.8, 1), C.teal, x, 15.8, 11.3, head));
+    decal(box(2, 5, 1), C.skinD, 0, 12.5, 11.2, head);
+    [-1, 1].forEach((side) => solid(chamferBox(3, 6, 5), C.skin, side * 12, 13, -1, [3, 6, 5], head));
+
+    let phase = 0;
+    let t = 0;
+    function animate(dt, speed, alive) {
+      if (!alive) return;
+      t += dt;
+      const walking = speed > 0.3;
+      phase += walking ? speed * dt * 4 : 0;
+      const s = walking ? Math.sin(phase) : 0;
+      const bob = walking ? 1.7 * Math.abs(Math.sin(phase)) : 0.55 * Math.sin(t * 2);
+      legs[0].rotation.x = 0.5 * s;
+      legs[1].rotation.x = -0.5 * s;
+      torso.position.y = hipY + bob;
+      torso.rotation.y = walking ? 0.05 * s : 0;
+      freeArm.rotation.x = 0.45 * s;
+      gunArm.rotation.x = -1.35 + 0.06 * s;
+      head.rotation.z = walking ? 0.02 * s : 0.012 * Math.sin(t);
+      // Água: redemoinho gira, núcleo e marcas pulsam, gotas caem do tridente.
+      swirl.rotation.z = t * 2.4;
+      swirl.scale.setScalar(1 + 0.06 * Math.sin(t * 3));
+      const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+      tcore.rotation.y = t * 1.5;
+      tcore.scale.setScalar(1 + 0.15 * pulse);
+      const on = pulse > 0.25;
+      marks.forEach((m) => { m.visible = on; });
+      armMark.visible = on;
+      eyes.forEach((e) => { e.scale.y = Math.sin(t * 0.9) > -0.97 ? 1 : 0.2; });
+      drops.forEach((d) => {
+        const k = (t * 0.7 + d.userData.off) % 1;
+        d.position.set(d.userData.x, 50 - k * 22, 0);
+        d.visible = k < 0.9;
+      });
+    }
+    root.userData = { kind: 'arpao', pack, legs, trident, animate };
+    animate(0, 0, true);
+    return root;
+  }
+
+  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao });
 })();

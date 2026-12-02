@@ -41,6 +41,8 @@ const CONFIG = Object.freeze({
 });
 
 const TEAMS = ['attack', 'defense'];
+// Os 5 agentes: cada equipe tem um de cada (o jogador escolhe o dele).
+const AGENT_KINDS = ['faisca', 'arpao', 'aurora', 'nevoa', 'ferrolho'];
 const BOT_NAMES = {
   attack: ['Raposa', 'Lobo', 'Corvo', 'Tigre', 'Falcão'],
   defense: ['Urso', 'Cobra', 'Gavião', 'Pantera', 'Touro'],
@@ -282,11 +284,12 @@ function pick(list, rng) {
   return list[Math.floor(rng() * list.length)];
 }
 
-function createAgent(id, team, tile, isPlayer, name) {
+function createAgent(id, team, tile, isPlayer, name, kind) {
   return {
     id,
     team,
     name,
+    kind,
     isPlayer,
     x: tile.x + 0.5,
     y: tile.y + 0.5,
@@ -308,21 +311,36 @@ function createAgent(id, team, tile, isPlayer, name) {
 }
 
 /**
- * Cria um round novo. `options`: { id, playerSide, rng }.
+ * Agentes de uma equipe na ordem dos spawns: o escolhido pelo jogador vem
+ * primeiro; os demais giram a cada round (sem usar o rng, para não mudar
+ * a simulação).
+ */
+function teamKinds(first, roundId, teamIndex) {
+  const k = AGENT_KINDS.length;
+  const shift = ((roundId || 0) + teamIndex * 2) % k;
+  const rotated = AGENT_KINDS.map((_, i) => AGENT_KINDS[(i + shift) % k]);
+  if (!first) return rotated;
+  return [first, ...rotated.filter((kind) => kind !== first)];
+}
+
+/**
+ * Cria um round novo. `options`: { id, playerSide, playerAgent, rng }.
  * Ids dos agentes = índice em `agents` (0–4 ataque, 5–9 defesa).
  */
 function createRound(world, options) {
   const rng = options.rng || Math.random;
   const agents = [];
-  for (const team of TEAMS) {
+  const playerAgent = AGENT_KINDS.includes(options.playerAgent) ? options.playerAgent : AGENT_KINDS[0];
+  TEAMS.forEach((team, teamIndex) => {
     const tiles = shuffle(world.spawns[team], rng).slice(0, 5);
     const names = BOT_NAMES[team];
+    const kinds = teamKinds(team === options.playerSide ? playerAgent : null, options.id, teamIndex);
     tiles.forEach((tile, i) => {
       // playerSide null = só bots (testes e simulação).
       const isPlayer = team === options.playerSide && i === 0;
-      agents.push(createAgent(agents.length, team, tile, isPlayer, isPlayer ? options.playerName || 'Você' : names[i]));
+      agents.push(createAgent(agents.length, team, tile, isPlayer, isPlayer ? options.playerName || 'Você' : names[i], kinds[i]));
     });
-  }
+  });
   const plan = rng() < 0.5 ? 'A' : 'B';
   const attackers = agents.filter((a) => a.team === 'attack');
   const carrier = attackers.find((a) => a.isPlayer) || pick(attackers, rng);
@@ -799,7 +817,9 @@ const tracers = [];
 let bombMesh = null;
 let explosionMesh = null;
 let playerRing = null;
-let playerModel = null; // modelo 3D do agente do jogador (agent_models.js)
+const agentModels = new Map(); // 'equipe:agente' → modelo 3D (agent_models.js)
+const teamRings = [];
+let chosenAgent = AGENT_KINDS[0]; // agente do jogador (startRound.playerAgent)
 const raycaster = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null;
 const groundPlane = typeof THREE !== 'undefined' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) : null;
 
@@ -1000,11 +1020,36 @@ function initializeScene() {
   buildMap();
   for (let i = 0; i < 10; i++) agentMeshes.push(createAgentMesh());
   agentMeshes.forEach((m) => { m.visible = false; });
-  // O jogador joga com a Faísca; os bots seguem com o boneco genérico.
+  // Cada equipe tem um de cada agente: 10 modelos montados uma vez só.
+  // Sem agent_models.js, todos usam o boneco genérico.
   if (typeof AgentModels !== 'undefined') {
-    playerModel = AgentModels.faisca();
-    playerModel.visible = false;
-    scene.add(playerModel);
+    for (const team of TEAMS) {
+      for (const kind of AGENT_KINDS) {
+        if (typeof AgentModels[kind] !== 'function') continue;
+        const model = AgentModels[kind]();
+        model.visible = false;
+        scene.add(model);
+        agentModels.set(team + ':' + kind, model);
+      }
+    }
+  }
+  // Anel no chão com a cor da equipe (os modelos não mudam de cor).
+  const ringGeo = new THREE.RingGeometry(0.3, 0.36, 24);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMats = {
+    attack: new THREE.MeshBasicMaterial({ color: COLORS.attack, transparent: true, opacity: 0.75, depthWrite: false }),
+    defense: new THREE.MeshBasicMaterial({ color: COLORS.defense, transparent: true, opacity: 0.75, depthWrite: false }),
+  };
+  for (let i = 0; i < 10; i++) {
+    const ring = new THREE.Mesh(ringGeo, ringMats.attack);
+    ring.userData.mats = ringMats;
+    ring.visible = false;
+    scene.add(ring);
+    teamRings.push(ring);
+  }
+  if (typeof location !== 'undefined' && location.search) {
+    const q = new URLSearchParams(location.search).get('agente');
+    if (AGENT_KINDS.includes(q)) chosenAgent = q;
   }
   bombMesh = new THREE.Mesh(
     new THREE.BoxGeometry(0.36, 0.18, 0.26),
@@ -1193,15 +1238,22 @@ function syncScene(dt) {
   }
   if (!round) return;
   const myTeam = round.playerSide;
-  if (playerModel) playerModel.visible = false;
+  for (const model of agentModels.values()) model.visible = false;
   round.agents.forEach((a, i) => {
     let m = agentMeshes[i];
-    if (a.isPlayer && playerModel) {
+    const model = agentModels.get(a.team + ':' + a.kind);
+    if (model) {
       m.visible = false;
-      m = playerModel;
+      m = model;
     }
     const visible = a.team === myTeam || !a.alive || visibleToTeam(world, round, myTeam, a);
     m.visible = visible;
+    const ring = teamRings[i];
+    ring.visible = visible && a.alive && !a.isPlayer;
+    if (ring.visible) {
+      ring.material = ring.userData.mats[a.team];
+      ring.position.set(a.x, 0.02, a.y);
+    }
     if (!visible) return;
     m.position.set(a.x, a.alive ? 0 : 0.15, a.y);
     m.rotation.set(a.alive ? 0 : Math.PI / 2, Math.PI / 2 - a.angle, 0, 'YXZ');
@@ -1428,8 +1480,11 @@ function startRound(payload) {
   const id = payload?.roundId;
   const side = payload?.playerSide;
   if (!Number.isInteger(id) || (side !== 'attack' && side !== 'defense')) return;
+  // Opcional: agente do jogador. Fica valendo para os próximos rounds.
+  if (AGENT_KINDS.includes(payload.playerAgent)) chosenAgent = payload.playerAgent;
   clearTimeout(standaloneTimer);
-  round = createRound(world, { id, playerSide: side, rng: Math.random, playerName: labels.you });
+  round = createRound(world, { id, playerSide: side, playerAgent: chosenAgent, rng: Math.random, playerName: labels.you });
+  for (const model of agentModels.values()) delete model.userData.prev;
   for (const t of tracers) { t.userData.life = 0; t.material.opacity = 0; }
   explosionMesh.userData.life = 0;
   explosionMesh.visible = false;

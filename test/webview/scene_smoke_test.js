@@ -139,27 +139,42 @@ test('startRound com payload inválido é ignorado', () => {
   assert.equal(s.sent.filter((m) => m.type === 'roundEnded').length, 0);
 });
 
-test('modelo da Faísca monta e anima a caminhada', () => {
-  const s = loadScene();
-  const info = s.run(`(() => {
-    const m = AgentModels.faisca();
-    const box = new THREE.Box3().setFromObject(m);
-    const legs = m.userData.legs;
-    const before = legs.map((l) => l.rotation.x);
-    m.userData.animate(0.1, 3, true);
-    const after = legs.map((l) => l.rotation.x);
-    return { height: box.max.y - box.min.y, minY: box.min.y, legs: legs.length, moved: after.some((v, i) => v !== before[i]), pack: !!m.userData.pack };
-  })()`);
-  assert.ok(info.height > 0.9 && info.height < 1.4, 'altura ' + info.height);
-  assert.ok(Math.abs(info.minY) < 0.08, 'pés no chão: ' + info.minY);
-  assert.equal(info.legs, 2);
-  assert.ok(info.moved, 'as pernas deveriam se mexer ao andar');
-  assert.ok(info.pack);
-});
+for (const kind of ['faisca', 'arpao', 'aurora', 'nevoa', 'ferrolho']) {
+  test(`modelo ${kind} monta e anima a caminhada`, () => {
+    const s = loadScene();
+    const info = s.run(`(() => {
+      const m = AgentModels.${kind}();
+      const box = new THREE.Box3().setFromObject(m);
+      const legs = m.userData.legs;
+      const pose = () => legs.map((l) => l.rotation.x + ',' + l.position.z).join('|');
+      const before = pose();
+      m.userData.animate(0.1, 3, true);
+      const after = pose();
+      return { height: box.max.y - box.min.y, minY: box.min.y, legs: legs.length, moved: after !== before, pack: !!m.userData.pack };
+    })()`);
+    assert.ok(info.height > 0.9 && info.height < 1.5, 'altura ' + info.height);
+    assert.ok(Math.abs(info.minY) < 0.08, 'pés no chão: ' + info.minY);
+    assert.equal(info.legs, 2);
+    assert.ok(info.moved, 'as pernas deveriam se mexer ao andar');
+    assert.ok(info.pack);
+  });
+}
 
-test('round com o jogador andando usa a Faísca sem erro', () => {
+test('round com o jogador andando usa os modelos dos agentes sem erro', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 2, playerSide: 'attack' });
   s.pump(200);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('startRound aceita o agente do jogador e ignora agente inválido', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 3, playerSide: 'defense', playerAgent: 'arpao' });
+  s.pump(100);
+  assert.equal(s.run('round.agents.find((a) => a.isPlayer).kind'), 'arpao');
+  s.App.startRound({ roundId: 4, playerSide: 'attack', playerAgent: 'chefao' });
+  s.pump(100);
+  assert.equal(s.run('round.agents.find((a) => a.isPlayer).kind'), 'arpao', 'mantém o último agente válido');
+  assert.equal(s.run('agentModels.size'), 10);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

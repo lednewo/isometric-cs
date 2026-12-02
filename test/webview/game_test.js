@@ -16,7 +16,7 @@ vm.runInNewContext(
   src.slice(0, cut) +
     '\n;this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
-    ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound };',
+    ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS };',
   sandbox,
 );
 const g = sandbox.g;
@@ -320,4 +320,16 @@ test('simulação só com bots sempre termina com motivo válido', () => {
     reasons[round.reason] = (reasons[round.reason] || 0) + 1;
   }
   console.log('motivos:', JSON.stringify(reasons));
+});
+
+test('cada equipe tem os 5 agentes e o jogador fica com o escolhido', () => {
+  for (const [side, pick, id] of [['attack', 'nevoa', 1], ['defense', 'ferrolho', 6], ['attack', undefined, 3]]) {
+    const round = g.createRound(world, { id, playerSide: side, playerAgent: pick, rng: seeded(id) });
+    for (const team of ['attack', 'defense']) {
+      const kinds = round.agents.filter((a) => a.team === team).map((a) => a.kind).sort();
+      assert.deepEqual(Array.from(kinds), Array.from(g.AGENT_KINDS).sort(), team);
+    }
+    const player = round.agents.find((a) => a.isPlayer);
+    assert.equal(player.kind, pick || 'faisca');
+  }
 });
