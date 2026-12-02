@@ -53,6 +53,10 @@ const CONFIG = Object.freeze({
   lossCredits: 800,
   killCredits: 200,
   assistCredits: 50,
+  // Rounds por metade (igual a MatchProgress.roundsPerHalf no Flutter). Na
+  // troca de lado a economia recomeça; no desempate (depois do 6x6, round
+  // 13 em diante) o dinheiro é infinito.
+  halfRounds: 6,
 });
 
 const TEAMS = ['attack', 'defense'];
@@ -460,6 +464,7 @@ function createRound(world, options) {
     playerSide: options.playerSide,
     phase: 'freeze',
     freeze: Number.isFinite(options.freeze) ? options.freeze : CONFIG.freezeTime,
+    infiniteCredits: !!options.infiniteCredits,
     time: CONFIG.roundTime,
     elapsed: 0,
     plan,
@@ -624,6 +629,29 @@ function loadoutsFrom(stats) {
 }
 
 /**
+ * Troca de lado: créditos e equipamento recomeçam (1000 e Sparrow sem
+ * colete). Abates, mortes, assistências e pontos de combate continuam.
+ */
+function resetEconomy(stats) {
+  for (const row of Object.values(stats)) {
+    row.credits = CONFIG.startCredits;
+    row.lastGain = 0;
+    row.shownGain = 0;
+    row.weapon = DEFAULT_WEAPON;
+    row.armor = 0;
+  }
+}
+
+/** Economia do round pelo número do round na partida. */
+function economyFor(matchRound) {
+  const h = CONFIG.halfRounds;
+  return {
+    reset: matchRound === h + 1,
+    infinite: Number.isInteger(matchRound) && matchRound > h * 2,
+  };
+}
+
+/**
  * Compra (ou venda) na fase de compra. Tocar de novo no item comprado neste
  * round devolve o dinheiro. Comprar outra arma devolve a comprada antes.
  * Retorna true se algo mudou.
@@ -632,20 +660,22 @@ function buyItem(stats, round, a, itemId) {
   if (!round || round.phase !== 'freeze' || !a.alive) return false;
   const row = stats[statKey(a)];
   if (!row) return false;
+  // Desempate: dinheiro infinito (nada custa, nada é devolvido).
+  const price = (item) => (round.infiniteCredits ? 0 : item.price);
   const weapon = WEAPONS[itemId];
   const armor = ARMORS[itemId];
   if (weapon) {
     const prev = a.bought.weapon;
     if (prev && a.weapon === itemId) {
       // Vende: volta a arma de antes.
-      row.credits += weapon.price;
+      row.credits += price(weapon);
       a.weapon = prev;
       a.bought.weapon = null;
     } else {
       if (a.weapon === itemId) return false;
-      const refund = prev ? WEAPONS[a.weapon].price : 0;
-      if (row.credits + refund < weapon.price) return false;
-      row.credits += refund - weapon.price;
+      const refund = prev ? price(WEAPONS[a.weapon]) : 0;
+      if (row.credits + refund < price(weapon)) return false;
+      row.credits += refund - price(weapon);
       if (!prev) a.bought.weapon = a.weapon;
       a.weapon = itemId;
       if (a.bought.weapon === itemId) a.bought.weapon = null;
@@ -659,15 +689,15 @@ function buyItem(stats, round, a, itemId) {
     const prev = a.bought.armor;
     const current = prev ? ARMORS[prev.id] : null;
     if (current && prev.id === itemId) {
-      row.credits += armor.price;
+      row.credits += price(armor);
       a.armor = prev.before;
       a.bought.armor = null;
     } else {
       const before = prev ? prev.before : a.armor;
       if (!prev && a.armor >= armor.value) return false; // já tem colete igual ou melhor
-      const refund = current ? current.price : 0;
-      if (row.credits + refund < armor.price) return false;
-      row.credits += refund - armor.price;
+      const refund = current ? price(current) : 0;
+      if (row.credits + refund < price(armor)) return false;
+      row.credits += refund - price(armor);
       a.armor = armor.value;
       a.bought.armor = { id: itemId, before };
     }
@@ -694,7 +724,8 @@ function botBuy(stats, round) {
     if (!a.bot) continue;
     const row = stats[statKey(a)];
     if (!row) continue;
-    const plan = BOT_BUYS.find(([cost]) => row.credits >= cost);
+    const credits = round.infiniteCredits ? Infinity : row.credits;
+    const plan = BOT_BUYS.find(([cost]) => credits >= cost);
     if (!plan) continue;
     const [, weapon, armor] = plan;
     if (weapon && WEAPONS[weapon].tier > weaponOf(a).tier) buyItem(stats, round, a, weapon);
@@ -1633,7 +1664,8 @@ function renderShop() {
   const player = round && round.agents.find((a) => a.isPlayer);
   const row = player && matchStats[statKey(player)];
   if (!row) return;
-  const credits = row.credits;
+  const infinite = round.infiniteCredits;
+  const credits = infinite ? Infinity : row.credits;
   const item = (id) => {
     const w = WEAPONS[id];
     const ar = ARMORS[id];
@@ -1655,7 +1687,7 @@ function renderShop() {
       <span class="th">${itemArt(id)}</span><b>${escapeHtml(name)}${extra}</b><i>${escapeHtml(tag)}</i></button>`;
   };
   hud.shop.innerHTML = `<div class="panel" role="dialog" aria-label="${escapeHtml(labels.shopTitle)}">
-    <header><h2>${escapeHtml(labels.shopTitle)}</h2><span class="cr">${escapeHtml(labels.credits)} ${credits}</span>
+    <header><h2>${escapeHtml(labels.shopTitle)}</h2><span class="cr">${escapeHtml(labels.credits)} ${infinite ? '∞' : credits}</span>
     <button type="button" class="x" data-close aria-label="✕">✕</button></header>
     <div class="cats">${SHOP_CATS.map(([cat, ids]) =>
       `<section><h3>${escapeHtml(labels[cat])}</h3>${ids.map(item).join('')}</section>`).join('')}</div>
@@ -1683,7 +1715,7 @@ function renderScoreboard() {
         <td><span class="ag ag-${escapeHtml(r.kind)}">${escapeHtml(AGENT_NAMES[r.kind] || r.kind)}</span></td>
         <td class="nm">${escapeHtml(r.name)}</td>
         <td class="pc">${r.score}</td><td>${r.k}</td><td>${r.d}</td><td>${r.a}</td>
-        <td class="cr">${squad === 'ally' ? r.credits : '—'}</td>
+        <td class="cr">${squad !== 'ally' ? '—' : round.infiniteCredits ? '∞' : r.credits}</td>
       </tr>`).join('');
     return `<section><h3 style="color:${color(team)}">${escapeHtml(title)}</h3><table>
       <thead><tr><th></th><th></th><th class="nm">${escapeHtml(labels.scorePlayer)}</th>
@@ -1982,7 +2014,7 @@ function updateHud() {
   if (me) {
     // No tempo de preparação mostra quanto entrou no round anterior.
     const gain = round.phase === 'freeze' && me.shownGain > 0 ? '  +' + me.shownGain : '';
-    setText('credits', hud.credits, labels.credits + ' ' + me.credits + gain);
+    setText('credits', hud.credits, labels.credits + ' ' + (round.infiniteCredits ? '∞' : me.credits + gain));
   }
   if (player) {
     // Canto de baixo: vida, colete (sempre, mesmo zerado) e a arma equipada.
@@ -2167,10 +2199,13 @@ function startRound(payload) {
   const matchRound = payload.matchRound;
   const newMatch = matchRound === 1 || (!Number.isInteger(matchRound) && id === 1);
   if (newMatch) matchStats = {};
+  const economy = economyFor(matchRound);
+  if (economy.reset) resetEconomy(matchStats);
   round = createRound(world, {
     id, playerSide: side, playerAgent: chosenAgent, rng: Math.random, playerName: labels.you,
     freeze: newMatch ? CONFIG.firstFreezeTime : CONFIG.freezeTime,
     loadouts: loadoutsFrom(matchStats),
+    infiniteCredits: economy.infinite,
   });
   startRoundEconomy(matchStats);
   ensureStats(matchStats, round);

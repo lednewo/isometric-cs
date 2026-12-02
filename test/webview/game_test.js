@@ -20,7 +20,8 @@ vm.runInNewContext(
     ' ensureStats, recordKill, rankSquad, killAgent,' +
     ' awardRound, startRoundEconomy,' +
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
-    ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS };',
+    ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS,' +
+    ' economyFor, resetEconomy };',
   sandbox,
 );
 const g = sandbox.g;
@@ -650,4 +651,33 @@ test('bomba plantada: um bot da defesa desarma e os outros protegem em volta', (
   assert.equal(onBomb.length, 1, 'só um vai desarmar');
   for (const q of goals) assert.ok(Math.hypot(q.x - round.bomb.x, q.y - round.bomb.y) <= 6, 'todos perto da bomba');
   assert.ok(p);
+});
+
+test('economia: recomeça na troca de lado e fica infinita no desempate', () => {
+  assert.deepEqual({ ...g.economyFor(1) }, { reset: false, infinite: false });
+  assert.deepEqual({ ...g.economyFor(6) }, { reset: false, infinite: false });
+  assert.deepEqual({ ...g.economyFor(7) }, { reset: true, infinite: false });
+  assert.deepEqual({ ...g.economyFor(12) }, { reset: false, infinite: false });
+  assert.deepEqual({ ...g.economyFor(13) }, { reset: false, infinite: true });
+  assert.deepEqual({ ...g.economyFor(20) }, { reset: false, infinite: true });
+
+  const { round, stats, row } = freezeRound();
+  Object.assign(row, { credits: 6400, weapon: 'tempest', armor: 80, k: 9, d: 2, a: 3, score: 935 });
+  g.resetEconomy(stats);
+  assert.deepEqual([row.credits, row.weapon, row.armor], [1000, 'sparrow', 0]);
+  assert.deepEqual([row.k, row.d, row.a, row.score], [9, 2, 3, 935], 'placar de abates continua');
+  assert.ok(round);
+});
+
+test('desempate: tudo de graça para o jogador e para os bots', () => {
+  const { round, stats, player, row } = freezeRound({ infiniteCredits: true });
+  row.credits = 0;
+  assert.equal(g.buyItem(stats, round, player, 'leviathan'), true);
+  assert.equal(g.buyItem(stats, round, player, 'heavyarmor'), true);
+  assert.deepEqual([player.weapon, player.armor, row.credits], ['leviathan', 100, 0]);
+  for (const a of round.agents) if (a.bot) stats[a.squad + ':' + a.slot].credits = 0;
+  g.botBuy(stats, round);
+  for (const a of round.agents.filter((x) => x.bot)) {
+    assert.deepEqual([a.weapon, a.armor], ['tempest', 100], a.name);
+  }
 });

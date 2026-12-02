@@ -324,3 +324,23 @@ test('campo de força aparece na fase de compra e reage quando a defesa encosta'
   assert.equal(s.run('barrierGroup.visible'), false);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
+
+test('troca de lado zera créditos e equipamento; desempate mostra crédito infinito', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.run(`(() => { const r = matchStats['ally:0']; r.credits = 5000; r.k = 4; })()`);
+  s.run("buyItem(matchStats, round, round.agents[0], 'tempest')");
+  s.run('keepLoadouts(matchStats, round)');
+  s.App.startRound({ roundId: 6, playerSide: 'attack', matchRound: 6 });
+  assert.equal(s.run('round.agents[0].weapon'), 'tempest', 'mesma metade: leva a arma');
+  s.App.startRound({ roundId: 7, playerSide: 'defense', matchRound: 7 });
+  const me = s.run("(() => { const r = matchStats['ally:0']; return [r.credits, r.k, round.agents.find((a) => a.isPlayer).weapon]; })()");
+  assert.deepEqual(Array.from(me), [1000, 4, 'sparrow']);
+  s.App.startRound({ roundId: 13, playerSide: 'attack', matchRound: 13 });
+  s.pump(2);
+  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS ∞');
+  assert.match(s.run("document.getElementById('hud-shop').innerHTML"), /CRÉDITOS ∞/);
+  s.run("shopBuy('leviathan')");
+  assert.equal(s.run('round.agents[0].weapon'), 'leviathan');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
