@@ -1,19 +1,19 @@
 import 'package:flutter/foundation.dart';
-import 'package:isometric_cs/domain/entities/team_side.dart';
+import 'package:isometric_cs/domain/entities/game_mode.dart';
 
 @immutable
 class MenuState {
-  const MenuState({this.startingSide = TeamSide.attack});
+  const MenuState({this.mode});
 
-  final TeamSide startingSide;
-
-  @override
-  bool operator ==(Object other) =>
-      other is MenuState && other.startingSide == startingSide;
+  /// Modo escolhido no menu; `null` até o jogador tocar em um.
+  final GameMode? mode;
 
   @override
-  int get hashCode => startingSide.hashCode;
+  bool operator ==(Object other) => other is MenuState && other.mode == mode;
 
   @override
-  String toString() => 'MenuState(startingSide: ${startingSide.name})';
+  int get hashCode => mode.hashCode;
+
+  @override
+  String toString() => 'MenuState(mode: ${mode?.name})';
 }

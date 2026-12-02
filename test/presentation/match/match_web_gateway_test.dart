@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/presentation/match/match_web_gateway.dart';
 import 'package:mocktail/mocktail.dart';
@@ -23,6 +24,34 @@ void main() {
       () => controller.runJavaScript(
         'window.App?.startRound({"roundId":3,"playerSide":"defense"});',
       ),
+    ).called(1);
+  });
+
+  test('startRound envia o agente do jogador quando há um', () async {
+    await gateway.startRound(
+      roundId: 1,
+      playerSide: TeamSide.attack,
+      matchRound: 1,
+      playerAgent: AgentKind.arpao,
+    );
+    verify(
+      () => controller.runJavaScript(
+        'window.App?.startRound({"roundId":1,"playerSide":"attack",'
+        '"matchRound":1,"playerAgent":"arpao"});',
+      ),
+    ).called(1);
+  });
+
+  test('startTraining envia o agente', () async {
+    await gateway.startTraining(playerAgent: AgentKind.nevoa);
+    await gateway.startTraining();
+    verify(
+      () => controller.runJavaScript(
+        'window.App?.startTraining({"playerAgent":"nevoa"});',
+      ),
+    ).called(1);
+    verify(
+      () => controller.runJavaScript('window.App?.startTraining({});'),
     ).called(1);
   });
 

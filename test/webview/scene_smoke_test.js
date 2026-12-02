@@ -20,6 +20,7 @@ function fakeElement() {
     childNodes: [],
     classList: { toggle() {} },
     addEventListener() {},
+    setAttribute(k, v) { el.attrs = Object.assign(el.attrs || {}, { [k]: String(v) }); },
     setPointerCapture() {},
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }),
     clientWidth: 800,
@@ -127,7 +128,7 @@ function loadScene(options = {}) {
 test('cena inicia, envia ready e expõe window.App', () => {
   const s = loadScene();
   assert.deepEqual(s.sent.map((m) => m.type), ['ready']);
-  assert.deepEqual(Object.keys(s.App).sort(), ['pause', 'resume', 'setLabels', 'startRound']);
+  assert.deepEqual(Object.keys(s.App).sort(), ['pause', 'resume', 'setLabels', 'startRound', 'startTraining']);
 });
 
 test('um round com bots termina com exatamente um roundEnded', () => {
@@ -260,8 +261,8 @@ test('som de tiro: decodifica, espera o gesto e toca abafado atrás da parede', 
 test('arte do mapa monta e anima sem erro', () => {
   const s = loadScene();
   assert.equal(s.run('mapArt !== null'), true);
-  const before = s.run('scene.children.length');
-  assert.ok(before > 40, 'cena com os enfeites: ' + before);
+  const parts = s.run('mapGroup.children.length');
+  assert.ok(parts > 25, 'mapa com os enfeites: ' + parts);
   s.App.startRound({ roundId: 9, playerSide: 'defense' });
   s.pump(300);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
@@ -312,5 +313,222 @@ test('passos: som por piso, mais alto quanto mais perto', () => {
   assert.equal(s.run("STEP_SURFACE[floorAt(world, 41.5, 24.5)]"), 'metal');
   assert.equal(s.run("STEP_SURFACE[floorAt(world, 5.5, 20.5)]"), 'dirt');
   assert.equal(s.run("Object.keys(audio.buffers).filter((k) => k.startsWith('step-')).length"), 12);
+});
+
+test('placar abre, lista os 10 jogadores e zera na partida nova', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 9, playerSide: 'attack', matchRound: 1 });
+  s.pump(10);
+  s.run(`(() => {
+    const killer = round.agents.find((a) => a.isPlayer);
+    const victim = round.agents.find((a) => a.team === 'defense');
+    victim.hitBy.push(round.agents[1].id);
+    killAgent(round, victim, killer.id);
+  })()`);
+  s.pump(5);
+  s.run('setScoreboard(true)');
+  const html = s.run("document.getElementById('hud-score').innerHTML");
+  assert.equal((html.match(/<tr class=/g) || []).length, 10);
+  assert.match(html, /SEU TIME[\s\S]*INIMIGOS/);
+  assert.match(html, /<tr class="me">[\s\S]*?<td class="pc">100<\/td><td>1<\/td><td>0<\/td><td>0<\/td>/);
+  assert.equal(s.run("document.getElementById('btn-score').attrs['aria-expanded']"), 'true');
+  // Round seguinte da mesma partida mantém; partida nova zera.
+  s.App.startRound({ roundId: 10, playerSide: 'attack', matchRound: 2 });
+  assert.equal(s.run("matchStats['ally:0'].k"), 1);
+  s.App.startRound({ roundId: 11, playerSide: 'attack', matchRound: 1 });
+  assert.equal(s.run("matchStats['ally:0'].k"), 0);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('dedo no joystick quando o round vira continua andando no round seguinte', () => {
+  const s = loadScene();
+  const touch = (x, y, buttons = 1, id = 7) =>
+    `({ pointerType: 'touch', pointerId: ${id}, clientX: ${x}, clientY: ${y}, buttons: ${buttons}, preventDefault() {} })`;
+  s.App.startRound({ roundId: 1, playerSide: 'defense', matchRound: 6 });
+  s.run(`onPointerDown(${touch(100, 300)})`);
+  // Round vira com o dedo ainda na tela: o startRound solta os toques.
+  s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 7 });
+  assert.equal(s.run('input.pointers.size'), 0);
+  s.run(`onPointerMove(${touch(102, 300)})`);
+  s.run(`onPointerMove(${touch(160, 300)})`);
+  assert.equal(s.run('input.pointers.size'), 1);
+  const move = s.run('readInput().move');
+  assert.ok(Math.hypot(move.x, move.y) > 0.5, 'o joystick deveria voltar a mover');
+  // Mouse sem botão apertado não vira toque.
+  s.run(`onPointerMove(${touch(10, 10, 0, 8)})`);
+  assert.equal(s.run('input.pointers.size'), 1);
+});
+
+test('HUD mostra os créditos do jogador e o placar mostra os do seu time', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(3);
+  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 1000');
+  s.run("endRound(round, 'attack', 'elimination')");
+  s.pump(3);
+  s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 2 });
+  s.pump(3);
+  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 2200  +1200');
+  s.run('setScoreboard(true)');
+  const html = s.run("document.getElementById('hud-score').innerHTML");
+  // Seu time mostra créditos (os bots já gastaram parte na compra); o adversário não.
+  assert.equal((html.match(/<td class="cr">\d+<\/td>/g) || []).length, 5);
+  assert.match(html, /<tr class="me">[\s\S]*?<td class="cr">2200<\/td>/);
+  assert.equal((html.match(/<td class="cr">—<\/td>/g) || []).length, 5);
+});
+
+test('loja: abre na fase de compra, compra, vende e fecha quando o round começa', () => {
+  const s = loadScene();
+  s.run("window.SHOP_ART = { tempest: ['0 0 10 10', '<rect/>'] }");
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(2);
+  assert.equal(s.run('round.freeze > 19'), true, 'primeiro round tem 20 s de compra');
+  assert.equal(s.run('shopOpen'), true);
+  assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'flex');
+  const html = s.run("document.getElementById('hud-shop').innerHTML");
+  assert.equal((html.match(/data-item=/g) || []).length, 15); // 11 armas, 2 coletes, 2 habilidades
+  assert.match(html, /CRÉDITOS 1000/);
+  assert.match(html, /<svg viewBox="0 0 10 10"/);
+  s.run("shopBuy('lightarmor')");
+  s.run("shopBuy('wasp')");
+  assert.equal(s.run("matchStats['ally:0'].credits"), 50);
+  s.run("shopBuy('deadeye')"); // não cabe: 50 + 450 de volta < 800
+  assert.equal(s.run("round.agents[0].weapon"), 'wasp');
+  s.run("shopBuy('wasp')"); // vende
+  assert.equal(s.run("round.agents[0].weapon"), 'sparrow');
+  assert.equal(s.run("matchStats['ally:0'].credits"), 500);
+  s.pump(2);
+  const vitals = s.run("document.getElementById('hud-hp').innerHTML");
+  assert.match(vitals, /✚ 100<\/span>/);
+  assert.match(vitals, /class="v ar" aria-label="Colete">◈ 50<\/span>/);
+  assert.match(vitals, /<b>SPARROW<\/b>/);
+  // Rounds seguintes: 15 s de compra; a loja fecha quando o round começa.
+  s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 2 });
+  s.pump(2);
+  assert.equal(s.run('Math.round(round.freeze)'), 15);
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  assert.equal(s.run('shopOpen'), false);
+  assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'none');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('bonecos seguram a arma comprada e o tiro sai da ponta do cano', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(2);
+  s.run("buyItem(matchStats, round, round.agents[0], 'leviathan')");
+  s.run("matchStats['ally:0'].credits = 9000; buyItem(matchStats, round, round.agents[0], 'leviathan')");
+  s.pump(2);
+  const info = s.run(`(() => {
+    const a = round.agents[0];
+    const model = agentModels.get(a.team + ':' + a.kind);
+    return { id: model.userData.weaponId, two: model.userData.twoHanded };
+  })()`);
+  assert.deepEqual({ ...info }, { id: 'leviathan', two: true });
+  // Tiro do jogador: a linha começa na boca do cano, à frente do corpo.
+  const t = s.run(`(() => {
+    const a = round.agents[0];
+    spawnTracer({ shooterId: a.id, team: a.team, x0: a.x, y0: a.y, x1: a.x + 5, y1: a.y });
+    const line = tracers.find((l) => l.userData.life > 0);
+    const p = line.geometry.attributes.position;
+    return { d: Math.hypot(p.getX(0) - a.x, p.getZ(0) - a.y), h: p.getY(0) };
+  })()`);
+  assert.ok(t.d > 0.6, 'boca do cano longe do centro do boneco: ' + t.d);
+  assert.ok(t.h > 0.1 && t.h < 1.2, 'altura da arma: ' + t.h);
+  // Pistola: uma mão só.
+  s.run("buyItem(matchStats, round, round.agents[0], 'deadeye')");
+  s.pump(2);
+  assert.equal(s.run("agentModels.get(round.agents[0].team + ':' + round.agents[0].kind).userData.twoHanded"), false);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('campo de força aparece na fase de compra e reage quando a defesa encosta', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'defense', matchRound: 1 });
+  s.run('setShop(false)');
+  s.run('round.agents.forEach((a) => { if (a.bot) a.bot.think = 1e9; }); const p = round.agents.find((a) => a.isPlayer); p.x = 18.9; p.y = 10.4;');
+  s.run("input.keys.add('KeyS'); input.keys.add('KeyA')"); // S+A = para baixo no mapa (rumo ao meio)
+  s.pump(30);
+  assert.equal(s.run('barrierGroup.visible'), true);
+  assert.equal(s.run('barrierSegs.length'), 4);
+  assert.ok(s.run('barrierFx.some((f) => f.userData.life > 0) || barrierSegs.some((b) => b.flash > 0)'), 'efeito ao encostar');
+  assert.ok(s.run('round.agents.find((a) => a.isPlayer).y') < 11);
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  assert.equal(s.run('barrierGroup.visible'), false);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('troca de lado zera créditos e equipamento; desempate mostra crédito infinito', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.run(`(() => { const r = matchStats['ally:0']; r.credits = 5000; r.k = 4; })()`);
+  s.run("buyItem(matchStats, round, round.agents[0], 'tempest')");
+  s.run('keepLoadouts(matchStats, round)');
+  s.App.startRound({ roundId: 6, playerSide: 'attack', matchRound: 6 });
+  assert.equal(s.run('round.agents[0].weapon'), 'tempest', 'mesma metade: leva a arma');
+  s.App.startRound({ roundId: 7, playerSide: 'defense', matchRound: 7 });
+  const me = s.run("(() => { const r = matchStats['ally:0']; return [r.credits, r.k, round.agents.find((a) => a.isPlayer).weapon]; })()");
+  assert.deepEqual(Array.from(me), [1000, 4, 'sparrow']);
+  s.App.startRound({ roundId: 13, playerSide: 'attack', matchRound: 13 });
+  s.pump(2);
+  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS ∞');
+  assert.match(s.run("document.getElementById('hud-shop').innerHTML"), /CRÉDITOS ∞/);
+  s.run("shopBuy('leviathan')");
+  assert.equal(s.run('round.agents[0].weapon'), 'leviathan');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('barra de habilidades: mostra o kit, usa pela tecla e desenha zonas e efeitos', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'nevoa' });
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  const bar = s.run("document.getElementById('hud-abilities').innerHTML");
+  assert.equal((bar.match(/data-slot=/g) || []).length, 4);
+  assert.match(bar, /Cortina Gélida/);
+  assert.match(bar, /ULT 0\/5/);
+  // Q pela tecla prepara; o clique (tiro) usa: fumaça na cena, sem gastar munição.
+  const ammo = s.run('round.agents[0].ammo');
+  s.run("input.ability = 'q'");
+  s.pump(2);
+  assert.equal(s.run('round.agents[0].equipped'), 'q');
+  assert.match(s.run("document.getElementById('hud-abilities').innerHTML"), /class="ab on eq"/);
+  assert.match(s.run("document.getElementById('hud-center-text').textContent"), /preparada: atire para usar/);
+  s.run('input.mouse = { x: 600, y: 200, down: true }');
+  s.pump(3);
+  s.run('input.mouse.down = false');
+  s.pump(1);
+  assert.equal(s.run('round.agents[0].ammo'), ammo, 'não gastou munição');
+  assert.equal(s.run("round.zones.some((z) => z.ownerId === 0 && z.kind === 'smoke')"), true);
+  assert.ok(s.run('zoneMeshes.size') >= 1);
+  assert.match(s.run("document.getElementById('hud-abilities').innerHTML"), /30s|29s/);
+  // Ferrolho: canhão aparece; Faísca: clarão cega e a tela fica branca.
+  s.run("round.agents[0].kind = 'ferrolho'; round.agents[0].ab.q = 1; useAbility(world, round, round.agents[0], 'q', Math.random)");
+  s.pump(2);
+  assert.equal(s.run("round.devices.some((d) => d.ownerId === 0 && d.kind === 'turret')"), true);
+  assert.ok(s.run('deviceMeshes.size') >= 1);
+  s.run('round.agents[0].blindUntil = round.elapsed + 1');
+  s.pump(2);
+  assert.ok(Number(s.run("document.getElementById('hud-blind').style.opacity")) > 0.5);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('Estande de Treino: troca de mapa, bonecos 3D, número de dano e volta para a partida', () => {
+  const s = loadScene();
+  s.App.startTraining({ playerAgent: 'faisca' });
+  s.pump(3);
+  assert.equal(s.run('world.training'), true);
+  assert.equal(s.run("round.mode"), 'training');
+  assert.equal(s.run("[...agentModels.keys()].filter((k) => k.startsWith('dummy:')).length"), 9);
+  assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'flex', 'loja a qualquer hora');
+  s.run('applyDamage(round, round.agents[0], round.agents[1], 26)');
+  s.pump(2);
+  assert.equal(s.run('damageTexts.length'), 1);
+  assert.equal(s.run('damageTexts[0].el.textContent'), '26');
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(2);
+  assert.equal(s.run('world.training'), false, 'voltou ao mapa da partida');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

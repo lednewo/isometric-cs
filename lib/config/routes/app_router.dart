@@ -2,14 +2,18 @@ import 'package:go_router/go_router.dart';
 import 'package:isometric_cs/common/services/purchase_service.dart';
 import 'package:isometric_cs/config/inject/app_injector.dart';
 import 'package:isometric_cs/config/routes/app_routes.dart';
+import 'package:isometric_cs/domain/entities/agent_kind.dart';
+import 'package:isometric_cs/domain/entities/game_mode.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
+import 'package:isometric_cs/presentation/agent_select/view/agent_select_view.dart';
 import 'package:isometric_cs/presentation/home/view/home_view.dart';
 import 'package:isometric_cs/presentation/login/view/login_view.dart';
 import 'package:isometric_cs/presentation/match/view/match_view.dart';
 import 'package:isometric_cs/presentation/menu/view/menu_view.dart';
 import 'package:isometric_cs/presentation/paywall/paywall_view.dart';
 import 'package:isometric_cs/presentation/splash/view/splash_view.dart';
+import 'package:isometric_cs/presentation/training/view/training_view.dart';
 
 final GoRouter appRouter = GoRouter(
   initialLocation: AppRoutes.splash,
@@ -23,11 +27,29 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) => const MenuView(),
     ),
     GoRoute(
+      path: AppRoutes.agentSelect,
+      builder: (context, state) => AgentSelectView(
+        startingSide:
+            TeamSide.fromWire(state.uri.queryParameters['side']) ??
+            TeamSide.attack,
+        mode:
+            GameMode.fromWire(state.uri.queryParameters['mode']) ??
+            GameMode.offlineBots,
+      ),
+    ),
+    GoRoute(
       path: AppRoutes.match,
       builder: (context, state) => MatchView(
         startingSide:
             TeamSide.fromWire(state.uri.queryParameters['side']) ??
             TeamSide.attack,
+        playerAgent: AgentKind.fromWire(state.uri.queryParameters['agent']),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.training,
+      builder: (context, state) => TrainingView(
+        playerAgent: AgentKind.fromWire(state.uri.queryParameters['agent']),
       ),
     ),
     GoRoute(

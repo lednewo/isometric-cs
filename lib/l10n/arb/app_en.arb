@@ -289,11 +289,11 @@
     "@menuRuleElimination": {
         "description": "Isometric CS game text"
     },
-    "menuRuleScore": "Teams switch sides after 6 rounds. First to 7 wins; from 6-6 you need two rounds in a row.",
+    "menuRuleScore": "6 rounds on attack, then 6 on defense. First to 7 wins. At 6-6 it goes to the TIEBREAKER: teams swap attack and defense every round, and whoever wins 2 rounds in a row takes it.",
     "@menuRuleScore": {
         "description": "Isometric CS game text"
     },
-    "menuControls": "Left thumb: move · Right thumb: aim and shoot · Hold the yellow button to plant or defuse.",
+    "menuControls": "Left thumb: move · Right thumb: aim and shoot · Q, E, C and X buttons: abilities · Hold the yellow button to plant or defuse.",
     "@menuControls": {
         "description": "Isometric CS game text"
     },
@@ -309,8 +309,56 @@
     "@menuSideDefense": {
         "description": "Isometric CS game text"
     },
-    "menuPlayButton": "Play",
+    "menuPlayButton": "PLAY",
     "@menuPlayButton": {
+        "description": "Isometric CS game text"
+    },
+    "menuModeLabel": "Game mode",
+    "@menuModeLabel": {
+        "description": "Isometric CS game text"
+    },
+    "menuModeOfflineBots": "OFFLINE BOTS",
+    "@menuModeOfflineBots": {
+        "description": "Isometric CS game text"
+    },
+    "menuModeOfflineBotsDescription": "5v5 against bots · plant and defuse the bomb",
+    "@menuModeOfflineBotsDescription": {
+        "description": "Isometric CS game text"
+    },
+    "menuModeTraining": "TRAINING RANGE",
+    "@menuModeTraining": {
+        "description": "Isometric CS game text"
+    },
+    "menuModeTrainingDescription": "Room with test dummies · infinite money and abilities",
+    "@menuModeTrainingDescription": {
+        "description": "Isometric CS game text"
+    },
+    "trainingQuitButton": "Leave training",
+    "@trainingQuitButton": {
+        "description": "Isometric CS game text"
+    },
+    "hudTrainingObjective": "Training Range · infinite money and abilities",
+    "@hudTrainingObjective": {
+        "description": "Isometric CS game text"
+    },
+    "menuSelectModeHint": "Pick a game mode to continue",
+    "@menuSelectModeHint": {
+        "description": "Isometric CS game text"
+    },
+    "menuHowToPlay": "How to play",
+    "@menuHowToPlay": {
+        "description": "Isometric CS game text"
+    },
+    "menuRulesClose": "Got it",
+    "@menuRulesClose": {
+        "description": "Isometric CS game text"
+    },
+    "agentSelectBackTooltip": "Back to menu",
+    "@agentSelectBackTooltip": {
+        "description": "Isometric CS game text"
+    },
+    "agentSelectLoadFailed": "Could not open agent select.",
+    "@agentSelectLoadFailed": {
         "description": "Isometric CS game text"
     },
     "matchScoreYou": "YOU",
@@ -330,8 +378,12 @@
             }
         }
     },
-    "matchOvertimeLabel": "Overtime",
+    "matchOvertimeLabel": "Tiebreaker",
     "@matchOvertimeLabel": {
+        "description": "Isometric CS game text"
+    },
+    "matchTiebreakerRule": "TIEBREAKER: win 2 rounds in a row",
+    "@matchTiebreakerRule": {
         "description": "Isometric CS game text"
     },
     "matchSideAttack": "Attack",
@@ -438,7 +490,7 @@
     "@hudDefusing": {
         "description": "Isometric CS game text"
     },
-    "hudFreeze": "Get ready",
+    "hudFreeze": "Buy phase",
     "@hudFreeze": {
         "description": "Isometric CS game text"
     },
@@ -505,6 +557,163 @@
     },
     "hudRoundOver": "Round over",
     "@hudRoundOver": {
+        "description": "Isometric CS game text"
+    },
+    "hudBombKill": "BOMB",
+    "@hudBombKill": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreTitle": "SCOREBOARD",
+    "@hudScoreTitle": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreAllies": "YOUR TEAM",
+    "@hudScoreAllies": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreEnemies": "ENEMIES",
+    "@hudScoreEnemies": {
+        "description": "Isometric CS game text"
+    },
+    "hudScorePlayer": "PLAYER",
+    "@hudScorePlayer": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreCombat": "SCORE",
+    "@hudScoreCombat": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreKills": "K",
+    "@hudScoreKills": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreDeaths": "D",
+    "@hudScoreDeaths": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreAssists": "A",
+    "@hudScoreAssists": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreButton": "Scoreboard",
+    "@hudScoreButton": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreCredits": "CREDITS",
+    "@hudScoreCredits": {
+        "description": "Isometric CS game text"
+    },
+    "hudCredits": "CREDITS",
+    "@hudCredits": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopTitle": "SHOP",
+    "@hudShopTitle": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopButton": "Shop",
+    "@hudShopButton": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopFree": "FREE",
+    "@hudShopFree": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopOwned": "EQUIPPED",
+    "@hudShopOwned": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopHint": "Tap an item you bought this round again to sell it.",
+    "@hudShopHint": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopPistols": "PISTOLS",
+    "@hudShopPistols": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopSmgs": "SMGS",
+    "@hudShopSmgs": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopRifles": "RIFLES",
+    "@hudShopRifles": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopShotguns": "SHOTGUNS",
+    "@hudShopShotguns": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopSnipers": "SNIPERS",
+    "@hudShopSnipers": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopArmor": "ARMOR",
+    "@hudShopArmor": {
+        "description": "Isometric CS game text"
+    },
+    "hudArmorLight": "Light armor",
+    "@hudArmorLight": {
+        "description": "Isometric CS game text"
+    },
+    "hudArmorHeavy": "Heavy armor",
+    "@hudArmorHeavy": {
+        "description": "Isometric CS game text"
+    },
+    "hudArmor": "Armor",
+    "@hudArmor": {
+        "description": "Isometric CS game text"
+    },
+    "hudDropBomb": "DROP BOMB",
+    "@hudDropBomb": {
+        "description": "Isometric CS game text"
+    },
+    "hudBombPickup": "Walk over the bomb to pick it up",
+    "@hudBombPickup": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopAbilities": "ABILITIES",
+    "@hudShopAbilities": {
+        "description": "Isometric CS game text"
+    },
+    "hudAbilityReady": "READY",
+    "@hudAbilityReady": {
+        "description": "Isometric CS game text"
+    },
+    "hudAbilityEquipped": "{name} ready: shoot to use it",
+    "@hudAbilityEquipped": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "hudUltLabel": "ULT",
+    "@hudUltLabel": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusBlind": "BLINDED",
+    "@hudStatusBlind": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusConfused": "CONFUSED",
+    "@hudStatusConfused": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusSlow": "SLOWED",
+    "@hudStatusSlow": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusSilenced": "SUPPRESSED",
+    "@hudStatusSilenced": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusOvercharge": "OVERCHARGE",
+    "@hudStatusOvercharge": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusClone": "WATER CLONE",
+    "@hudStatusClone": {
         "description": "Isometric CS game text"
     }
 }

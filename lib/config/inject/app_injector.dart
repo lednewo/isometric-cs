@@ -7,12 +7,14 @@ import 'package:isometric_cs/config/network/dio_client.dart';
 import 'package:isometric_cs/data/datasources/home_remote_datasource.dart';
 import 'package:isometric_cs/data/repositories/home_repository_impl.dart';
 import 'package:isometric_cs/domain/interfaces/home_repository.dart';
+import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_cubit.dart';
 import 'package:isometric_cs/presentation/home/view_model/home_cubit.dart';
 import 'package:isometric_cs/presentation/login/view_model/login_cubit.dart';
 import 'package:isometric_cs/presentation/match/view_model/match_cubit.dart';
 import 'package:isometric_cs/presentation/menu/view_model/menu_cubit.dart';
 import 'package:isometric_cs/presentation/paywall/paywall_cubit.dart';
 import 'package:isometric_cs/presentation/splash/view_model/splash_cubit.dart';
+import 'package:isometric_cs/presentation/training/view_model/training_cubit.dart';
 import 'package:dio/dio.dart';
 import 'package:get_it/get_it.dart';
 import 'package:verify_local_purchase/verify_local_purchase.dart';
@@ -71,7 +73,9 @@ class AppInjector {
       )
       ..registerFactory<SplashCubit>(SplashCubit.new)
       ..registerFactory<MenuCubit>(MenuCubit.new)
-      ..registerFactory<MatchCubit>(MatchCubit.new);
+      ..registerFactory<AgentSelectCubit>(AgentSelectCubit.new)
+      ..registerFactory<MatchCubit>(MatchCubit.new)
+      ..registerFactory<TrainingCubit>(TrainingCubit.new);
   }
 
   /// Monta o [PurchaseService] com as credenciais das lojas.

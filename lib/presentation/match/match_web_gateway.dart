@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -8,18 +9,24 @@ import 'package:webview_flutter/webview_flutter.dart';
 ///
 /// Contrato da ponte (mudou um lado, atualize o outro e os testes):
 ///
-/// | Sentido      | Nome         | Payload                       |
-/// |--------------|--------------|-------------------------------|
-/// | Flutter → JS | `startRound` | `{roundId, playerSide}`       |
-/// | Flutter → JS | `pause`      | —                             |
-/// | Flutter → JS | `resume`     | —                             |
-/// | Flutter → JS | `setLabels`  | `{chave: texto}` do HUD       |
-/// | JS → Flutter | `ready`      | —                             |
-/// | JS → Flutter | `roundEnded` | `{roundId, winner, reason}`   |
-/// | JS → Flutter | `error`      | `{message}`                   |
+/// | Sentido      | Nome         | Payload                              |
+/// |--------------|--------------|--------------------------------------|
+/// | Flutter → JS | `startRound` | `{roundId, playerSide, matchRound?,` |
+/// |              |              | `playerAgent?}`                      |
+/// | Flutter → JS | `startTraining` | `{playerAgent?}` (Estande de Treino) |
+/// | Flutter → JS | `pause`      | —                                    |
+/// | Flutter → JS | `resume`     | —                                    |
+/// | Flutter → JS | `setLabels`  | `{chave: texto}` do HUD              |
+/// | JS → Flutter | `ready`      | —                                    |
+/// | JS → Flutter | `roundEnded` | `{roundId, winner, reason}`          |
+/// | JS → Flutter | `error`      | `{message}`                          |
 ///
-/// `winner`: `attack`/`defense`; `reason`: `elimination`, `time`, `bomb`,
-/// `defuse`. O JS emite `roundEnded` uma única vez por round e o Cubit
+/// `matchRound`: número do round na partida (1 = partida nova, o JS zera o
+/// placar de abates). `playerAgent`: `wireName` de [AgentKind] (sem ele, o
+/// JS usa a Faísca);
+/// os bots ficam com os outros agentes. `winner`: `attack`/`defense`;
+/// `reason`: `elimination`, `time`, `bomb`, `defuse`. O JS emite
+/// `roundEnded` uma única vez por round e o Cubit
 /// ignora `roundId` que não seja o atual.
 class MatchWebGateway {
   MatchWebGateway(this._controller);
@@ -29,10 +36,20 @@ class MatchWebGateway {
   Future<void> startRound({
     required int roundId,
     required TeamSide playerSide,
+    int? matchRound,
+    AgentKind? playerAgent,
   }) => _run('startRound', {
     'roundId': roundId,
     'playerSide': playerSide.wireName,
+    if (matchRound != null) 'matchRound': matchRound,
+    if (playerAgent != null) 'playerAgent': playerAgent.wireName,
   });
+
+  /// Estande de Treino: sala com bonecos, sem rounds (não há `roundEnded`).
+  Future<void> startTraining({AgentKind? playerAgent}) => _run(
+    'startTraining',
+    {if (playerAgent != null) 'playerAgent': playerAgent.wireName},
+  );
 
   Future<void> pause() => _run('pause');
 

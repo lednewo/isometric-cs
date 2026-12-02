@@ -9,10 +9,12 @@ import 'package:isometric_cs/common/widgets/feedback/app_error_state.dart';
 import 'package:isometric_cs/common/widgets/feedback/app_loading_indicator.dart';
 import 'package:isometric_cs/config/inject/app_injector.dart';
 import 'package:isometric_cs/config/routes/app_routes.dart';
+import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:isometric_cs/presentation/match/content/match_phase_overlay.dart';
 import 'package:isometric_cs/presentation/match/content/match_score_bar.dart';
+import 'package:isometric_cs/presentation/match/match_hud_labels.dart';
 import 'package:isometric_cs/presentation/match/match_web_gateway.dart';
 import 'package:isometric_cs/presentation/match/view_model/match_cubit.dart';
 import 'package:isometric_cs/presentation/match/view_model/match_state.dart';
@@ -22,9 +24,16 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// Partida 5x5: a cena (Three.js) roda na WebView e o Flutter cuida do placar,
 /// das trocas de lado e das telas entre rounds.
 class MatchView extends StatefulWidget {
-  const MatchView({required this.startingSide, super.key});
+  const MatchView({
+    required this.startingSide,
+    this.playerAgent,
+    super.key,
+  });
 
   final TeamSide startingSide;
+
+  /// Agente travado na seleção; `null` = padrão do JS (Faísca).
+  final AgentKind? playerAgent;
 
   @override
   State<MatchView> createState() => _MatchViewState();
@@ -100,7 +109,7 @@ class _MatchViewState extends State<MatchView> {
         // Página nova = cena sem round: zera os espelhos.
         _sentRoundId = null;
         _scenePaused = false;
-        unawaited(_guard(_gateway.setLabels(_hudLabels())));
+        unawaited(_guard(_gateway.setLabels(hudLabels(context.l10n))));
         _cubit.setWebReady();
       case 'roundEnded':
         _cubit.onRoundEnded(
@@ -111,28 +120,6 @@ class _MatchViewState extends State<MatchView> {
       case 'error':
         _cubit.reportWebFailure();
     }
-  }
-
-  Map<String, String> _hudLabels() {
-    final l10n = context.l10n;
-    return {
-      'you': l10n.hudYou,
-      'plant': l10n.hudPlant,
-      'defuse': l10n.hudDefuse,
-      'planting': l10n.hudPlanting,
-      'defusing': l10n.hudDefusing,
-      'freeze': l10n.hudFreeze,
-      'objectiveAttack': l10n.hudObjectiveAttack('{site}'),
-      'objectiveAttackSupport': l10n.hudObjectiveAttackSupport('{site}'),
-      'objectiveDefense': l10n.hudObjectiveDefense,
-      'objectiveDefuse': l10n.hudObjectiveDefuse('{site}'),
-      'objectiveProtect': l10n.hudObjectiveProtect('{site}'),
-      'bombDropped': l10n.hudBombDropped,
-      'spectating': l10n.hudSpectating('{name}'),
-      'reloading': l10n.hudReloading,
-      'bombPlanted': l10n.hudBombPlanted,
-      'roundOver': l10n.hudRoundOver,
-    };
   }
 
   /// Sincroniza a cena com o estado do Cubit usando os espelhos.
@@ -146,6 +133,8 @@ class _MatchViewState extends State<MatchView> {
           _gateway.startRound(
             roundId: state.roundId,
             playerSide: state.playerSide,
+            matchRound: state.progress.currentRound,
+            playerAgent: widget.playerAgent,
           ),
         ),
       );

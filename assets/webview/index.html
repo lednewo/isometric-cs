@@ -29,6 +29,15 @@
                        transform: translateX(-50%); font-size: 13px; opacity: .9;
                        background: #0006; padding: 2px 10px; border-radius: 6px; white-space: nowrap; }
       #hud-hp { left: max(14px, env(safe-area-inset-left)); bottom: 12px; font-size: 20px; font-weight: 700; }
+      #hud-hp { display: flex; align-items: center; gap: 6px; }
+      #hud-hp .v { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; background: #0009;
+                   border-radius: 6px; font-size: 18px; font-variant-numeric: tabular-nums; }
+      #hud-hp .ar { color: #9cc8ff; }
+      #hud-hp .ar.off { color: #ffffff55; }
+      #hud-hp .wp { font-size: 13px; letter-spacing: .08em; }
+      #hud-hp .wp svg { width: 54px; height: 22px; }
+      #hud-credits { left: max(14px, env(safe-area-inset-left)); bottom: 50px; font-size: 13px; font-weight: 700;
+                     letter-spacing: .08em; color: #7ee0a1; font-variant-numeric: tabular-nums; }
       #hud-ammo { right: max(14px, env(safe-area-inset-right)); bottom: 12px; font-size: 20px; font-weight: 700; }
       #hud-feed { top: 56px; right: max(10px, env(safe-area-inset-right)); font-size: 12px;
                   display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
@@ -48,6 +57,33 @@
                     bottom: 26px; background: #ffb42a55; border-color: #ffd24aaa; display: none; }
       #btn-action.active { background: #ffb42aaa; }
       #btn-reload { width: 50px; height: 50px; right: max(20px, env(safe-area-inset-right)); bottom: 48px; }
+      /* Habilidades: Q (assinatura), E, C (compradas) e X (ultimate) */
+      #hud-abilities { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: 168px; display: none;
+                       gap: 6px; pointer-events: auto; touch-action: none; z-index: 3; }
+      #hud-abilities .ab { width: 62px; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+                           background: #0b0d10cc; border: 1px solid #ffffff33; border-radius: 8px; text-align: center; opacity: .55; cursor: pointer; }
+      #hud-abilities .ab.on { opacity: 1; border-color: #3fd0c9; }
+      #hud-abilities .ab.ult.on { border-color: #f26a21; box-shadow: 0 0 10px #f26a2188; }
+      #hud-abilities .ab.eq { background: #1d4f55; border: 2px solid #9ff7f1; box-shadow: 0 0 12px #3fd0c9aa; transform: translateY(-4px); }
+      #hud-abilities .key { font-size: 13px; font-weight: 800; color: #3fd0c9; }
+      #hud-abilities .ult .key { color: #f26a21; }
+      #hud-abilities b { font-size: 8px; letter-spacing: .03em; text-transform: uppercase; line-height: 1.1; margin-top: 2px;
+                         max-width: 58px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      #hud-abilities i { font-style: normal; font-size: 9px; color: #9aa3af; font-variant-numeric: tabular-nums; }
+      #hud-abilities .ab.on i { color: #eef1f4; }
+      #hud-blind { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; }
+      /* Números de dano (Estande de Treino) */
+      #hud-dmg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+      #hud-dmg .dmg { position: absolute; left: 0; top: 0; font-size: 18px; font-weight: 800; color: #ffd24a;
+                      text-shadow: 0 2px 0 #000, 0 0 6px #000; font-variant-numeric: tabular-nums; will-change: transform; }
+      #hud-dmg .dmg.big { font-size: 24px; color: #ff6a3a; }
+      #hud-shop .it.ab .th { display: flex; align-items: center; justify-content: center; }
+      #hud-shop .it.ab .key { font-size: 18px; font-weight: 800; color: #3fd0c9; }
+      @media (max-width: 620px) { #hud-shop .cats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+      /* Soltar a bomba (só para quem está com ela) */
+      #btn-drop { height: 40px; padding: 0 12px; border-radius: 8px; display: none; font-size: 11px; letter-spacing: .12em;
+                  right: calc(max(20px, env(safe-area-inset-right)) + 62px); bottom: 118px; background: #c0392bcc; border-color: #ff7a6a; }
 
       .stick { position: absolute; width: 110px; height: 110px; margin: -55px 0 0 -55px;
                border-radius: 50%; border: 2px solid #ffffff44; background: #ffffff12;
@@ -55,6 +91,59 @@
       .stick div { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px;
                    margin: -23px 0 0 -23px; border-radius: 50%; background: #ffffff55; }
       .stick.aim div { background: #ff6a5a88; }
+
+      /* Placar de abates (K/D/A e pontos de combate) */
+      #btn-score { width: 42px; height: 42px; border-radius: 10px; top: max(8px, env(safe-area-inset-top));
+                   right: calc(max(10px, env(safe-area-inset-right)) + 54px); background: #0008; border-color: #ffffff44; }
+      #btn-score[aria-expanded="true"] { background: #f26a21cc; border-color: #f26a21; }
+      #hud-score { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+                   background: #0009; pointer-events: auto; z-index: 5; touch-action: none; }
+      #hud-score .panel { width: min(600px, 94vw); max-height: 88vh; overflow: auto; background: #0e1116f2;
+                          border: 1px solid #2a303a; padding: 10px 14px 12px; }
+      #hud-score h2 { margin: 0 0 4px; font-size: 14px; letter-spacing: .24em; text-align: center; color: #9aa3af; }
+      #hud-score h3 { margin: 8px 0 2px; font-size: 12px; letter-spacing: .2em; }
+      #hud-score table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+      #hud-score th { font-size: 10px; letter-spacing: .14em; color: #6e7886; font-weight: 600; padding: 2px 6px; text-align: right; }
+      #hud-score td { padding: 4px 6px; text-align: right; border-top: 1px solid #ffffff12; }
+      #hud-score th.nm, #hud-score td.nm { text-align: left; width: 40%; }
+      #hud-score td.n { color: #6e7886; width: 18px; text-align: left; }
+      #hud-score td.pc, #hud-score th.pc { color: #eef1f4; font-weight: 700; }
+      #hud-score td.cr { color: #7ee0a1; }
+      #hud-score tr.me td { background: #ffe06622; }
+      #hud-score tr.me td.nm { color: #ffe066; font-weight: 700; }
+      #hud-score .ag { display: inline-block; min-width: 64px; padding: 2px 6px; font-size: 10px; font-weight: 700;
+                       letter-spacing: .1em; text-transform: uppercase; text-align: center; border-left: 3px solid; background: #ffffff0d; }
+      .ag-faisca { border-color: #ffd24a; color: #ffd24a; }
+      .ag-arpao { border-color: #3fd0c9; color: #3fd0c9; }
+      .ag-aurora { border-color: #8fd46a; color: #8fd46a; }
+      .ag-nevoa { border-color: #9cc8ff; color: #9cc8ff; }
+      .ag-ferrolho { border-color: #f26a21; color: #f26a21; }
+
+      /* Loja (fase de compra) */
+      #btn-shop { height: 42px; padding: 0 12px; border-radius: 10px; top: max(8px, env(safe-area-inset-top));
+                  right: calc(max(10px, env(safe-area-inset-right)) + 104px); background: #f26a21cc; border-color: #f26a21;
+                  font-size: 12px; letter-spacing: .14em; gap: 6px; display: none; }
+      #btn-shop[aria-expanded="true"] { background: #f26a21; }
+      #hud-shop { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+                  background: #000a; pointer-events: auto; z-index: 6; touch-action: none; text-shadow: none; }
+      #hud-shop .panel { width: min(920px, 96vw); max-height: 92vh; overflow: auto; background: #0e1116f5;
+                         border: 1px solid #2a303a; padding: 8px 12px 6px; box-sizing: border-box; }
+      #hud-shop header { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+      #hud-shop h2 { margin: 0; font-size: 16px; letter-spacing: .24em; }
+      #hud-shop .cr { color: #7ee0a1; font-weight: 700; font-size: 14px; letter-spacing: .08em; }
+      #hud-shop .x { margin-left: auto; width: 34px; height: 34px; border: 1px solid #3a414c; background: #1a1e25; color: #fff; font-size: 16px; }
+      #hud-shop .cats { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+      #hud-shop h3 { margin: 0 0 4px; font-size: 10px; letter-spacing: .16em; color: #9aa3af; }
+      #hud-shop .it { display: flex; flex-direction: column; align-items: stretch; width: 100%; margin-bottom: 6px; padding: 4px 6px;
+                      background: #1a1e25; border: 1px solid #2a303a; color: #eef1f4; text-align: left; font: inherit; cursor: pointer; }
+      #hud-shop .it .th { display: block; height: 34px; }
+      #hud-shop .it svg { width: 100%; height: 100%; }
+      #hud-shop .it b { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #hud-shop .it i { font-style: normal; font-size: 12px; font-weight: 700; color: #f26a21; }
+      #hud-shop .it.own { border-color: #3fd0c9; background: #12272a; }
+      #hud-shop .it.own i { color: #3fd0c9; font-size: 10px; letter-spacing: .12em; }
+      #hud-shop .it.poor { opacity: .38; }
+      #hud-shop .hint { margin: 2px 0 0; font-size: 10px; color: #6e7886; text-align: center; }
     </style>
   </head>
   <body>
@@ -69,17 +158,33 @@
       <div class="hud" id="hud-center"><span id="hud-center-text"></span>
         <div id="hud-progress"><div></div></div></div>
       <div class="hud" id="hud-banner"></div>
+      <div class="hud" id="hud-credits"></div>
       <div class="hud" id="hud-hp"></div>
       <div class="hud" id="hud-ammo"></div>
       <div class="btn" id="btn-action"></div>
       <div class="btn" id="btn-reload">R</div>
+      <div class="btn" id="btn-drop" role="button">SOLTAR BOMBA</div>
+      <div id="hud-abilities" aria-label="Habilidades"></div>
+      <div id="hud-dmg"></div>
+      <div id="hud-blind"></div>
+      <div class="btn" id="btn-score" role="button" aria-label="Placar" aria-expanded="false">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r=".6" fill="#fff"/><circle cx="7" cy="12" r=".6" fill="#fff"/><circle cx="7" cy="18" r=".6" fill="#fff"/></svg>
+      </div>
+      <div class="hud" id="hud-score"></div>
+      <div class="btn" id="btn-shop" role="button" aria-label="Loja" aria-expanded="false">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 4h3l2.5 11h10L21 7H7.5"/><circle cx="10" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/></svg>LOJA
+      </div>
+      <div class="hud" id="hud-shop"></div>
       <div class="stick" id="stick-move"><div></div></div>
       <div class="stick aim" id="stick-aim"><div></div></div>
     </main>
     <script src="three.min.js"></script>
-    <script src="agent_models.js"></script>
-    <script src="map_art.js"></script>      <!-- arte do mapa: prédios, cais, enfeites (MapArt) -->
-    <script src="sounds.js"></script>        <!-- sons embutidos (GameSounds) -->  <!-- modelos 3D dos agentes (AgentModels) -->
+    <script src="agent_models.js"></script>   <!-- modelos 3D dos agentes (AgentModels) -->
+    <script src="map_art.js"></script>        <!-- arte do mapa: prédios, cais, enfeites (MapArt) -->
+    <script src="sounds.js"></script>         <!-- sons embutidos (GameSounds) -->
+    <script src="shop_art.js"></script>       <!-- arte da loja (SHOP_ART) -->
     <script src="game.js"></script>   <!-- depois das dependências, que viram globais -->
   </body>
 </html>

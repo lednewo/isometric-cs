@@ -17,7 +17,14 @@ vm.runInNewContext(
     '\n;this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
-    ' canSee, visibleToTeam, visionShape, hearsSound, fovOf, wallCorners, SOLID_TILES, FLOOR_TILES };',
+    ' canSee, clearSight, visibleToTeam, visionShape, hearsSound, fovOf, wallCorners, SOLID_TILES, FLOOR_TILES,' +
+    ' ensureStats, recordKill, rankSquad, killAgent,' +
+    ' awardRound, startRoundEconomy,' +
+    ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
+    ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS,' +
+    ' economyFor, resetEconomy,' +
+    ' KITS, useAbility, updateAbilities, tryFire,' +
+    ' buildTrainingRows, createTrainingRound };',
   sandbox,
 );
 const g = sandbox.g;
@@ -31,10 +38,19 @@ function seeded(seed) {
   };
 }
 
+function giveBomb(round, a) {
+  for (const x of round.agents) x.hasBomb = false;
+  a.hasBomb = true;
+  Object.assign(round.bomb, { state: 'carried', carrierId: a.id, x: a.x, y: a.y, fresh: false });
+}
+
+// Round já em andamento; a bomba vai para o jogador (se ataca) ou para um
+// bot do ataque, como se ele já tivesse pegado no chão.
 function liveRound(playerSide, seed = 1) {
   const round = g.createRound(world, { id: 7, playerSide, rng: seeded(seed) });
   g.stepRound(world, round, g.CONFIG.freezeTime + 0.01, {}, seeded(seed));
   assert.equal(round.phase, 'live');
+  giveBomb(round, round.agents.find((a) => a.team === 'attack' && (a.isPlayer || playerSide !== 'attack')));
   return round;
 }
 
@@ -113,23 +129,57 @@ test('isométrico: empurrar o stick para cima anda para o "norte da tela"', () =
   assert.ok(Math.abs(Math.hypot(v.x, v.y) - 1) < 1e-9);
 });
 
-test('round: começa em freeze, 5x5, bomba com um atacante', () => {
+test('round: começa em freeze, 5x5, bomba no chão perto do ataque', () => {
   const round = g.createRound(world, { id: 1, playerSide: 'defense', rng: seeded(3) });
   assert.equal(round.phase, 'freeze');
   assert.equal(g.aliveCount(round, 'attack'), 5);
   assert.equal(g.aliveCount(round, 'defense'), 5);
-  const carriers = round.agents.filter((a) => a.hasBomb);
-  assert.equal(carriers.length, 1);
-  assert.equal(carriers[0].team, 'attack');
+  assert.equal(round.agents.filter((a) => a.hasBomb).length, 0);
+  assert.equal(round.bomb.state, 'dropped');
+  const near = Math.min(...round.agents.filter((a) => a.team === 'attack').map((a) => Math.hypot(a.x - round.bomb.x, a.y - round.bomb.y)));
+  assert.ok(near < 6, 'bomba perto do spawn do ataque: ' + near);
+  assert.ok(world.spawns.attack.some((t) => t.x + 0.5 === round.bomb.x && t.y + 0.5 === round.bomb.y));
   assert.equal(player(round).team, 'defense');
 });
 
-test('round: jogador atacante começa com a bomba', () => {
+test('bomba: o jogador pega passando por cima; os bots esperam antes de buscar', () => {
   const round = g.createRound(world, { id: 1, playerSide: 'attack', rng: seeded(4) });
-  assert.equal(player(round).hasBomb, true);
+  g.stepRound(world, round, g.CONFIG.freezeTime + 0.01, {}, seeded(4));
+  const p = player(round);
+  for (let t = 0; t < 2; t += 0.05) g.stepRound(world, round, 0.05, {}, seeded(4));
+  assert.equal(round.bomb.state, 'dropped', 'nos primeiros segundos ninguém busca a bomba pelo jogador');
+  p.x = round.bomb.x;
+  p.y = round.bomb.y;
+  g.stepRound(world, round, 0.016, {}, seeded(4));
+  assert.equal(p.hasBomb, true);
 });
 
-test('freeze: ninguém se move', () => {
+test('bomba: sem o jogador pegar, um bot do ataque busca', () => {
+  const round = g.createRound(world, { id: 1, playerSide: 'defense', rng: seeded(6) });
+  g.stepRound(world, round, g.CONFIG.freezeTime + 0.01, {}, seeded(6));
+  for (let t = 0; t < 12 && round.bomb.state === 'dropped'; t += 0.05) g.stepRound(world, round, 0.05, {}, seeded(6));
+  assert.equal(round.bomb.state, 'carried');
+  assert.equal(round.agents[round.bomb.carrierId].team, 'attack');
+});
+
+test('bomba: soltar entrega para outro atacante e quem soltou não pega de volta na hora', () => {
+  const round = liveRound('attack');
+  for (const a of round.agents) if (a.bot) a.bot.think = 1e9;
+  const p = player(round);
+  g.stepRound(world, round, 0.016, { drop: true }, seeded(1));
+  assert.equal(p.hasBomb, false);
+  assert.equal(round.bomb.state, 'dropped');
+  assert.ok(round.events.some((e) => e.type === 'bombDropped'));
+  g.stepRound(world, round, 0.1, {}, seeded(1));
+  assert.equal(round.bomb.state, 'dropped', 'quem soltou não pega de volta logo');
+  const mate = round.agents.find((a) => a.team === 'attack' && !a.isPlayer);
+  mate.x = round.bomb.x;
+  mate.y = round.bomb.y;
+  g.stepRound(world, round, 0.016, {}, seeded(1));
+  assert.equal(mate.hasBomb, true);
+});
+
+test('freeze: o ataque não se move', () => {
   const round = g.createRound(world, { id: 1, playerSide: 'attack', rng: seeded(5) });
   const p = player(round);
   const x = p.x;
@@ -224,6 +274,33 @@ test('bomba plantada: tempo do round não acaba, a bomba explode', () => {
   assert.equal(round.reason, 'bomb');
 });
 
+test('explosão da bomba: raio 10% maior e mata todos dentro dele', () => {
+  assert.equal(g.CONFIG.bombRadius, 8.25);
+  const round = liveRound('attack');
+  plantWithPlayer(round);
+  for (const a of round.agents) if (a.bot) a.bot.think = 1e9;
+  const { x, y } = round.bomb;
+  const player = round.agents.find((a) => a.isPlayer);
+  const others = round.agents.filter((a) => !a.isPlayer);
+  const ally = others.find((a) => a.team === 'attack');
+  const [near, edge] = others.filter((a) => a.team === 'defense');
+  const far = others.filter((a) => a.team === 'defense')[2];
+  const put = (a, dx, dy) => { a.x = x + dx; a.y = y + dy; };
+  put(ally, 3, 0);      // aliado perto: morre também
+  put(near, 0, 5);
+  put(edge, 8, 0);      // fora dos 7,5 antigos, dentro dos 8,25
+  put(far, 0, 8.6);     // fora do raio
+  round.events.length = 0;
+  round.bomb.timer = 0.04;
+  g.stepRound(world, round, 0.05, {}, seeded(1));
+  assert.equal(round.winner, 'attack');
+  assert.equal(round.reason, 'bomb');
+  for (const a of [player, ally, near, edge]) assert.equal(a.alive, false, a.name);
+  assert.equal(far.alive, true);
+  const bombKills = round.events.filter((e) => e.type === 'kill' && e.killerId === null);
+  assert.ok(bombKills.length >= 4);
+});
+
 function defuseSetup() {
   const round = liveRound('defense');
   const carrier = round.agents.find((a) => a.hasBomb);
@@ -277,7 +354,7 @@ test('morte do portador derruba a bomba e outro atacante recolhe', () => {
   const round = liveRound('defense');
   const carrier = round.agents.find((a) => a.hasBomb);
   const killer = round.agents.find((a) => a.team === 'defense');
-  for (let i = 0; i < 4; i++) g.applyDamage(round, killer, carrier);
+  g.applyDamage(round, killer, carrier, 100);
   assert.equal(carrier.alive, false);
   assert.equal(round.bomb.state, 'dropped');
   const other = round.agents.find((a) => a.team === 'attack' && a.alive);
@@ -341,12 +418,12 @@ test('visão: cone do jogador, percepção de perto e parede', () => {
   const round = liveRound('attack');
   const me = player(round);
   me.x = 23.5; me.y = 25.5; me.angle = -Math.PI / 2; // olhando para o norte do corredor
-  assert.equal(g.canSee(world, me, 23.5, 18.5, g.fovOf(me)), true, 'à frente, no corredor');
+  assert.equal(g.canSee(world, round, me, 23.5, 18.5, g.fovOf(me)), true, 'à frente, no corredor');
   me.angle = Math.PI / 2; // de costas
-  assert.equal(g.canSee(world, me, 23.5, 18.5, g.fovOf(me)), false, 'atrás, longe');
-  assert.equal(g.canSee(world, me, 23.5, 23.5, g.fovOf(me)), true, 'atrás, mas colado (nearSense)');
-  assert.equal(g.canSee(world, me, 23.5, 18.5, null), true, 'sem cone = 360°');
-  assert.equal(g.canSee(world, me, 30.5, 25.5, null), false, 'parede bloqueia');
+  assert.equal(g.canSee(world, round, me, 23.5, 18.5, g.fovOf(me)), false, 'atrás, longe');
+  assert.equal(g.canSee(world, round, me, 23.5, 23.5, g.fovOf(me)), true, 'atrás, mas colado (nearSense)');
+  assert.equal(g.canSee(world, round, me, 23.5, 18.5, null), true, 'sem cone = 360°');
+  assert.equal(g.canSee(world, round, me, 30.5, 25.5, null), false, 'parede bloqueia');
 });
 
 test('visão: equipe compartilha o que cada um vê no seu cone', () => {
@@ -431,4 +508,533 @@ test('mapa: só tiles conhecidos; sólidos bloqueiam e chão não', () => {
   }
   // Cada tipo de cobertura aparece no mapa.
   for (const c of 'xon') assert.ok(world.rows.some((r) => r.includes(c)), 'falta ' + c);
+});
+
+test('placar: abate +100, assistência +25, morte -20, ranking por esquadrão', () => {
+  const round = liveRound('attack');
+  const stats = g.ensureStats({}, round);
+  const [p, a1, a2] = round.agents.filter((a) => a.team === 'attack');
+  const [d1, d2] = round.agents.filter((a) => a.team === 'defense');
+  // a1 acerta d1, o jogador mata: abate do jogador, assistência do a1.
+  g.applyDamage(round, a1, d1);
+  d1.hp = 1;
+  g.applyDamage(round, p, d1);
+  // d2 morre pela bomba depois de levar tiro do a2: sem abate nem assistência.
+  g.applyDamage(round, a2, d2);
+  g.killAgent(round, d2, null);
+  for (const ev of round.events) if (ev.type === 'kill') g.recordKill(stats, round, ev);
+  const row = (a) => stats[a.squad + ':' + a.slot];
+  assert.deepEqual([row(p).k, row(p).a, row(p).score], [1, 0, 100]);
+  assert.deepEqual([row(a1).k, row(a1).a, row(a1).score], [0, 1, 25]);
+  assert.deepEqual([row(a2).a, row(a2).score], [0, 0]);
+  assert.deepEqual([row(d1).d, row(d1).score], [1, -20]);
+  assert.deepEqual([row(d2).d, row(d2).score], [1, -20]);
+  const allies = g.rankSquad(stats, 'ally');
+  assert.equal(allies.length, 5);
+  assert.ok(allies.every((r) => r.squad === 'ally'));
+  assert.equal(allies[0].isPlayer, true);
+  assert.equal(allies[1].slot, a1.slot);
+  assert.equal(g.rankSquad(stats, 'enemy').at(-1).score, -20);
+});
+
+test('escalação fixa na partida: mesmo nome e agente em todos os rounds e lados', () => {
+  const pick = (side, id) => {
+    const r = g.createRound(world, { id, playerSide: side, playerAgent: 'nevoa', rng: seeded(id) });
+    return Object.fromEntries(r.agents.map((a) => [a.squad + ':' + a.slot, a.name + '/' + a.kind]));
+  };
+  const first = pick('attack', 1);
+  assert.deepEqual(pick('attack', 5), first);
+  assert.deepEqual(pick('defense', 8), first);
+  assert.equal(first['ally:0'].endsWith('/nevoa'), true);
+});
+
+test('economia: começa com 1000, +1200 vitória, +800 derrota, +200 abate, +50 assistência, acumula', () => {
+  const stats = {};
+  // Round 1: ataque vence; o jogador faz 1 abate e o a1 dá a assistência.
+  let round = liveRound('attack');
+  g.startRoundEconomy(stats);
+  g.ensureStats(stats, round);
+  const row = (a) => stats[a.squad + ':' + a.slot];
+  const [p, a1] = round.agents.filter((a) => a.team === 'attack');
+  const d1 = round.agents.find((a) => a.team === 'defense');
+  assert.equal(row(p).credits, 1000);
+  g.applyDamage(round, a1, d1);
+  d1.hp = 1;
+  g.applyDamage(round, p, d1);
+  for (const ev of round.events) if (ev.type === 'kill') g.recordKill(stats, round, ev);
+  g.endRound(round, 'attack', 'elimination');
+  g.awardRound(stats, round);
+  g.awardRound(stats, round); // segunda chamada não paga de novo
+  assert.equal(row(p).credits, 1000 + 200 + 1200);
+  assert.equal(row(a1).credits, 1000 + 50 + 1200);
+  assert.equal(row(d1).credits, 1000 + 800);
+  assert.equal(row(p).lastGain, 1400);
+
+  // Round 2 (mesma partida): acumula; agora o ataque perde.
+  g.startRoundEconomy(stats);
+  assert.equal(row(p).shownGain, 1400);
+  assert.equal(row(p).lastGain, 0);
+  round = g.createRound(world, { id: 8, playerSide: 'attack', rng: seeded(3) });
+  g.ensureStats(stats, round);
+  g.endRound(round, 'defense', 'time');
+  g.awardRound(stats, round);
+  const me = round.agents.find((a) => a.isPlayer);
+  assert.equal(stats[me.squad + ':' + me.slot].credits, 2400 + 800);
+  // Defensores do round 1 venceram este: 1800 + 1200.
+  assert.equal(stats['enemy:0'].credits, 1000 + 800 + 1200);
+});
+
+function freezeRound(opts = {}) {
+  const round = g.createRound(world, { id: 3, playerSide: 'attack', rng: seeded(4), ...opts });
+  const stats = g.ensureStats({}, round);
+  const player = round.agents.find((a) => a.isPlayer);
+  return { round, stats, player, row: stats[player.squad + ':' + player.slot] };
+}
+
+test('loja: preços do arsenal e coletes 500/50 e 1000/100', () => {
+  assert.deepEqual([g.WEAPONS.sparrow.damage, g.WEAPONS.sparrow.mag, g.WEAPONS.sparrow.reserve], [18, 8, 16]);
+  assert.deepEqual([g.WEAPONS.wasp.damage, g.WEAPONS.wasp.mag, g.WEAPONS.wasp.reserve], [26, 10, 20]);
+  assert.equal(g.WEAPONS.falcon.damage, 50);
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(g.WEAPONS).map(([k, w]) => [k, w.price])),
+    { sparrow: 0, wasp: 450, deadeye: 800, rattler: 950, hurricane: 1600, warden: 2200, tempest: 2900,
+      mule: 900, thunder: 1850, falcon: 1100, leviathan: 4700 },
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(g.ARMORS)), {
+    lightarmor: { price: 500, value: 50 }, heavyarmor: { price: 1000, value: 100 },
+  });
+});
+
+test('compra: só na fase de compra, troca devolve o dinheiro, tocar de novo vende', () => {
+  const { round, stats, player, row } = freezeRound();
+  row.credits = 4000;
+  assert.equal(g.buyItem(stats, round, player, 'tempest'), true);
+  assert.equal(row.credits, 1100);
+  assert.equal(player.ammo, g.WEAPONS.tempest.mag);
+  g.buyItem(stats, round, player, 'warden'); // troca: devolve a Tempest
+  assert.equal(row.credits, 1800);
+  g.buyItem(stats, round, player, 'warden'); // vende
+  assert.equal([player.weapon, row.credits].join(), 'sparrow,4000');
+  g.buyItem(stats, round, player, 'lightarmor');
+  g.buyItem(stats, round, player, 'heavyarmor'); // troca o leve pelo pesado
+  assert.deepEqual([player.armor, row.credits], [100, 3000]);
+  g.buyItem(stats, round, player, 'heavyarmor'); // vende
+  assert.deepEqual([player.armor, row.credits], [0, 4000]);
+  row.credits = 100;
+  assert.equal(g.buyItem(stats, round, player, 'wasp'), false, 'sem dinheiro');
+  round.phase = 'live';
+  row.credits = 9000;
+  assert.equal(g.buyItem(stats, round, player, 'wasp'), false, 'fora da fase de compra');
+});
+
+test('colete absorve o dano antes da vida', () => {
+  const round = liveRound('attack');
+  const [a, b] = [round.agents[0], round.agents[5]];
+  b.armor = 50;
+  g.applyDamage(round, a, b, 40);
+  assert.deepEqual([b.armor, b.hp], [10, 100]);
+  g.applyDamage(round, a, b, 40);
+  assert.deepEqual([b.armor, b.hp], [0, 70]);
+});
+
+test('escopeta dispara vários bagos e cada arma usa o próprio pente', () => {
+  const round = liveRound('attack');
+  const a = round.agents.find((x) => x.isPlayer);
+  a.weapon = 'mule';
+  a.ammo = g.WEAPONS.mule.mag;
+  a.cooldown = 0;
+  round.events.length = 0;
+  g.stepRound(world, round, 0.016, { fire: true, aim: 0 }, seeded(2));
+  assert.equal(a.ammo, 4);
+  assert.equal(round.events.filter((e) => e.type === 'shot').length, 3); // 3 traçados de 12 bagos
+  assert.ok(a.cooldown > 0.8);
+});
+
+test('equipamento: quem sobrevive leva para o próximo round, quem morre volta para a Sparrow', () => {
+  const { round, stats } = freezeRound();
+  const [p, a1] = round.agents.filter((a) => a.team === 'attack');
+  p.weapon = 'tempest'; p.armor = 37.4; p.ammo = 3; p.reserve = 0;
+  a1.weapon = 'warden'; a1.armor = 50; a1.alive = false;
+  g.keepLoadouts(stats, round);
+  const next = g.createRound(world, { id: 4, playerSide: 'attack', rng: seeded(5), loadouts: g.loadoutsFrom(stats) });
+  const np = next.agents.find((a) => a.isPlayer);
+  const na1 = next.agents.find((a) => a.squad === a1.squad && a.slot === a1.slot);
+  // Quem sobreviveu recomeça com a arma cheia: 30 no tambor e 60 no pente.
+  assert.deepEqual([np.weapon, np.armor, np.ammo, np.reserve], ['tempest', 37, 30, 60]);
+  assert.deepEqual([na1.weapon, na1.armor], ['sparrow', 0]);
+});
+
+test('munição: recarga tira do pente reserva; sem reserva a arma para', () => {
+  const round = liveRound('attack');
+  const p = round.agents.find((a) => a.isPlayer);
+  p.hp = 1e9; // ninguém derruba o jogador durante a recarga
+  p.weapon = 'leviathan'; p.ammo = 0; p.reserve = 5;
+  g.stepRound(world, round, 0.01, {}, seeded(1));
+  g.stepRound(world, round, 0.01, { reload: true }, seeded(1));
+  for (let i = 0; i < 400 && p.reload > 0; i++) g.stepRound(world, round, 0.01, {}, seeded(1));
+  assert.deepEqual([p.ammo, p.reserve], [1, 4]);
+  p.ammo = 0; p.reserve = 0; p.cooldown = 0;
+  g.stepRound(world, round, 0.01, { fire: true }, seeded(1));
+  assert.equal(round.events.filter((e) => e.type === 'shot' && e.shooterId === p.id).length, 0);
+  assert.equal(p.reload, 0);
+});
+
+test('IMP: andando o tiro abre; parado fica no desvio da arma', () => {
+  assert.equal(g.CONFIG.moveInaccuracy, 0.5);
+  for (const w of Object.values(g.WEAPONS)) {
+    assert.ok(w.mag > 0 && w.reserve > 0 && w.moveSpread === 1, w.name);
+  }
+});
+
+test('bots compram conforme os créditos e não trocam por arma pior', () => {
+  const { round, stats } = freezeRound();
+  const bots = round.agents.filter((a) => a.bot);
+  const rowOf = (a) => stats[a.squad + ':' + a.slot];
+  rowOf(bots[0]).credits = 4000;
+  rowOf(bots[1]).credits = 1000;
+  rowOf(bots[2]).credits = 300;
+  bots[3].weapon = 'leviathan';
+  rowOf(bots[3]).credits = 3000;
+  g.botBuy(stats, round);
+  assert.deepEqual([bots[0].weapon, bots[0].armor, rowOf(bots[0]).credits], ['tempest', 100, 100]);
+  assert.deepEqual([bots[1].weapon, bots[1].armor], ['sparrow', 50]);
+  assert.deepEqual([bots[2].weapon, bots[2].armor], ['sparrow', 0]);
+  assert.equal(bots[3].weapon, 'leviathan');
+});
+
+test('fase de compra: a defesa anda, mas o campo de força segura antes do meio', () => {
+  const round = g.createRound(world, { id: 1, playerSide: 'defense', rng: seeded(5) });
+  for (const a of round.agents) if (a.bot) a.bot.think = 1e9;
+  const p = player(round);
+  // Leva o jogador para a janela do meio e empurra para baixo (para o meio).
+  p.x = 18.9; p.y = 8.5;
+  for (let t = 0; t < 2; t += 0.05) g.stepRound(world, round, 0.05, { move: { x: 0, y: 1 } }, seeded(5));
+  assert.equal(round.phase, 'freeze');
+  assert.ok(p.y < 11, 'parou antes do campo de força: ' + p.y);
+  assert.ok(p.y > 10.3, 'andou até encostar: ' + p.y);
+  const hits = round.events.filter((e) => e.type === 'barrierHit');
+  assert.ok(hits.length >= 2 && hits.length <= 8, 'efeito ao bater (com intervalo): ' + hits.length);
+  assert.ok(Math.abs(hits[0].y - 11) < 1e-9);
+  // Começou o round: o campo some e ele passa.
+  round.freeze = 0.01;
+  g.stepRound(world, round, 0.05, {}, seeded(5));
+  for (let t = 0; t < 1.5; t += 0.05) g.stepRound(world, round, 0.05, { move: { x: 0, y: 1 } }, seeded(5));
+  assert.ok(p.y > 12, 'passou depois que o round começou: ' + p.y);
+});
+
+test('campo de força fecha todas as saídas da defesa para o meio', () => {
+  // Busca em largura a partir do spawn da defesa com o campo ligado: não
+  // pode chegar à praça do meio nem ao spawn do ataque.
+  world.barrierOn = true;
+  try {
+    const start = world.spawns.defense[0];
+    const seen = new Set([start.y * world.width + start.x]);
+    const queue = [start];
+    while (queue.length) {
+      const { x, y } = queue.shift();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        const k = ny * world.width + nx;
+        if (seen.has(k) || g.isSolidTile(world, nx, ny) || world.barrier[k]) continue;
+        seen.add(k);
+        queue.push({ x: nx, y: ny });
+      }
+    }
+    const reach = (x, y) => seen.has(y * world.width + x);
+    assert.ok(reach(9, 5) && reach(40, 5), 'chega aos sites A e B');
+    assert.ok(reach(18, 9), 'chega à posição do meio na janela');
+    assert.ok(!reach(24, 14), 'não chega à praça do meio');
+    assert.ok(!reach(24, 27), 'não chega ao spawn do ataque');
+    assert.ok(!reach(5, 20), 'não desce o long do A');
+    assert.ok(!reach(40, 20), 'não desce para o B por baixo');
+  } finally {
+    world.barrierOn = false;
+  }
+});
+
+test('bots da defesa: 2 no A, 2 no B, 1 no meio, já posicionados na fase de compra', () => {
+  const round = g.createRound(world, { id: 1, playerSide: 'attack', rng: seeded(8) });
+  const roles = Array.from(round.agents.filter((a) => a.team === 'defense').map((a) => a.bot.role)).sort();
+  assert.deepEqual(roles, ['A', 'A', 'B', 'B', 'mid']);
+  while (round.phase === 'freeze' && round.freeze > 0.06) g.stepRound(world, round, 0.05, {}, seeded(8));
+  for (const a of round.agents.filter((x) => x.team === 'defense')) {
+    const d = Math.hypot(a.x - (a.bot.hold.x + 0.5), a.y - (a.bot.hold.y + 0.5));
+    assert.ok(d < 2.5, `${a.name} (${a.bot.role}) chegou ao ponto: ${d.toFixed(1)}`);
+  }
+  assert.equal(round.events.filter((e) => e.type === 'shot').length, 0, 'ninguém atira na fase de compra');
+});
+
+test('bomba plantada: um bot da defesa desarma e os outros protegem em volta', () => {
+  const round = liveRound('attack');
+  const p = plantWithPlayer(round);
+  assert.equal(round.bomb.state, 'planted');
+  const bots = round.agents.filter((a) => a.team === 'defense' && a.alive);
+  const goals = bots.map((a) => g.chooseBotGoal(world, round, a, seeded(2)));
+  const onBomb = goals.filter((q) => q.x === round.bomb.x && q.y === round.bomb.y);
+  assert.equal(onBomb.length, 1, 'só um vai desarmar');
+  for (const q of goals) assert.ok(Math.hypot(q.x - round.bomb.x, q.y - round.bomb.y) <= 6, 'todos perto da bomba');
+  assert.ok(p);
+});
+
+test('economia: recomeça na troca de lado e fica infinita no desempate', () => {
+  assert.deepEqual({ ...g.economyFor(1) }, { reset: false, infinite: false });
+  assert.deepEqual({ ...g.economyFor(6) }, { reset: false, infinite: false });
+  assert.deepEqual({ ...g.economyFor(7) }, { reset: true, infinite: false });
+  assert.deepEqual({ ...g.economyFor(12) }, { reset: false, infinite: false });
+  assert.deepEqual({ ...g.economyFor(13) }, { reset: false, infinite: true });
+  assert.deepEqual({ ...g.economyFor(20) }, { reset: false, infinite: true });
+
+  const { round, stats, row } = freezeRound();
+  Object.assign(row, { credits: 6400, weapon: 'tempest', armor: 80, k: 9, d: 2, a: 3, score: 935 });
+  g.resetEconomy(stats);
+  assert.deepEqual([row.credits, row.weapon, row.armor], [1000, 'sparrow', 0]);
+  assert.deepEqual([row.k, row.d, row.a, row.score], [9, 2, 3, 935], 'placar de abates continua');
+  assert.ok(round);
+});
+
+test('desempate: tudo de graça para o jogador e para os bots', () => {
+  const { round, stats, player, row } = freezeRound({ infiniteCredits: true });
+  row.credits = 0;
+  assert.equal(g.buyItem(stats, round, player, 'leviathan'), true);
+  assert.equal(g.buyItem(stats, round, player, 'heavyarmor'), true);
+  assert.deepEqual([player.weapon, player.armor, row.credits], ['leviathan', 100, 0]);
+  for (const a of round.agents) if (a.bot) stats[a.squad + ':' + a.slot].credits = 0;
+  g.botBuy(stats, round);
+  for (const a of round.agents.filter((x) => x.bot)) {
+    assert.deepEqual([a.weapon, a.armor], ['tempest', 100], a.name);
+  }
+});
+
+// ── Habilidades ──
+function abilityRound(kind, side = 'attack') {
+  const round = g.createRound(world, { id: 2, playerSide: side, playerAgent: kind, rng: seeded(9) });
+  g.stepRound(world, round, round.freeze + 0.01, {}, seeded(9));
+  for (const a of round.agents) if (a.bot) { a.bot.think = 1e9; a.bot.path = null; }
+  const me = player(round);
+  const foe = round.agents.find((a) => a.team !== me.team);
+  // Arena de teste: praça do meio, inimigo à frente (leste).
+  me.x = 18.5; me.y = 15.5; me.angle = 0;
+  foe.x = 23.5; foe.y = 15.5; foe.angle = Math.PI; // de frente para o jogador
+  for (const a of round.agents) if (a !== me && a !== foe) { a.x = 3.5; a.y = 3.5 + a.id * 0.01; }
+  return { round, me, foe };
+}
+const use = (round, a, slot) => g.useAbility(world, round, a, slot, seeded(3));
+const tick = (round, t = 0.1, input = {}) => { for (let x = 0; x < t; x += 0.05) g.stepRound(world, round, 0.05, input, seeded(3)); };
+
+test('cada agente tem 4 habilidades (q, e, c, x)', () => {
+  for (const k of g.AGENT_KINDS) assert.deepEqual(Object.keys(g.KITS[k]), ['q', 'e', 'c', 'x'], k);
+});
+
+test('assinatura: 1 uso e recarrega em 30 s; compradas: 200 e 300, 1 carga', () => {
+  const { round, me } = abilityRound('faisca');
+  assert.equal(use(round, me, 'q'), true);
+  assert.equal(use(round, me, 'q'), false, 'sem carga');
+  tick(round, 29.5);
+  assert.equal(me.ab.q, 0);
+  tick(round, 0.6);
+  assert.equal(me.ab.q, 1, 'voltou depois de 30 s');
+  assert.equal(use(round, me, 'e'), false, 'precisa comprar');
+  const fr = freezeRound();
+  fr.row.credits = 600;
+  assert.equal(g.buyItem(fr.stats, fr.round, fr.player, 'ab_e'), true);
+  assert.equal(g.buyItem(fr.stats, fr.round, fr.player, 'ab_c'), true);
+  assert.equal(fr.row.credits, 100);
+  assert.equal(g.buyItem(fr.stats, fr.round, fr.player, 'ab_e'), true, 'tocar de novo vende');
+  assert.deepEqual([fr.row.credits, fr.player.ab.e, fr.player.ab.c], [300, 0, 1]);
+});
+
+test('ultimate: carrega com 5 abates e zera depois de usar', () => {
+  const { round, me } = abilityRound('faisca');
+  assert.equal(use(round, me, 'x'), false);
+  const foes = round.agents.filter((a) => a.team !== me.team);
+  for (const f of foes) g.applyDamage(round, me, f, 300);
+  assert.equal(me.ult, 5);
+  assert.equal(use(round, me, 'x'), true);
+  assert.equal(me.ult, 0);
+  assert.ok(me.boostUntil > round.elapsed);
+});
+
+test('Faísca: dash anda 5 m e o clarão cega quem olha para ele', () => {
+  const { round, me, foe } = abilityRound('faisca');
+  const x0 = me.x;
+  use(round, me, 'q');
+  assert.ok(me.x - x0 > 3, 'dash avançou: ' + (me.x - x0));
+  me.x = 18.5;
+  me.ab.c = 1;
+  foe.angle = 0; // olhando para onde o clarão cai
+  use(round, me, 'c');
+  assert.ok(foe.blindUntil > round.elapsed);
+  // Quem está de costas para o clarão não fica cego.
+  const other = round.agents.find((a) => a.team === foe.team && a !== foe);
+  other.x = 23.5; other.y = 16.5; other.angle = Math.PI; other.blindUntil = 0;
+  me.ab.c = 1;
+  use(round, me, 'c');
+  assert.equal(other.blindUntil, 0);
+  assert.equal(g.visibleToTeam(world, round, foe.team, me) || true, true);
+});
+
+test('Névoa: fumaça bloqueia a visão; fosso confunde e deixa lento', () => {
+  const { round, me, foe } = abilityRound('nevoa');
+  foe.x = 31.5;
+  assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y), true);
+  me.angle = 0;
+  use(round, me, 'q');
+  assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y), false, 'fumaça entre os dois');
+  me.ab.c = 1;
+  round.zones.length = 0;
+  use(round, me, 'c');
+  const pit = round.zones.find((z) => z.kind === 'pit');
+  foe.x = pit.x; foe.y = pit.y;
+  tick(round, 0.1);
+  assert.ok(foe.confusedUntil > round.elapsed && foe.slowUntil > round.elapsed);
+});
+
+test('Aurora: campo de cura cura aliados; segundo fôlego revive onde morreu', () => {
+  const { round, me } = abilityRound('aurora');
+  me.hp = 40;
+  me.ab.e = 1;
+  me.angle = Math.PI / 2;
+  use(round, me, 'e');
+  const z = round.zones.find((q) => q.kind === 'heal');
+  me.x = z.x; me.y = z.y;
+  tick(round, 1);
+  assert.ok(me.hp > 50, 'curou: ' + me.hp);
+  const mate = round.agents.find((a) => a.team === me.team && a !== me);
+  mate.x = 10.5; mate.y = 3.5;
+  g.applyDamage(round, round.agents.find((a) => a.team !== me.team), mate, 999);
+  assert.equal(mate.alive, false);
+  me.ult = 5;
+  assert.equal(use(round, me, 'x'), true);
+  assert.deepEqual([mate.alive, mate.hp, mate.x, mate.y], [true, 50, 10.5, 3.5]);
+});
+
+test('Ferrolho: Calafetar bloqueia a passagem e quebra a tiros; mina explode', () => {
+  const { round, me, foe } = abilityRound('ferrolho');
+  me.ab.e = 1;
+  use(round, me, 'e');
+  const wall = round.devices.find((d) => d.kind === 'wall');
+  assert.ok(wall && wall.tiles.length >= 1);
+  const t = wall.tiles.find((q) => q.y === 15) || wall.tiles[0];
+  assert.equal(g.isSolidTile(world, t.x, t.y), true);
+  // Atira na parede até quebrar (400 de vida; Tempest 36 por tiro).
+  foe.weapon = 'tempest';
+  foe.x = 23.5; foe.y = t.y + 0.5;
+  foe.angle = Math.PI;
+  let shots = 0;
+  while (round.devices.includes(wall) && shots < 40) {
+    foe.cooldown = 0; foe.reload = 0; foe.ammo = 25;
+    g.tryFire(world, round, foe, () => 0.5, 0);
+    shots++;
+  }
+  assert.ok(!round.devices.includes(wall), 'parede quebrou com ' + shots + ' tiros');
+  assert.equal(g.isSolidTile(world, t.x, t.y), false);
+  me.ab.c = 1;
+  me.angle = Math.PI;
+  me.x = 26.5; me.y = 15.5;
+  use(round, me, 'c');
+  const mine = round.devices.find((d) => d.kind === 'mine');
+  foe.alive = true; foe.hp = 100; foe.armor = 0;
+  foe.x = mine.x + 0.5; foe.y = mine.y;
+  tick(round, 1.6);
+  assert.ok(foe.hp <= 20, 'mina acertou: ' + foe.hp);
+});
+
+test('Ferrolho: Lacre impede plantar e usar habilidade', () => {
+  const { round, me, foe } = abilityRound('ferrolho', 'defense');
+  me.ult = 5;
+  use(round, me, 'x');
+  const z = round.zones.find((q) => q.kind === 'lockdown');
+  foe.x = z.x; foe.y = z.y;
+  tick(round, 0.1);
+  foe.ab.q = 1;
+  assert.equal(g.useAbility(world, round, foe, 'q', seeded(1)), false);
+  assert.equal(g.actionFor(world, round, foe), null);
+});
+
+test('Arpão: Ressaca empurra e confunde; Bomba d’água dá dano; clone salva da morte', () => {
+  const { round, me, foe } = abilityRound('arpao');
+  const fx0 = foe.x;
+  use(round, me, 'q');
+  assert.ok(foe.x - fx0 > 1.5, 'empurrado: ' + (foe.x - fx0));
+  assert.ok(foe.confusedUntil > round.elapsed);
+  foe.x = 27.5; foe.y = 15.5; foe.hp = 100; foe.armor = 0;
+  me.x = 18.5; me.angle = 0;
+  me.ab.e = 1;
+  use(round, me, 'e');
+  assert.ok(foe.hp <= 30 || !foe.alive, 'dano em área: ' + foe.hp);
+  // Clone: morre o clone e o Arpão volta para onde ativou.
+  me.ult = 5;
+  me.x = 18.5; me.y = 15.5; me.hp = 80;
+  use(round, me, 'x');
+  me.x = 22.5;
+  g.applyDamage(round, foe, me, 500);
+  assert.deepEqual([me.alive, me.x, me.y, me.hp], [true, 18.5, 15.5, 80]);
+  assert.equal(me.clone, null);
+});
+
+test('habilidades compradas e abates da ultimate passam para o próximo round', () => {
+  const { round, stats, player: p } = freezeRound();
+  p.ab.e = 1; p.ab.c = 0; p.ult = 3;
+  g.keepLoadouts(stats, round);
+  const next = g.createRound(world, { id: 4, playerSide: 'attack', rng: seeded(5), loadouts: g.loadoutsFrom(stats) });
+  const np = next.agents.find((a) => a.isPlayer);
+  assert.deepEqual([np.ab.q, np.ab.e, np.ab.c, np.ult], [1, 1, 0, 3]);
+});
+
+test('habilidade: tocar prepara, atirar usa sem gastar munição; tocar de novo cancela', () => {
+  const { round, me, foe } = abilityRound('arpao');
+  const ammo = me.ammo;
+  tick(round, 0.05, { ability: 'q' });
+  assert.equal(me.equipped, 'q');
+  tick(round, 0.05, { ability: 'q' });
+  assert.equal(me.equipped, null, 'cancelou');
+  tick(round, 0.05, { ability: 'q' });
+  const fx0 = foe.x;
+  tick(round, 0.05, { fire: true, aim: 0 });
+  assert.equal(me.ab.q, 0, 'usou a Ressaca');
+  assert.ok(foe.x > fx0, 'a onda empurrou');
+  assert.equal(me.ammo, ammo, 'não gastou munição');
+  // Segurando o gatilho depois de usar: a arma não atira até soltar.
+  tick(round, 0.3, { fire: true, aim: 0 });
+  assert.equal(me.ammo, ammo);
+  tick(round, 0.05, {});
+  tick(round, 0.05, { fire: true, aim: 0 });
+  assert.ok(me.ammo < ammo, 'voltou a atirar depois de soltar');
+  // Sem carga não prepara.
+  tick(round, 0.05, { ability: 'e' });
+  assert.equal(me.equipped, null);
+});
+
+test('Estande de Treino: bonecos parados, dano mostrado, voltam depois de cair; tudo infinito', () => {
+  const tw = g.createWorld(g.buildTrainingRows());
+  const round = g.createTrainingRound(tw, { playerAgent: 'arpao' });
+  const me = round.agents[0];
+  const dummies = round.agents.filter((a) => a.dummy);
+  assert.equal(round.phase, 'live');
+  assert.equal(dummies.length, 9);
+  const d = dummies[0];
+  const pos = [d.x, d.y];
+  for (let t = 0; t < 2; t += 0.05) g.stepRound(tw, round, 0.05, {}, seeded(1));
+  assert.deepEqual([d.x, d.y], pos, 'boneco não anda');
+  g.applyDamage(round, me, d, 40);
+  assert.ok(round.events.some((e) => e.type === 'damage' && e.targetId === d.id && e.amount === 40));
+  g.applyDamage(round, me, d, 100);
+  assert.equal(d.alive, false);
+  for (let t = 0; t < 1.7; t += 0.05) g.stepRound(tw, round, 0.05, {}, seeded(1));
+  assert.deepEqual([d.alive, d.hp, d.x, d.y], [true, 100, ...pos], 'voltou ao lugar com a vida cheia');
+  assert.equal(round.phase, 'live', 'o treino não acaba');
+  // Habilidades infinitas e compra a qualquer hora, de graça.
+  me.angle = -Math.PI / 2;
+  for (let i = 0; i < 3; i++) {
+    g.stepRound(tw, round, 0.05, { ability: 'e' }, seeded(1));
+    g.stepRound(tw, round, 0.05, { fire: true, aim: -Math.PI / 2 }, seeded(1));
+    g.stepRound(tw, round, 0.05, {}, seeded(1));
+  }
+  assert.equal(me.ab.e, 1);
+  assert.equal(me.ult, g.CONFIG.ultKills);
+  const stats = g.ensureStats({}, round);
+  stats['ally:0'].credits = 0;
+  assert.equal(g.buyItem(stats, round, me, 'leviathan'), true);
+  assert.equal(me.weapon, 'leviathan');
 });

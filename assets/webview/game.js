@@ -12,23 +12,28 @@
 // ════════════════════════════════════════════════════════════════════
 
 const CONFIG = Object.freeze({
-  freezeTime: 4,
+  // Fase de compra antes de cada round (parado no spawn, loja aberta).
+  freezeTime: 15,
+  firstFreezeTime: 20,
   roundTime: 100,
   bombTime: 40,
   plantTime: 3,
   defuseTime: 5,
+  // Raio da explosão: 10% maior que os 7,5 m do efeito antigo. Mata qualquer
+  // agente dentro dele, das duas equipes, mesmo atrás de parede.
+  bombRadius: 8.25,
   defuseRange: 1.3,
   pickupRange: 0.8,
+  // Com o jogador no ataque, os bots esperam este tempo antes de buscar a
+  // bomba no começo do round (dá a chance de o jogador pegar).
+  bombGrabDelay: 4,
+  // Quem soltou a bomba não pega de volta logo em seguida.
+  bombDropBlock: 1.5,
   agentRadius: 0.32,
   hitRadius: 0.42,
   playerSpeed: 3.4,
   botSpeed: 3.1,
   hp: 100,
-  damage: 26,
-  fireInterval: 0.12,
-  magSize: 25,
-  reloadTime: 2,
-  range: 18,
   viewRange: 16,
   botFov: 1.9,
   // Visão (névoa de guerra): meio-ângulo do cone do jogador e raio em que
@@ -42,19 +47,69 @@ const CONFIG = Object.freeze({
   botReaction: 0.45,
   botTurnRate: 7,
   botSpread: 0.075,
-  playerSpread: 0.03,
-  moveSpreadBonus: 0.05,
+  playerSpread: 0, // o desvio da arma (WEAPONS.spread) soma em cima
+  // IMP: imprecisão por movimentação (0 a 1). Andando, o desvio ganha
+  // IMP × moveSpreadMax × multiplicador da arma (WEAPONS.moveSpread).
+  moveInaccuracy: 0.5,
+  moveSpreadMax: 0.12, // rad (~6,9°) com IMP 1 e multiplicador 1
   aimAssist: 0.16,
   intelTtl: 8,
+  // Pontos de combate (placar de abates).
+  killScore: 100,
+  assistScore: 25,
+  deathScore: -20,
+  // Economia (créditos de cada jogador; somam de um round para o outro).
+  startCredits: 1000,
+  winCredits: 1200,
+  lossCredits: 800,
+  killCredits: 200,
+  assistCredits: 50,
+  // Rounds por metade (igual a MatchProgress.roundsPerHalf no Flutter). Na
+  // troca de lado a economia recomeça; no desempate (depois do 6x6, round
+  // 13 em diante) o dinheiro é infinito.
+  halfRounds: 6,
+  // Habilidades: a assinatura (Q) é grátis, 1 uso, e recarrega em 30 s; a
+  // 2ª (E) e a 3ª (C) são compradas na loja; a ultimate (X) carrega com abates.
+  signatureCooldown: 30,
+  abilityPrices: { e: 200, c: 300 },
+  ultKills: 5,
 });
 
 const TEAMS = ['attack', 'defense'];
 // Os 5 agentes: cada equipe tem um de cada (o jogador escolhe o dele).
 const AGENT_KINDS = ['faisca', 'arpao', 'aurora', 'nevoa', 'ferrolho'];
-const BOT_NAMES = {
-  attack: ['Raposa', 'Lobo', 'Corvo', 'Tigre', 'Falcão'],
-  defense: ['Urso', 'Cobra', 'Gavião', 'Pantera', 'Touro'],
+// Nomes por esquadrão (o do jogador e o adversário), não por lado: assim cada
+// bot é o mesmo a partida inteira, mesmo depois da troca de lados.
+const SQUAD_NAMES = {
+  ally: ['Raposa', 'Lobo', 'Corvo', 'Tigre', 'Falcão'],
+  enemy: ['Urso', 'Cobra', 'Gavião', 'Pantera', 'Touro'],
 };
+const AGENT_NAMES = { faisca: 'Faísca', arpao: 'Arpão', aurora: 'Aurora', nevoa: 'Névoa', ferrolho: 'Ferrolho' };
+
+// ── Arsenal (loja) ─────────────────────────────────────────────────
+// Números da página do arsenal; o balanceamento fino vem depois.
+// interval = 1 / cadência; pellets > 1 = escopeta (dano por bago).
+const WEAPONS = Object.freeze({
+  // Sparrow e Wasp trocaram os status: a Wasp é mais cara, então é a mais forte.
+  sparrow: { name: 'Sparrow', cat: 'pistol', price: 0, damage: 18, interval: 0.111, range: 8, mag: 8, reserve: 16, reload: 1.5, spread: 0.06, moveSpread: 1, tier: 0 },
+  wasp: { name: 'Wasp', cat: 'pistol', price: 450, damage: 26, interval: 0.25, range: 10, mag: 10, reserve: 20, reload: 1.5, spread: 0.03, moveSpread: 1, tier: 1 },
+  deadeye: { name: 'Deadeye', cat: 'pistol', price: 800, damage: 55, interval: 0.625, range: 16, mag: 8, reserve: 8, reload: 2, spread: 0.02, moveSpread: 1, tier: 2 },
+  rattler: { name: 'Rattler', cat: 'smg', price: 950, damage: 22, interval: 0.083, range: 9, mag: 25, reserve: 50, reload: 2, spread: 0.05, moveSpread: 1, tier: 3 },
+  hurricane: { name: 'Hurricane', cat: 'smg', price: 1600, damage: 25, interval: 0.077, range: 12, mag: 25, reserve: 50, reload: 2.2, spread: 0.04, moveSpread: 1, tier: 4 },
+  warden: { name: 'Warden', cat: 'rifle', price: 2200, damage: 40, interval: 0.222, range: 20, mag: 30, reserve: 60, reload: 2.2, spread: 0.02, moveSpread: 1, tier: 5 },
+  tempest: { name: 'Tempest', cat: 'rifle', price: 2900, damage: 36, interval: 0.111, range: 18, mag: 30, reserve: 60, reload: 2.4, spread: 0.035, moveSpread: 1, tier: 6 },
+  mule: { name: 'Mule', cat: 'shotgun', price: 900, damage: 9, pellets: 12, interval: 0.91, range: 5, mag: 5, reserve: 10, reload: 2.5, spread: 0.22, moveSpread: 1, tier: 2 },
+  thunder: { name: 'Thunder', cat: 'shotgun', price: 1850, damage: 7, pellets: 10, interval: 0.333, range: 6, mag: 5, reserve: 10, reload: 2.5, spread: 0.2, moveSpread: 1, tier: 4 },
+  falcon: { name: 'Falcon', cat: 'sniper', price: 1100, damage: 50, interval: 1, range: 30, mag: 1, reserve: 10, reload: 2.5, spread: 0.008, moveSpread: 1, tier: 3 },
+  leviathan: { name: 'Leviathan', cat: 'sniper', price: 4700, damage: 150, interval: 1.67, range: 60, mag: 1, reserve: 5, reload: 3, spread: 0.005, moveSpread: 1, tier: 6 },
+});
+// Coletes: absorvem o dano antes da vida.
+const ARMORS = Object.freeze({
+  lightarmor: { price: 500, value: 50 },
+  heavyarmor: { price: 1000, value: 100 },
+});
+const DEFAULT_WEAPON = 'sparrow';
+const weaponOf = (a) => WEAPONS[a.weapon] || WEAPONS[DEFAULT_WEAPON];
 
 // ── Mapa ───────────────────────────────────────────────────────────
 // Uma grade de tiles é a única fonte da verdade: gera a malha, a colisão,
@@ -112,9 +167,105 @@ function buildMapRows() {
   // Cobertura: caixas, contêineres e barris.
   put('x', [[5, 4], [11, 9], [42, 8], [42, 9], [20, 14], [27, 13], [5, 22], [37, 19], [20, 25]]);
   put('n', [[7, 6], [8, 6], [7, 7], [38, 6], [39, 6]]);
-  put('o', [[12, 4], [16, 3], [31, 4], [27, 5], [6, 18], [4, 14], [12, 27], [34, 28], [29, 15],
+  put('o', [[12, 4], [16, 3], [31, 4], [27, 5], [6, 18], [4, 14], [12, 27], [34, 28], [30, 17],
     [25, 13], [36, 21], [43, 21], [27, 25], [25, 23], [41, 25]]);
   return g.map((row) => row.join(''));
+}
+
+// Campo de força da fase de compra: fecha as saídas do lado da defesa para o
+// meio (long do A, short do A, janela do meio e acesso ao B). Na fase de
+// compra a defesa já anda até os sites; o ataque espera no spawn.
+const DEFENSE_BARRIER = Object.freeze([
+  { x1: 4, x2: 6, y: 12 },
+  { x1: 14, x2: 15, y: 12 },
+  { x1: 18, x2: 19, y: 11 },
+  { x1: 38, x2: 40, y: 12 },
+]);
+
+// ── Estande de Treino ──────────────────────────────────────────────
+// Sala grande aberta com algumas coberturas; bonecos parados a várias
+// distâncias do ponto de partida (para testar alcance e habilidades).
+function buildTrainingRows() {
+  const g = Array.from({ length: MAP_H }, () => Array(MAP_W).fill('#'));
+  for (let y = 3; y <= 28; y++) for (let x = 3; x <= 44; x++) g[y][x] = '.';
+  for (let x = 21; x <= 26; x++) g[27][x] = 'T';
+  // Coberturas: caixas e um muro baixo para testar paredes e linha de visão.
+  [[10, 20], [11, 20], [37, 14], [37, 15], [16, 10], [31, 10]].forEach(([x, y]) => { g[y][x] = 'x'; });
+  for (let x = 6; x <= 11; x++) g[13][x] = '#';
+  return g.map((row) => row.join(''));
+}
+
+// Bonecos: distâncias de 5 a 20 m na frente, um grupo junto (área), um
+// atrás do muro e um longe (precisão).
+const TRAINING_DUMMIES = Object.freeze([
+  { x: 24, y: 22 }, { x: 18, y: 17 }, { x: 30, y: 17 }, { x: 24, y: 12 },
+  { x: 36, y: 21 }, { x: 37.2, y: 22 }, { x: 35.8, y: 22.8 },
+  { x: 8.5, y: 11 }, { x: 24, y: 5 },
+]);
+
+/** Round do Estande de Treino: só o jogador e os bonecos, sem bomba nem tempo. */
+function createTrainingRound(world, options) {
+  if (world.dynSolid) world.dynSolid.fill(0);
+  else world.dynSolid = new Uint8Array(world.width * world.height);
+  const kind = AGENT_KINDS.includes(options.playerAgent) ? options.playerAgent : AGENT_KINDS[0];
+  const spawn = { x: 23, y: 27 };
+  const agents = [createAgent(0, 'attack', spawn, true, options.playerName || 'Você', kind, 'ally', 0)];
+  agents[0].angle = -Math.PI / 2;
+  TRAINING_DUMMIES.forEach((p, i) => {
+    const d = createAgent(agents.length, 'defense', { x: p.x - 0.5, y: p.y - 0.5 }, false, 'Boneco ' + (i + 1), 'dummy', 'enemy', i);
+    d.bot = null;
+    d.dummy = true;
+    d.home = { x: p.x, y: p.y };
+    agents.push(d);
+  });
+  // Habilidades infinitas: todas prontas sempre.
+  Object.assign(agents[0].ab, { q: 1, e: 1, c: 1 });
+  agents[0].ult = CONFIG.ultKills;
+  return {
+    id: options.id || 1,
+    mode: 'training',
+    playerSide: 'attack',
+    phase: 'live',
+    freeze: 0,
+    time: Infinity,
+    elapsed: 0,
+    plan: 'A',
+    agents,
+    bomb: { state: 'none', carrierId: null, x: -10, y: -10, site: null, timer: 0, plantProgress: 0, defuseProgress: 0, defuserId: null, fresh: false, blockId: null, blockUntil: 0 },
+    intel: { attack: null, defense: null },
+    winner: null,
+    reason: null,
+    reported: true,
+    events: [],
+    infiniteCredits: true,
+    zones: [],
+    devices: [],
+    nextObjId: 1,
+  };
+}
+
+/** Bonecos: ficam parados virados para o jogador; morrem e voltam em 1,5 s. */
+function updateDummies(round) {
+  const p = round.agents.find((a) => a.isPlayer);
+  for (const d of round.agents) {
+    if (!d.dummy) continue;
+    if (p) d.angle = Math.atan2(p.y - d.y, p.x - d.x);
+    if (d.alive) continue;
+    if (!d.respawnAt) d.respawnAt = round.elapsed + 1.5;
+    if (round.elapsed >= d.respawnAt) {
+      Object.assign(d, {
+        alive: true, hp: CONFIG.hp, armor: 0, x: d.home.x, y: d.home.y, respawnAt: 0, hitBy: [],
+        blindUntil: 0, confusedUntil: 0, slowUntil: 0, markedUntil: 0, silencedUntil: 0,
+      });
+      round.events.push({ type: 'dummyReset', agentId: d.id });
+    }
+  }
+  // Habilidades infinitas no treino: tudo volta a ficar pronto.
+  if (p) {
+    Object.assign(p.ab, { q: 1, qCd: 0, e: 1, c: 1 });
+    p.ult = CONFIG.ultKills;
+    p.reserve = weaponOf(p).reserve; // munição reserva sem fim no treino
+  }
 }
 
 function createWorld(rows) {
@@ -132,12 +283,25 @@ function createWorld(rows) {
       if (c === 'C') spawns.defense.push({ x, y });
     }
   }
-  return { rows, width, height, solid, sites, spawns };
+  const barrier = new Uint8Array(width * height);
+  for (const seg of DEFENSE_BARRIER) {
+    for (let x = seg.x1; x <= seg.x2; x++) barrier[seg.y * width + x] = 1;
+  }
+  // barrierOn: o campo de força bloqueia o movimento (só na fase de compra).
+  return { rows, width, height, solid, sites, spawns, barrier, barrierOn: false };
+}
+
+function isBarrierTile(world, tx, ty) {
+  if (!world.barrierOn || !world.barrier) return false;
+  if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) return false;
+  return world.barrier[ty * world.width + tx] === 1;
 }
 
 function isSolidTile(world, tx, ty) {
   if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) return true;
-  return world.solid[ty * world.width + tx] === 1;
+  const i = ty * world.width + tx;
+  // dynSolid: paredes de habilidade (Calafetar), por round.
+  return world.solid[i] === 1 || (!!world.dynSolid && world.dynSolid[i] === 1);
 }
 
 /** Caractere do piso em (x, y) — define o som do passo — ou null fora do mapa. */
@@ -164,7 +328,7 @@ function collides(world, x, y, r) {
   const maxY = Math.floor(y + r);
   for (let ty = minY; ty <= maxY; ty++) {
     for (let tx = minX; tx <= maxX; tx++) {
-      if (!isSolidTile(world, tx, ty)) continue;
+      if (!isSolidTile(world, tx, ty) && !isBarrierTile(world, tx, ty)) continue;
       const nx = Math.max(tx, Math.min(x, tx + 1));
       const ny = Math.max(ty, Math.min(y, ty + 1));
       if ((x - nx) ** 2 + (y - ny) ** 2 < r * r) return true;
@@ -175,8 +339,21 @@ function collides(world, x, y, r) {
 
 function moveAgent(world, a, dx, dy) {
   const r = CONFIG.agentRadius;
-  if (!collides(world, a.x + dx, a.y, r)) a.x += dx;
-  if (!collides(world, a.x, a.y + dy, r)) a.y += dy;
+  const nx = a.x + dx;
+  const ny = a.y + dy;
+  if (!collides(world, nx, a.y, r)) a.x = nx;
+  if (!collides(world, a.x, ny, r)) a.y = ny;
+  // Bateu no campo de força? Guarda o ponto de contato para o efeito visual.
+  if (world.barrierOn && (a.x !== nx || a.y !== ny)) {
+    const tx = Math.floor(nx);
+    const ty = Math.floor(ny + Math.sign(dy) * r);
+    for (const y of [ty, Math.floor(ny)]) {
+      if (isBarrierTile(world, tx, y)) {
+        a.barrierHit = { x: nx, y: dy > 0 ? y : y + 1 };
+        break;
+      }
+    }
+  }
 }
 
 /** Distância até a primeira parede na direção (dx, dy) normalizada (DDA). */
@@ -308,19 +485,38 @@ function pick(list, rng) {
   return list[Math.floor(rng() * list.length)];
 }
 
-function createAgent(id, team, tile, isPlayer, name, kind) {
+function createAgent(id, team, tile, isPlayer, name, kind, squad, slot, loadout) {
+  const weapon = loadout && WEAPONS[loadout.weapon] ? loadout.weapon : DEFAULT_WEAPON;
   return {
     id,
     team,
     name,
     kind,
     isPlayer,
+    // Identidade na partida (igual em todos os rounds): esquadrão + vaga.
+    squad,
+    slot,
+    // Quem já acertou este agente nesta vida (para as assistências).
+    hitBy: [],
     x: tile.x + 0.5,
     y: tile.y + 0.5,
     angle: Math.atan2(MAP_H / 2 - tile.y, MAP_W / 2 - tile.x),
     hp: CONFIG.hp,
+    armor: loadout && loadout.armor > 0 ? loadout.armor : 0,
+    weapon,
+    // O que foi comprado neste round (para vender de volta na fase de compra).
+    bought: { weapon: null, armor: null, e: 0, c: 0 },
+    // Habilidades: q = assinatura (recarrega), e/c = compradas, ult = abates.
+    ab: { q: 1, qCd: 0, e: loadout && loadout.e > 0 ? 1 : 0, c: loadout && loadout.c > 0 ? 1 : 0 },
+    ult: loadout && loadout.ult > 0 ? Math.min(CONFIG.ultKills, loadout.ult) : 0,
+    // Efeitos (tempo do round em que acabam).
+    slowUntil: 0, slowMul: 1, blindUntil: 0, confusedUntil: 0, markedUntil: 0,
+    boostUntil: 0, silencedUntil: 0, clone: null,
+    // Habilidade preparada (o próximo tiro a usa) e trava do gatilho.
+    equipped: null, fireLock: false,
     alive: true,
-    ammo: CONFIG.magSize,
+    ammo: WEAPONS[weapon].mag,
+    reserve: WEAPONS[weapon].reserve,
     reload: 0,
     cooldown: 0,
     hasBomb: false,
@@ -336,40 +532,50 @@ function createAgent(id, team, tile, isPlayer, name, kind) {
 }
 
 /**
- * Agentes de uma equipe na ordem dos spawns: o escolhido pelo jogador vem
- * primeiro; os demais giram a cada round (sem usar o rng, para não mudar
- * a simulação).
+ * Agentes de um esquadrão por vaga: o escolhido pelo jogador vem primeiro; os
+ * demais seguem uma ordem fixa, então a escalação não muda durante a partida
+ * (sem usar o rng, para não mudar a simulação).
  */
-function teamKinds(first, roundId, teamIndex) {
+function teamKinds(first, squadIndex) {
   const k = AGENT_KINDS.length;
-  const shift = ((roundId || 0) + teamIndex * 2) % k;
+  const shift = (squadIndex * 2) % k;
   const rotated = AGENT_KINDS.map((_, i) => AGENT_KINDS[(i + shift) % k]);
   if (!first) return rotated;
   return [first, ...rotated.filter((kind) => kind !== first)];
 }
 
 /**
- * Cria um round novo. `options`: { id, playerSide, playerAgent, rng }.
+ * Cria um round novo. `options`: { id, playerSide, playerAgent, rng,
+ * freeze (s de fase de compra), loadouts ({'esquadrão:vaga': {weapon, armor}}) }.
  * Ids dos agentes = índice em `agents` (0–4 ataque, 5–9 defesa).
  */
 function createRound(world, options) {
   const rng = options.rng || Math.random;
   const agents = [];
+  let bombTile = null;
+  if (world.dynSolid) world.dynSolid.fill(0);
+  else world.dynSolid = new Uint8Array(world.width * world.height);
   const playerAgent = AGENT_KINDS.includes(options.playerAgent) ? options.playerAgent : AGENT_KINDS[0];
-  TEAMS.forEach((team, teamIndex) => {
-    const tiles = shuffle(world.spawns[team], rng).slice(0, 5);
-    const names = BOT_NAMES[team];
-    const kinds = teamKinds(team === options.playerSide ? playerAgent : null, options.id, teamIndex);
+  TEAMS.forEach((team) => {
+    const shuffled = shuffle(world.spawns[team], rng);
+    const tiles = shuffled.slice(0, 5);
+    // A bomba começa no chão, num tile livre do spawn do ataque.
+    if (team === 'attack') bombTile = shuffled[5] || shuffled[0];
+    // Esquadrão do jogador = o lado dele; playerSide null (testes) = ataque.
+    const squad = team === (options.playerSide || 'attack') ? 'ally' : 'enemy';
+    const names = SQUAD_NAMES[squad];
+    const kinds = teamKinds(team === options.playerSide ? playerAgent : null, squad === 'ally' ? 0 : 1);
     tiles.forEach((tile, i) => {
       // playerSide null = só bots (testes e simulação).
       const isPlayer = team === options.playerSide && i === 0;
-      agents.push(createAgent(agents.length, team, tile, isPlayer, isPlayer ? options.playerName || 'Você' : names[i], kinds[i]));
+      const name = isPlayer ? options.playerName || 'Você' : names[i];
+      const loadout = options.loadouts && options.loadouts[squad + ':' + i];
+      agents.push(createAgent(agents.length, team, tile, isPlayer, name, kinds[i], squad, i, loadout));
     });
   });
   const plan = rng() < 0.5 ? 'A' : 'B';
   const attackers = agents.filter((a) => a.team === 'attack');
-  const carrier = attackers.find((a) => a.isPlayer) || pick(attackers, rng);
-  carrier.hasBomb = true;
+  pick(attackers, rng); // mantém a sequência do rng (antes sorteava o portador)
 
   const roles = shuffle(['A', 'A', 'B', 'B', 'mid'], rng);
   const holdsTaken = { A: 0, B: 0, mid: 0 };
@@ -389,14 +595,21 @@ function createRound(world, options) {
     id: options.id,
     playerSide: options.playerSide,
     phase: 'freeze',
-    freeze: CONFIG.freezeTime,
+    freeze: Number.isFinite(options.freeze) ? options.freeze : CONFIG.freezeTime,
+    infiniteCredits: !!options.infiniteCredits,
+    // Habilidades em campo: zonas (fumaça, cura...) e objetos (canhão, parede, mina).
+    zones: [],
+    devices: [],
+    nextObjId: 1,
     time: CONFIG.roundTime,
     elapsed: 0,
     plan,
     agents,
     bomb: {
-      state: 'carried', carrierId: carrier.id, x: carrier.x, y: carrier.y, site: null,
+      // Começa no chão perto do ataque: quem passar por cima pega.
+      state: 'dropped', carrierId: null, x: bombTile.x + 0.5, y: bombTile.y + 0.5, site: null,
       timer: 0, plantProgress: 0, defuseProgress: 0, defuserId: null,
+      fresh: true, blockId: null, blockUntil: 0,
     },
     intel: { attack: null, defense: null },
     winner: null,
@@ -423,6 +636,8 @@ function aliveCount(round, team) {
 /** 'plant', 'defuse' ou null: a ação de objetivo disponível para o agente. */
 function actionFor(world, round, a) {
   if (!a.alive || round.phase !== 'live') return null;
+  // Lacre (ultimate do Ferrolho): não planta nem desarma.
+  if (a.silencedUntil > round.elapsed) return null;
   const bomb = round.bomb;
   if (a.team === 'attack' && a.hasBomb && bomb.state === 'carried' && siteAt(world, a.x, a.y)) return 'plant';
   if (a.team === 'defense' && bomb.state === 'planted' &&
@@ -430,40 +645,758 @@ function actionFor(world, round, a) {
   return null;
 }
 
-function applyDamage(round, shooter, target) {
+function applyDamage(round, shooter, target, amount) {
   if (!target.alive) return;
-  target.hp -= CONFIG.damage;
+  let dmg = amount == null ? weaponOf(shooter).damage : amount;
+  // Sobrecarga (ultimate da Faísca): +40% de dano e empurra o alvo.
+  if (shooter.boostUntil > round.elapsed && shooter.team !== target.team) {
+    dmg *= 1.4;
+    const d = Math.hypot(target.x - shooter.x, target.y - shooter.y) || 1;
+    if (round.world) moveAgent(round.world, target, ((target.x - shooter.x) / d) * 0.35, ((target.y - shooter.y) / d) * 0.35);
+  }
+  // Clone de Água (ultimate do Arpão): se o clone morreria, só ele morre e o
+  // Arpão volta para onde ativou.
+  if (target.clone && dmg >= target.hp + (target.armor || 0)) {
+    endClone(round, target, true);
+    return;
+  }
+  // Número de dano em cima do alvo (mostrado no Estande de Treino).
+  round.events.push({ type: 'damage', targetId: target.id, amount: dmg });
+  // O colete absorve primeiro.
+  const absorbed = Math.min(target.armor || 0, dmg);
+  target.armor -= absorbed;
+  dmg -= absorbed;
+  target.hp -= dmg;
+  if (!target.hitBy.includes(shooter.id)) target.hitBy.push(shooter.id);
   if (target.bot && target.bot.targetId == null) {
     target.angle = Math.atan2(shooter.y - target.y, shooter.x - target.x);
     target.bot.think = 0;
   }
   if (target.hp > 0) return;
+  round.intel[target.team] = { x: shooter.x, y: shooter.y, t: round.elapsed };
+  killAgent(round, target, shooter.team !== target.team ? shooter.id : null);
+}
+
+/** Morte de um agente. `killerId` null = morto pela explosão da bomba. */
+function killAgent(round, target, killerId) {
+  // Ultimate: cada abate conta um ponto (até 5).
+  if (killerId != null) {
+    const killer = round.agents[killerId];
+    if (killer && killer.team !== target.team) killer.ult = Math.min(CONFIG.ultKills, killer.ult + 1);
+  }
+  target.deathX = target.x;
+  target.deathY = target.y;
+  target.clone = null;
   target.hp = 0;
   target.alive = false;
   target.wantsAction = false;
   target.moving = false;
-  round.intel[target.team] = { x: shooter.x, y: shooter.y, t: round.elapsed };
-  if (target.hasBomb) {
-    target.hasBomb = false;
-    const bomb = round.bomb;
-    bomb.state = 'dropped';
-    bomb.carrierId = null;
-    bomb.x = target.x;
-    bomb.y = target.y;
-    bomb.plantProgress = 0;
+  if (target.hasBomb) dropBomb(round, target, false);
+  // Assistência: quem acertou o alvo nesta vida, sem ser quem matou nem aliado dele.
+  // Morte pela bomba não dá assistência.
+  const assistIds = killerId == null ? []
+    : target.hitBy.filter((id) => id !== killerId && round.agents[id].team !== target.team);
+  target.hitBy = [];
+  round.events.push({ type: 'kill', killerId, victimId: target.id, assistIds });
+}
+
+// ── Habilidades ─────────────────────────────────────────────────────
+// Cada agente: q = assinatura (grátis, recarrega), e = 200, c = 300,
+// x = ultimate (5 abates). Mira = direção para onde o agente olha.
+const KITS = Object.freeze({
+  faisca: { q: 'dash', e: 'leap', c: 'flash', x: 'overcharge' },
+  aurora: { q: 'reveal', e: 'healfield', c: 'quickdose', x: 'revive' },
+  nevoa: { q: 'smoke', e: 'coldfront', c: 'pit', x: 'storm' },
+  ferrolho: { q: 'turret', e: 'wall', c: 'mine', x: 'lockdown' },
+  arpao: { q: 'surge', e: 'waterbomb', c: 'dive', x: 'clone' },
+});
+const ABILITY_NAMES = Object.freeze({
+  dash: 'Curto-Circuito', leap: 'Salto de Arco', flash: 'Clarão Estático', overcharge: 'Sobrecarga',
+  reveal: 'Pulso Revelador', healfield: 'Campo de Cura', quickdose: 'Dose Rápida', revive: 'Segundo Fôlego',
+  smoke: 'Cortina Gélida', coldfront: 'Frente Fria', pit: 'Fosso do Diabo', storm: 'Tempestade',
+  turret: 'Trabuco', wall: 'Calafetar', mine: 'Mina Tectônica', lockdown: 'Lacre',
+  surge: 'Ressaca', waterbomb: "Bomba D'água", dive: 'Mergulho', clone: 'Clone de Água',
+});
+
+function speedMul(round, a) {
+  return a.slowUntil > round.elapsed ? a.slowMul : 1;
+}
+
+function slow(round, a, mul, seconds) {
+  a.slowMul = Math.min(a.slowUntil > round.elapsed ? a.slowMul : 1, mul);
+  a.slowUntil = Math.max(a.slowUntil, round.elapsed + seconds);
+}
+
+/** Ponto na mira, até `maxDist` ou um pouco antes da primeira parede. */
+function aimPoint(world, a, maxDist) {
+  const dx = Math.cos(a.angle);
+  const dy = Math.sin(a.angle);
+  const t = Math.max(0, Math.min(maxDist, raycastWall(world, a.x, a.y, dx, dy, maxDist) - 0.35));
+  return { x: a.x + dx * t, y: a.y + dy * t, dx, dy, dist: t };
+}
+
+function enemiesOf(round, a) {
+  return round.agents.filter((e) => e.alive && e.team !== a.team);
+}
+
+function fx(round, data) {
+  round.events.push(Object.assign({ type: 'fx' }, data));
+}
+
+function addZone(round, zone) {
+  zone.id = round.nextObjId++;
+  zone.hit = new Set();
+  round.zones.push(zone);
+  return zone;
+}
+
+/** Move em linha até `dist`, parando na parede (usado no dash e no mergulho). */
+function travel(world, a, dx, dy, dist) {
+  const steps = Math.ceil(dist / 0.2);
+  const path = [{ x: a.x, y: a.y }];
+  for (let i = 0; i < steps; i++) {
+    const bx = a.x;
+    const by = a.y;
+    moveAgent(world, a, dx * (dist / steps), dy * (dist / steps));
+    if (Math.hypot(a.x - bx, a.y - by) < 0.01) break;
+    path.push({ x: a.x, y: a.y });
   }
-  round.events.push({ type: 'kill', killerId: shooter.id, victimId: target.id });
+  return path;
+}
+
+/**
+ * Usa uma habilidade do agente. `slot`: 'q' | 'e' | 'c' | 'x'.
+ * Retorna true se usou (gasta a carga, a recarga ou a ultimate).
+ */
+function useAbility(world, round, a, slot, rng) {
+  const kit = KITS[a.kind];
+  const id = kit && kit[slot];
+  if (!id || !a.alive || round.phase !== 'live') return false;
+  if (a.silencedUntil > round.elapsed) return false; // Lacre
+  if (slot === 'x' ? a.ult < CONFIG.ultKills : a.ab[slot] <= 0) return false;
+  if (!ABILITY_FX[id](world, round, a, rng || Math.random)) return false;
+  if (slot === 'x') a.ult = 0;
+  else {
+    a.ab[slot] -= 1;
+    if (slot === 'q') a.ab.qCd = CONFIG.signatureCooldown;
+  }
+  round.events.push({ type: 'ability', agentId: a.id, id, slot });
+  return true;
+}
+
+const ABILITY_FX = {
+  // ── Faísca ──
+  // Dash de 5 m na mira; o rastro elétrico dá dano em quem tocar (2 s).
+  dash(world, round, a) {
+    const dx = Math.cos(a.angle);
+    const dy = Math.sin(a.angle);
+    const path = travel(world, a, dx, dy, 5);
+    for (let i = 0; i < path.length; i += 3) addZone(round, { kind: 'trail', team: a.team, ownerId: a.id, x: path[i].x, y: path[i].y, r: 0.7, until: round.elapsed + 2 });
+    fx(round, { fx: 'line', color: 0xffd24a, x0: path[0].x, y0: path[0].y, x1: a.x, y1: a.y });
+    return true;
+  },
+  // Salto de 6 m que passa por cima das caixas (não das paredes).
+  leap(world, round, a) {
+    const dx = Math.cos(a.angle);
+    const dy = Math.sin(a.angle);
+    const x0 = a.x;
+    const y0 = a.y;
+    let land = null;
+    for (let t = 0.3; t <= 6; t += 0.2) {
+      const x = x0 + dx * t;
+      const y = y0 + dy * t;
+      const c = world.rows[Math.floor(y)] && world.rows[Math.floor(y)][Math.floor(x)];
+      if (c === undefined || c === '#') break;
+      if (!collides(world, x, y, CONFIG.agentRadius)) land = { x, y };
+    }
+    if (!land) return false;
+    a.x = land.x;
+    a.y = land.y;
+    fx(round, { fx: 'arc', color: 0x7fe6ff, x0, y0, x1: a.x, y1: a.y });
+    return true;
+  },
+  // Granada de luz até 8 m: quem tem visão da explosão e está virado para ela fica cego 1,5 s.
+  flash(world, round, a) {
+    const p = aimPoint(world, a, 8);
+    for (const e of round.agents) {
+      if (!e.alive || e.team === a.team) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d > 8 || !lineOfSight(world, e.x, e.y, p.x, p.y)) continue;
+      const facing = Math.abs(angleDiff(e.angle, Math.atan2(p.y - e.y, p.x - e.x))) < 1.75 || d < 1.5;
+      if (facing) e.blindUntil = Math.max(e.blindUntil, round.elapsed + 1.5);
+    }
+    fx(round, { fx: 'burst', color: 0xffffff, x: p.x, y: p.y, r: 3 });
+    return true;
+  },
+  // Ultimate: 10 s de superforça (+40% de dano e empurra o alvo).
+  overcharge(world, round, a) {
+    a.boostUntil = round.elapsed + 10;
+    fx(round, { fx: 'burst', color: 0xffd24a, x: a.x, y: a.y, r: 1.6 });
+    return true;
+  },
+
+  // ── Aurora ──
+  // Pulso em cone (14 m, atravessa paredes): marca os inimigos por 3 s.
+  reveal(world, round, a) {
+    for (const e of enemiesOf(round, a)) {
+      const d = Math.hypot(e.x - a.x, e.y - a.y);
+      if (d <= 14 && Math.abs(angleDiff(a.angle, Math.atan2(e.y - a.y, e.x - a.x))) < 0.55) {
+        e.markedUntil = round.elapsed + 3;
+        round.intel[a.team] = { x: e.x, y: e.y, t: round.elapsed };
+      }
+    }
+    fx(round, { fx: 'cone', color: 0x3fd0c9, x: a.x, y: a.y, angle: a.angle, r: 14 });
+    return true;
+  },
+  // Área de cura no chão (5 s): aliados dentro recuperam vida.
+  healfield(world, round, a) {
+    const p = aimPoint(world, a, 3);
+    addZone(round, { kind: 'heal', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 2.2, until: round.elapsed + 5 });
+    return true;
+  },
+  // Cura instantânea: 50 de vida no aliado mais ferido perto (ou nela mesma).
+  quickdose(world, round, a) {
+    let best = a.hp < CONFIG.hp ? a : null;
+    for (const f of round.agents) {
+      if (!f.alive || f.team !== a.team || f === a || f.hp >= CONFIG.hp) continue;
+      if (Math.hypot(f.x - a.x, f.y - a.y) > 3) continue;
+      if (!best || f.hp < best.hp) best = f;
+    }
+    if (!best) return false;
+    best.hp = Math.min(CONFIG.hp, best.hp + 50);
+    fx(round, { fx: 'burst', color: 0x7ee08a, x: best.x, y: best.y, r: 1.2 });
+    return true;
+  },
+  // Ultimate: revive o aliado caído mais perto, onde ele morreu, com metade da vida.
+  revive(world, round, a) {
+    let best = null;
+    for (const f of round.agents) {
+      if (f.alive || f.team !== a.team || f.deathX == null) continue;
+      if (!best || Math.hypot(f.deathX - a.x, f.deathY - a.y) < Math.hypot(best.deathX - a.x, best.deathY - a.y)) best = f;
+    }
+    if (!best) return false;
+    Object.assign(best, { alive: true, hp: CONFIG.hp / 2, armor: 0, x: best.deathX, y: best.deathY, hitBy: [], moving: false });
+    if (best.bot) best.bot.think = 0;
+    fx(round, { fx: 'burst', color: 0x7ee08a, x: best.x, y: best.y, r: 2 });
+    return true;
+  },
+
+  // ── Névoa ──
+  // Fumaça gelada (12 s): bloqueia a visão; quem atravessa leva dano e fica lento.
+  smoke(world, round, a) {
+    const p = aimPoint(world, a, 10);
+    addZone(round, { kind: 'smoke', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 2.6, until: round.elapsed + 12 });
+    return true;
+  },
+  // Rajada em linha reta (16 m) que atravessa paredes: cega por 2 s.
+  coldfront(world, round, a) {
+    const dx = Math.cos(a.angle);
+    const dy = Math.sin(a.angle);
+    for (const e of enemiesOf(round, a)) {
+      const ox = e.x - a.x;
+      const oy = e.y - a.y;
+      const along = ox * dx + oy * dy;
+      if (along < 0 || along > 16) continue;
+      if (Math.abs(ox * dy - oy * dx) <= 0.9) e.blindUntil = Math.max(e.blindUntil, round.elapsed + 2);
+    }
+    fx(round, { fx: 'line', color: 0xbfe6ff, x0: a.x, y0: a.y, x1: a.x + dx * 16, y1: a.y + dy * 16, wide: true });
+    return true;
+  },
+  // Fosso congelante (6 s): quem entra fica confuso e lento por 5 s.
+  pit(world, round, a) {
+    const p = aimPoint(world, a, 8);
+    addZone(round, { kind: 'pit', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 2, until: round.elapsed + 6 });
+    return true;
+  },
+  // Ultimate: nevoeiro grande (10 s) que deixa os inimigos lentos.
+  storm(world, round, a) {
+    const p = aimPoint(world, a, 10);
+    addZone(round, { kind: 'storm', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 7, until: round.elapsed + 10 });
+    return true;
+  },
+
+  // ── Ferrolho ──
+  // Canhão de tripé que atira sozinho (um por vez; usar de novo reposiciona).
+  turret(world, round, a) {
+    round.devices = round.devices.filter((d) => !(d.kind === 'turret' && d.ownerId === a.id));
+    const p = aimPoint(world, a, 1.2);
+    round.devices.push({ id: round.nextObjId++, kind: 'turret', team: a.team, ownerId: a.id, x: p.x, y: p.y, hp: 120, cd: 0.6, angle: a.angle });
+    return true;
+  },
+  // Barreira de 3 blocos na frente (20 s): bloqueia passagem, tiros e habilidades; quebra a tiros.
+  wall(world, round, a) {
+    const p = aimPoint(world, a, 1.8);
+    const cx = Math.floor(p.x);
+    const cy = Math.floor(p.y);
+    // Perpendicular à mira: se mira mais na horizontal, a parede fica em pé (eixo y).
+    const vertical = Math.abs(Math.cos(a.angle)) > Math.abs(Math.sin(a.angle));
+    const tiles = [];
+    for (const k of [-1, 0, 1]) {
+      const tx = vertical ? cx : cx + k;
+      const ty = vertical ? cy + k : cy;
+      if (isSolidTile(world, tx, ty)) continue;
+      if (round.agents.some((x) => x.alive && Math.floor(x.x) === tx && Math.floor(x.y) === ty)) continue;
+      tiles.push({ x: tx, y: ty });
+    }
+    if (!tiles.length) return false;
+    for (const t of tiles) world.dynSolid[t.y * world.width + t.x] = 1;
+    round.devices.push({ id: round.nextObjId++, kind: 'wall', team: a.team, ownerId: a.id, tiles, hp: 400, until: round.elapsed + 20 });
+    return true;
+  },
+  // Mina invisível: quando um inimigo chega perto, salta nele e explode (atinge quem está do lado).
+  mine(world, round, a) {
+    const p = aimPoint(world, a, 1);
+    round.devices.push({ id: round.nextObjId++, kind: 'mine', team: a.team, ownerId: a.id, x: p.x, y: p.y, armAt: round.elapsed + 1, triggerAt: 0, targetId: null });
+    return true;
+  },
+  // Ultimate: zona (8 s) onde os inimigos não usam habilidades, não plantam nem desarmam.
+  lockdown(world, round, a) {
+    const p = aimPoint(world, a, 8);
+    addZone(round, { kind: 'lockdown', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 5, until: round.elapsed + 8 });
+    return true;
+  },
+
+  // ── Arpão ──
+  // Onda em linha (12 m): empurra os inimigos 3 m para trás e confunde por 2 s.
+  surge(world, round, a) {
+    const p = aimPoint(world, a, 12);
+    for (const e of enemiesOf(round, a)) {
+      const ox = e.x - a.x;
+      const oy = e.y - a.y;
+      const along = ox * p.dx + oy * p.dy;
+      if (along < 0 || along > p.dist + 0.5 || Math.abs(ox * p.dy - oy * p.dx) > 0.9) continue;
+      travel(world, e, p.dx, p.dy, 3);
+      e.confusedUntil = Math.max(e.confusedUntil, round.elapsed + 2);
+    }
+    fx(round, { fx: 'line', color: 0x3fd0c9, x0: a.x, y0: a.y, x1: p.x, y1: p.y, wide: true });
+    return true;
+  },
+  // Bolha de água até 10 m que explode: 70 de dano em área (inimigos).
+  waterbomb(world, round, a) {
+    const p = aimPoint(world, a, 10);
+    for (const e of enemiesOf(round, a)) {
+      if (Math.hypot(e.x - p.x, e.y - p.y) <= 2.5 && lineOfSight(world, p.x, p.y, e.x, e.y)) applyDamage(round, a, e, 70);
+    }
+    fx(round, { fx: 'burst', color: 0x4fb8ff, x: p.x, y: p.y, r: 2.5 });
+    return true;
+  },
+  // Afunda como uma poça e reaparece 5 m à frente.
+  dive(world, round, a) {
+    const x0 = a.x;
+    const y0 = a.y;
+    travel(world, a, Math.cos(a.angle), Math.sin(a.angle), 5);
+    fx(round, { fx: 'burst', color: 0x3fd0c9, x: x0, y: y0, r: 1 });
+    fx(round, { fx: 'burst', color: 0x3fd0c9, x: a.x, y: a.y, r: 1 });
+    return true;
+  },
+  // Ultimate: 10 s como clone de água. Se o clone morrer, só ele morre e o
+  // Arpão volta para onde ativou (com a vida de antes). No fim também volta.
+  clone(world, round, a) {
+    a.clone = { x: a.x, y: a.y, hp: a.hp, armor: a.armor, until: round.elapsed + 10 };
+    return true;
+  },
+};
+
+function endClone(round, a, died) {
+  const c = a.clone;
+  if (!c) return;
+  fx(round, { fx: 'burst', color: 0x3fd0c9, x: a.x, y: a.y, r: 1.4 });
+  a.x = c.x;
+  a.y = c.y;
+  a.hp = c.hp;
+  a.armor = c.armor;
+  a.clone = null;
+  a.hitBy = [];
+  round.events.push({ type: 'cloneEnd', agentId: a.id, died });
+}
+
+function removeWall(world, round, dv) {
+  for (const t of dv.tiles) world.dynSolid[t.y * world.width + t.x] = 0;
+  round.devices = round.devices.filter((d) => d !== dv);
+  fx(round, { fx: 'burst', color: 0x9aa3af, x: dv.tiles[0].x + 0.5, y: dv.tiles[0].y + 0.5, r: 1.2 });
+}
+
+function damageDevice(world, round, dv, amount) {
+  dv.hp -= amount;
+  if (dv.hp > 0) return;
+  if (dv.kind === 'wall') removeWall(world, round, dv);
+  else {
+    round.devices = round.devices.filter((d) => d !== dv);
+    fx(round, { fx: 'burst', color: 0xf26a21, x: dv.x, y: dv.y, r: 1 });
+  }
+}
+
+/** Tiro que parou num bloco de parede de habilidade: dano nela. */
+function hitWallTile(world, round, x, y, amount) {
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  for (const dv of round.devices || []) {
+    if (dv.kind === 'wall' && dv.tiles.some((t) => t.x === tx && t.y === ty)) {
+      damageDevice(world, round, dv, amount);
+      return;
+    }
+  }
+}
+
+/** Atualiza recargas, zonas, objetos e o clone. Chamado a cada passo do round. */
+function updateAbilities(world, round, dt, rng) {
+  const now = round.elapsed;
+  for (const a of round.agents) {
+    if (a.ab.q <= 0 && a.ab.qCd > 0) {
+      a.ab.qCd -= dt;
+      if (a.ab.qCd <= 0) { a.ab.qCd = 0; a.ab.q = 1; }
+    }
+    if (a.clone && now >= a.clone.until) endClone(round, a, false);
+  }
+  // Zonas
+  for (const z of round.zones) {
+    for (const e of round.agents) {
+      if (!e.alive || Math.hypot(e.x - z.x, e.y - z.y) > z.r) continue;
+      const owner = round.agents[z.ownerId];
+      const enemy = e.team !== z.team;
+      if (z.kind === 'heal' && !enemy) e.hp = Math.min(CONFIG.hp, e.hp + 15 * dt);
+      else if (z.kind === 'trail' && enemy) applyDamage(round, owner, e, 25 * dt);
+      else if (z.kind === 'smoke' && enemy) { applyDamage(round, owner, e, 6 * dt); slow(round, e, 0.6, 0.3); }
+      else if (z.kind === 'storm' && enemy) slow(round, e, 0.5, 0.3);
+      else if (z.kind === 'lockdown' && enemy) e.silencedUntil = Math.max(e.silencedUntil, now + 0.2);
+      else if (z.kind === 'pit' && enemy && !z.hit.has(e.id)) {
+        z.hit.add(e.id);
+        e.confusedUntil = Math.max(e.confusedUntil, now + 5);
+        slow(round, e, 0.55, 5);
+      }
+    }
+  }
+  round.zones = round.zones.filter((z) => z.until > now);
+  // Objetos
+  for (const dv of round.devices.slice()) {
+    if (dv.kind === 'wall') {
+      if (now >= dv.until) removeWall(world, round, dv);
+    } else if (dv.kind === 'turret') {
+      dv.cd -= dt;
+      const owner = round.agents[dv.ownerId];
+      let target = null;
+      let bestD = 10;
+      for (const e of round.agents) {
+        if (!e.alive || e.team === dv.team) continue;
+        const d = Math.hypot(e.x - dv.x, e.y - dv.y);
+        if (d < bestD && clearSight(world, round, dv.x, dv.y, e.x, e.y)) { bestD = d; target = e; }
+      }
+      if (target) dv.angle = Math.atan2(target.y - dv.y, target.x - dv.x);
+      if (target && dv.cd <= 0) {
+        dv.cd = 0.35;
+        round.events.push({ type: 'shot', team: dv.team, x0: dv.x, y0: dv.y, x1: target.x, y1: target.y });
+        if (rng() < 0.7) applyDamage(round, owner, target, 12);
+      }
+    } else if (dv.kind === 'mine') {
+      if (now < dv.armAt) continue;
+      if (!dv.triggerAt) {
+        const e = round.agents.find((x) => x.alive && x.team !== dv.team && Math.hypot(x.x - dv.x, x.y - dv.y) < 1.6);
+        if (e) { dv.triggerAt = now + 0.4; dv.targetId = e.id; }
+      } else if (now >= dv.triggerAt) {
+        // Gruda no alvo e explode: atinge quem estiver do lado (qualquer equipe).
+        const t = round.agents[dv.targetId];
+        const cx = t ? t.x : dv.x;
+        const cy = t ? t.y : dv.y;
+        const owner = round.agents[dv.ownerId];
+        for (const e of round.agents) {
+          if (e.alive && Math.hypot(e.x - cx, e.y - cy) <= 2.5) applyDamage(round, owner, e, 80);
+        }
+        round.devices = round.devices.filter((d) => d !== dv);
+        fx(round, { fx: 'burst', color: 0xf26a21, x: cx, y: cy, r: 2.5 });
+      }
+    }
+  }
+}
+
+/** Uso simples das habilidades pelos bots. */
+function botAbilities(world, round, a, target, rng) {
+  const kit = KITS[a.kind];
+  if (!kit || rng() > 0.12) return;
+  const try_ = (slot) => (a.ab[slot] > 0 || (slot === 'x' && a.ult >= CONFIG.ultKills)) && useAbility(world, round, a, slot, rng);
+  const hurt = a.hp < 55;
+  if (target) {
+    // Com alvo na mira: habilidades de ataque.
+    const offense = { faisca: ['x', 'c'], aurora: ['q'], nevoa: ['x', 'e', 'c'], ferrolho: ['q'], arpao: ['e', 'q'] }[a.kind] || [];
+    for (const slot of offense) if (try_(slot)) return;
+  }
+  if (a.kind === 'aurora') {
+    if (hurt && (try_('c') || try_('e'))) return;
+    if (round.agents.some((f) => !f.alive && f.team === a.team)) try_('x');
+  }
+  if (a.kind === 'ferrolho') {
+    if (!round.devices.some((d) => d.kind === 'mine' && d.ownerId === a.id) && try_('c')) return;
+    if (round.bomb.state === 'planted' && Math.hypot(round.bomb.x - a.x, round.bomb.y - a.y) < 8) try_('x');
+  }
+}
+
+// ── Placar de abates (K/D/A e pontos de combate da partida) ───────
+// As estatísticas somam os rounds; a chave é esquadrão + vaga, que não muda
+// na partida. Sem DOM: testável em node.
+
+function statKey(a) {
+  return a.squad + ':' + a.slot;
+}
+
+/** Garante uma linha para cada agente do round e atualiza nome e agente. */
+function ensureStats(stats, round) {
+  for (const a of round.agents) {
+    const key = statKey(a);
+    const row = stats[key] || (stats[key] = {
+      squad: a.squad, slot: a.slot, k: 0, d: 0, a: 0, score: 0,
+      credits: CONFIG.startCredits, lastGain: 0,
+      // Equipamento que segue para o próximo round (quem sobrevive mantém).
+      weapon: DEFAULT_WEAPON, armor: 0,
+      // Habilidades compradas e não usadas (ficam mesmo se morrer) e abates da ultimate.
+      e: 0, c: 0, ult: 0,
+    });
+    row.team = a.team;
+    row.name = a.name;
+    row.kind = a.kind;
+    row.isPlayer = a.isPlayer;
+  }
+  return stats;
+}
+
+/**
+ * Soma um evento `kill` do round: +100 abate, +25 assistência, -20 morte nos
+ * pontos de combate, e +200 por abate, +50 por assistência nos créditos.
+ */
+function recordKill(stats, round, ev) {
+  const row = (id) => stats[statKey(round.agents[id])];
+  const victim = row(ev.victimId);
+  victim.d += 1;
+  victim.score += CONFIG.deathScore;
+  if (ev.killerId != null) {
+    const killer = row(ev.killerId);
+    killer.k += 1;
+    killer.score += CONFIG.killScore;
+    killer.credits += CONFIG.killCredits;
+    killer.lastGain += CONFIG.killCredits;
+  }
+  for (const id of ev.assistIds || []) {
+    const helper = row(id);
+    helper.a += 1;
+    helper.score += CONFIG.assistScore;
+    helper.credits += CONFIG.assistCredits;
+    helper.lastGain += CONFIG.assistCredits;
+  }
+}
+
+/**
+ * Fim do round: +1200 para quem venceu, +800 para quem perdeu (vivo ou
+ * morto). Chamar uma vez por round. `lastGain` guarda o total ganho no round
+ * (abates + assistências + resultado) para o HUD mostrar no round seguinte.
+ */
+function awardRound(stats, round) {
+  if (!round.winner || round.economyDone) return;
+  round.economyDone = true;
+  for (const a of round.agents) {
+    const row = stats[statKey(a)];
+    if (!row) continue;
+    const gain = a.team === round.winner ? CONFIG.winCredits : CONFIG.lossCredits;
+    row.credits += gain;
+    row.lastGain += gain;
+  }
+}
+
+/**
+ * Fim do round: quem sobreviveu leva a arma e o colete que sobrou para o
+ * próximo round; quem morreu volta para a Sparrow, sem colete.
+ */
+function keepLoadouts(stats, round) {
+  for (const a of round.agents) {
+    const row = stats[statKey(a)];
+    if (!row) continue;
+    row.weapon = a.alive ? a.weapon : DEFAULT_WEAPON;
+    row.armor = a.alive ? Math.max(0, Math.round(a.armor)) : 0;
+    row.e = a.ab.e;
+    row.c = a.ab.c;
+    row.ult = a.ult;
+  }
+}
+
+/** Equipamento de cada vaga para o `createRound`. */
+function loadoutsFrom(stats) {
+  const out = {};
+  for (const [key, row] of Object.entries(stats)) {
+    out[key] = { weapon: row.weapon, armor: row.armor, e: row.e, c: row.c, ult: row.ult };
+  }
+  return out;
+}
+
+/**
+ * Troca de lado: créditos e equipamento recomeçam (1000 e Sparrow sem
+ * colete). Abates, mortes, assistências e pontos de combate continuam.
+ */
+function resetEconomy(stats) {
+  for (const row of Object.values(stats)) {
+    row.credits = CONFIG.startCredits;
+    row.lastGain = 0;
+    row.shownGain = 0;
+    row.weapon = DEFAULT_WEAPON;
+    row.armor = 0;
+    row.e = 0;
+    row.c = 0;
+  }
+}
+
+/** Economia do round pelo número do round na partida. */
+function economyFor(matchRound) {
+  const h = CONFIG.halfRounds;
+  return {
+    reset: matchRound === h + 1,
+    infinite: Number.isInteger(matchRound) && matchRound > h * 2,
+  };
+}
+
+/**
+ * Compra (ou venda) na fase de compra. Tocar de novo no item comprado neste
+ * round devolve o dinheiro. Comprar outra arma devolve a comprada antes.
+ * Retorna true se algo mudou.
+ */
+function buyItem(stats, round, a, itemId) {
+  // No Estande de Treino dá para comprar a qualquer hora.
+  if (!round || !a.alive || (round.phase !== 'freeze' && round.mode !== 'training')) return false;
+  const row = stats[statKey(a)];
+  if (!row) return false;
+  // Desempate: dinheiro infinito (nada custa, nada é devolvido).
+  const price = (item) => (round.infiniteCredits ? 0 : item.price);
+  const weapon = WEAPONS[itemId];
+  const armor = ARMORS[itemId];
+  // Habilidades compradas: 'ab_e' (200) e 'ab_c' (300), uma carga de cada.
+  if (itemId === 'ab_e' || itemId === 'ab_c') {
+    const slot = itemId.slice(3);
+    const cost = round.infiniteCredits ? 0 : CONFIG.abilityPrices[slot];
+    if (a.bought[slot] > 0) {
+      // Vende a carga comprada neste round.
+      row.credits += cost;
+      a.bought[slot] = 0;
+      a.ab[slot] = 0;
+    } else {
+      if (a.ab[slot] >= 1 || row.credits < cost) return false;
+      row.credits -= cost;
+      a.ab[slot] = 1;
+      a.bought[slot] = 1; // comprado neste round (dá para vender)
+    }
+    row[slot] = a.ab[slot];
+    return true;
+  }
+  if (weapon) {
+    const prev = a.bought.weapon;
+    if (prev && a.weapon === itemId) {
+      // Vende: volta a arma de antes.
+      row.credits += price(weapon);
+      a.weapon = prev;
+      a.bought.weapon = null;
+    } else {
+      if (a.weapon === itemId) return false;
+      const refund = prev ? price(WEAPONS[a.weapon]) : 0;
+      if (row.credits + refund < price(weapon)) return false;
+      row.credits += refund - price(weapon);
+      if (!prev) a.bought.weapon = a.weapon;
+      a.weapon = itemId;
+      if (a.bought.weapon === itemId) a.bought.weapon = null;
+    }
+    a.ammo = weaponOf(a).mag;
+    a.reserve = weaponOf(a).reserve;
+    a.reload = 0;
+    row.weapon = a.weapon;
+    return true;
+  }
+  if (armor) {
+    const prev = a.bought.armor;
+    const current = prev ? ARMORS[prev.id] : null;
+    if (current && prev.id === itemId) {
+      row.credits += price(armor);
+      a.armor = prev.before;
+      a.bought.armor = null;
+    } else {
+      const before = prev ? prev.before : a.armor;
+      if (!prev && a.armor >= armor.value) return false; // já tem colete igual ou melhor
+      const refund = current ? price(current) : 0;
+      if (row.credits + refund < price(armor)) return false;
+      row.credits += refund - price(armor);
+      a.armor = armor.value;
+      a.bought.armor = { id: itemId, before };
+    }
+    row.armor = a.armor;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Compra dos bots no começo do round, pelo dinheiro que têm: o melhor fuzil
+ * e colete que cabem, sem trocar uma arma que já é melhor.
+ */
+const BOT_BUYS = [
+  [3900, 'tempest', 'heavyarmor'],
+  [2700, 'warden', 'lightarmor'],
+  [2100, 'hurricane', 'lightarmor'],
+  [1450, 'rattler', 'lightarmor'],
+  [1300, 'deadeye', 'lightarmor'],
+  [500, null, 'lightarmor'],
+];
+function botBuy(stats, round) {
+  for (const a of round.agents) {
+    if (!a.bot) continue;
+    const row = stats[statKey(a)];
+    if (!row) continue;
+    const credits = round.infiniteCredits ? Infinity : row.credits;
+    const plan = BOT_BUYS.find(([cost]) => credits >= cost);
+    if (!plan) continue;
+    const [, weapon, armor] = plan;
+    if (weapon && WEAPONS[weapon].tier > weaponOf(a).tier) buyItem(stats, round, a, weapon);
+    if (armor) buyItem(stats, round, a, armor);
+    // Com o que sobrar: as duas habilidades compradas.
+    if (round.infiniteCredits || row.credits >= 300) buyItem(stats, round, a, 'ab_c');
+    if (round.infiniteCredits || row.credits >= 200) buyItem(stats, round, a, 'ab_e');
+  }
+}
+
+/** Começo de round: zera o ganho do round (o HUD já mostrou o anterior). */
+function startRoundEconomy(stats) {
+  for (const row of Object.values(stats)) {
+    row.shownGain = row.lastGain;
+    row.lastGain = 0;
+  }
+}
+
+/** Linhas de um esquadrão, da maior pontuação de combate para a menor. */
+function rankSquad(stats, squad) {
+  return Object.values(stats)
+    .filter((r) => r.squad === squad)
+    .sort((x, y) => y.score - x.score || y.k - x.k || x.d - y.d || x.slot - y.slot);
+}
+
+/** Solta a bomba no chão onde o agente está (morte ou botão SOLTAR BOMBA). */
+function dropBomb(round, a, byChoice) {
+  if (!a.hasBomb) return false;
+  const bomb = round.bomb;
+  a.hasBomb = false;
+  a.wantsAction = false;
+  bomb.state = 'dropped';
+  bomb.carrierId = null;
+  bomb.x = a.x;
+  bomb.y = a.y;
+  bomb.plantProgress = 0;
+  // Quem soltou de propósito não pega de volta na hora (é para entregar).
+  bomb.blockId = byChoice ? a.id : null;
+  bomb.blockUntil = round.elapsed + CONFIG.bombDropBlock;
+  if (byChoice) round.events.push({ type: 'bombDropped', agentId: a.id });
+  return true;
 }
 
 function startReload(a) {
-  if (a.reload > 0 || a.ammo >= CONFIG.magSize) return;
-  a.reload = CONFIG.reloadTime;
+  const w = weaponOf(a);
+  if (a.reload > 0 || a.ammo >= w.mag || a.reserve <= 0) return;
+  a.reload = w.reload;
 }
 
 function traceShot(world, round, shooter, angle) {
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
-  let bestT = raycastWall(world, shooter.x, shooter.y, dx, dy, CONFIG.range);
+  let bestT = raycastWall(world, shooter.x, shooter.y, dx, dy, weaponOf(shooter).range);
   let best = null;
   const r2 = CONFIG.hitRadius * CONFIG.hitRadius;
   for (const t of round.agents) {
@@ -477,20 +1410,45 @@ function traceShot(world, round, shooter, angle) {
     const hit = proj - Math.sqrt(r2 - perp2);
     if (hit < bestT) { bestT = hit; best = t; }
   }
-  return { target: best, dist: bestT, dx, dy };
+  // Canhões (Trabuco) inimigos também levam tiro.
+  let device = null;
+  for (const dv of round.devices || []) {
+    if (dv.kind !== 'turret' || dv.team === shooter.team) continue;
+    const ox = dv.x - shooter.x;
+    const oy = dv.y - shooter.y;
+    const proj = ox * dx + oy * dy;
+    if (proj < 0) continue;
+    const perp2 = ox * ox + oy * oy - proj * proj;
+    if (perp2 > 0.25) continue;
+    const hit = proj - Math.sqrt(0.25 - perp2);
+    if (hit < bestT) { bestT = hit; best = null; device = dv; }
+  }
+  return { target: best, device, dist: bestT, dx, dy };
 }
 
 function tryFire(world, round, a, rng, spread) {
+  if (round.phase !== 'live') return false;
   if (!a.alive || a.reload > 0 || a.cooldown > 0) return false;
   if (a.ammo <= 0) { startReload(a); return false; }
+  const w = weaponOf(a);
   a.ammo--;
-  a.cooldown = CONFIG.fireInterval;
-  const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * spread);
-  round.events.push({
-    type: 'shot', id: a.id, team: a.team, x0: a.x, y0: a.y,
-    x1: a.x + shot.dx * shot.dist, y1: a.y + shot.dy * shot.dist,
-  });
-  if (shot.target) applyDamage(round, a, shot.target);
+  a.cooldown = w.interval;
+  // Desvio da arma; andando, soma a imprecisão por movimentação (IMP).
+  const dev = spread + w.spread
+    + (a.moving ? CONFIG.moveInaccuracy * CONFIG.moveSpreadMax * (w.moveSpread || 1) : 0);
+  // Escopeta: vários bagos, cada um com o próprio desvio.
+  for (let i = 0; i < (w.pellets || 1); i++) {
+    const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * dev);
+    if (i < 3) {
+      round.events.push({
+        type: 'shot', id: a.id, shooterId: a.id, pellet: i, team: a.team, x0: a.x, y0: a.y,
+        x1: a.x + shot.dx * shot.dist, y1: a.y + shot.dy * shot.dist,
+      });
+    }
+    if (shot.target) applyDamage(round, a, shot.target, w.damage);
+    else if (shot.device) damageDevice(world, round, shot.device, w.damage);
+    else hitWallTile(world, round, a.x + shot.dx * (shot.dist + 0.05), a.y + shot.dy * (shot.dist + 0.05), w.damage);
+  }
   if (a.ammo === 0) startReload(a);
   return true;
 }
@@ -503,21 +1461,23 @@ function fovOf(a) {
 /**
  * `viewer` enxerga o ponto (x, y)? Dentro do alcance, sem parede no meio e
  * dentro do cone de visão — ou colado nele (`nearSense`), mesmo de costas.
- * `halfFov` null ignora o cone (visão 360°).
+ * Fumaça também corta a visão. `halfFov` null ignora o cone (visão 360°).
  */
-function canSee(world, viewer, x, y, halfFov) {
+function canSee(world, round, viewer, x, y, halfFov) {
   const d = Math.hypot(x - viewer.x, y - viewer.y);
   if (d > CONFIG.viewRange) return false;
   if (halfFov != null && d > CONFIG.nearSense &&
       Math.abs(angleDiff(viewer.angle, Math.atan2(y - viewer.y, x - viewer.x))) > halfFov) return false;
-  return lineOfSight(world, viewer.x, viewer.y, x, y);
+  return clearSight(world, round, viewer.x, viewer.y, x, y);
 }
 
 function visibleEnemies(world, round, a, useFov) {
   const out = [];
+  // Cego (Clarão Estático, Frente Fria): não vê ninguém.
+  if (a.blindUntil > round.elapsed) return out;
   for (const e of round.agents) {
     if (!e.alive || e.team === a.team) continue;
-    if (canSee(world, a, e.x, e.y, useFov ? CONFIG.botFov : null)) out.push({ e, d: Math.hypot(e.x - a.x, e.y - a.y) });
+    if (canSee(world, round, a, e.x, e.y, useFov ? CONFIG.botFov : null)) out.push({ e, d: Math.hypot(e.x - a.x, e.y - a.y) });
   }
   out.sort((p, q) => p.d - q.d);
   return out.map((p) => p.e);
@@ -528,9 +1488,12 @@ function visibleEnemies(world, round, a, useFov) {
  * equipe, cada um com o seu cone (usado pela névoa de guerra da cena).
  */
 function visibleToTeam(world, round, team, target) {
+  // Marcado pelo Pulso Revelador: o time inteiro vê.
+  if (target.team !== team && target.markedUntil > round.elapsed) return true;
   for (const a of round.agents) {
     if (!a.alive || a.team !== team) continue;
-    if (canSee(world, a, target.x, target.y, fovOf(a))) return true;
+    if (a.blindUntil > round.elapsed) continue;
+    if (canSee(world, round, a, target.x, target.y, fovOf(a))) return true;
   }
   return false;
 }
@@ -544,10 +1507,12 @@ function wallCorners(world) {
   const out = [];
   for (let vy = 1; vy < world.height; vy++) {
     for (let vx = 1; vx < world.width; vx++) {
-      const a = isSolidTile(world, vx - 1, vy - 1);
-      const b = isSolidTile(world, vx, vy - 1);
-      const c = isSolidTile(world, vx - 1, vy);
-      const d = isSolidTile(world, vx, vy);
+      // Só a grade fixa: paredes de habilidade (dynSolid) são temporárias.
+      const at = (tx, ty) => world.solid[ty * world.width + tx];
+      const a = at(vx - 1, vy - 1);
+      const b = at(vx, vy - 1);
+      const c = at(vx - 1, vy);
+      const d = at(vx, vy);
       const n = a + b + c + d;
       if (n === 1 || n === 3 || (n === 2 && a === d)) out.push({ x: vx, y: vy });
     }
@@ -600,6 +1565,29 @@ function hearsSound(world, round, listener, ev) {
   return !(source && source.alive && visibleToTeam(world, round, listener.team, source));
 }
 
+/** Linha de visão que também é cortada pela fumaça (Cortina Gélida). */
+function clearSight(world, round, x0, y0, x1, y1) {
+  return lineOfSight(world, x0, y0, x1, y1) && !smokeBlocks(round, x0, y0, x1, y1);
+}
+
+function smokeBlocks(round, x0, y0, x1, y1) {
+  if (!round.zones) return false;
+  for (const z of round.zones) {
+    if (z.kind !== 'smoke') continue;
+    if (segmentCircle(x0, y0, x1, y1, z.x, z.y, z.r * 0.85)) return true;
+  }
+  return false;
+}
+
+/** O segmento (x0,y0)-(x1,y1) passa a menos de r de (cx,cy)? */
+function segmentCircle(x0, y0, x1, y1, cx, cy, r) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((cx - x0) * dx + (cy - y0) * dy) / len2));
+  return Math.hypot(x0 + dx * t - cx, y0 + dy * t - cy) < r;
+}
+
 /** Ajuda de mira: puxa levemente para o inimigo visível mais alinhado. */
 function assistAim(world, round, a, angle) {
   let best = angle;
@@ -615,19 +1603,44 @@ function applyPlayer(world, round, a, input, dt, rng) {
   if (typeof input.aim === 'number' && Number.isFinite(input.aim)) {
     a.angle = input.fire ? assistAim(world, round, a, input.aim) : input.aim;
   }
+  if (input.drop) dropBomb(round, a, true);
   a.wantsAction = !!input.action && actionFor(world, round, a) !== null;
   if (input.reload) startReload(a);
-  const mx = input.move ? input.move.x : 0;
-  const my = input.move ? input.move.y : 0;
+  // Confuso (Ressaca, Fosso do Diabo): o movimento sai invertido.
+  const flip = a.confusedUntil > round.elapsed ? -1 : 1;
+  const mx = (input.move ? input.move.x : 0) * flip;
+  const my = (input.move ? input.move.y : 0) * flip;
+  // Tocar na habilidade só prepara (ou cancela); o próximo "tiro" a usa.
+  if (input.ability) toggleEquip(round, a, input.ability);
+  if (a.equipped && !canUseAbility(round, a, a.equipped)) a.equipped = null;
   const mag = Math.min(1, Math.hypot(mx, my));
   a.moving = !a.wantsAction && mag > 0.05;
   if (a.moving) {
-    const k = (CONFIG.playerSpeed * dt * mag) / Math.hypot(mx, my);
+    const k = (CONFIG.playerSpeed * speedMul(round, a) * dt * mag) / Math.hypot(mx, my);
     moveAgent(world, a, mx * k, my * k);
   }
-  if (input.fire && !a.wantsAction) {
-    tryFire(world, round, a, rng, CONFIG.playerSpread + (a.moving ? CONFIG.moveSpreadBonus : 0));
+  if (!input.fire) a.fireLock = false;
+  if (input.fire && a.equipped && !a.fireLock && round.phase === 'live') {
+    // Atirar com a habilidade preparada: usa a habilidade (não gasta munição).
+    useAbility(world, round, a, a.equipped, rng);
+    a.equipped = null;
+    a.fireLock = true; // a arma só volta a atirar depois de soltar o gatilho
+  } else if (input.fire && !a.wantsAction && !a.fireLock && !a.equipped) {
+    tryFire(world, round, a, rng, CONFIG.playerSpread);
   }
+}
+
+/** A habilidade do slot pode ser usada agora? */
+function canUseAbility(round, a, slot) {
+  if (!a.alive || round.phase !== 'live' || a.silencedUntil > round.elapsed) return false;
+  if (!KITS[a.kind] || !KITS[a.kind][slot]) return false;
+  return slot === 'x' ? a.ult >= CONFIG.ultKills : a.ab[slot] > 0;
+}
+
+/** Prepara a habilidade (ou cancela, tocando de novo na mesma). */
+function toggleEquip(round, a, slot) {
+  if (a.equipped === slot) a.equipped = null;
+  else if (canUseAbility(round, a, slot)) a.equipped = slot;
 }
 
 function tileOf(p) {
@@ -671,29 +1684,26 @@ function chooseBotGoal(world, round, a, rng) {
   const b = a.bot;
   const bomb = round.bomb;
   if (a.team === 'attack') {
-    if (bomb.state === 'dropped' && nearestBotTo(round, 'attack', bomb) === a) return { x: bomb.x, y: bomb.y };
+    // Bomba no chão: o bot mais perto vai buscar. No começo do round, se o
+    // jogador ataca, os bots esperam um pouco para ele poder pegar primeiro.
+    const waitPlayer = bomb.fresh && round.playerSide === 'attack' && round.elapsed < CONFIG.bombGrabDelay;
+    if (bomb.state === 'dropped' && !waitPlayer && nearestBotTo(round, 'attack', bomb) === a) return { x: bomb.x, y: bomb.y };
     if (bomb.state === 'planted') {
       if (!b.guardGoal) b.guardGoal = guardSpot(world, bomb, rng);
       return b.guardGoal;
     }
     return { x: b.siteGoal.x + 0.5, y: b.siteGoal.y + 0.5 };
   }
-  if (bomb.state === 'planted') return { x: bomb.x, y: bomb.y };
-  // Rotação: com contato recente longe do seu ponto, vai para o ponto de
-  // defesa mais próximo do contato (não corre direto para o inimigo).
-  const intel = round.intel.defense;
-  if (intel && round.elapsed - intel.t < CONFIG.intelTtl &&
-      Math.hypot(b.hold.x - intel.x, b.hold.y - intel.y) > 10) {
-    let best = b.hold;
-    let bestD = Infinity;
-    for (const list of Object.values(DEFENSE_HOLDS)) {
-      for (const p of list) {
-        const d = Math.hypot(p.x - intel.x, p.y - intel.y);
-        if (d < bestD) { bestD = d; best = p; }
-      }
-    }
-    return { x: best.x + 0.5, y: best.y + 0.5 };
+  // Bomba plantada: todos vão para cima dela. O bot mais perto desarma
+  // (se o jogador não estiver desarmando) e os outros protegem em volta.
+  if (bomb.state === 'planted') {
+    const player = round.agents.find((x) => x.isPlayer);
+    const playerDefusing = player && player.alive && bomb.defuserId === player.id;
+    if (!playerDefusing && nearestBotTo(round, 'defense', bomb) === a) return { x: bomb.x, y: bomb.y };
+    if (!b.guardGoal) b.guardGoal = guardSpot(world, bomb, rng);
+    return b.guardGoal;
   }
+  // Zona fixa: 2 no A, 2 no B e 1 no meio (papéis sorteados no round).
   return { x: b.hold.x + 0.5, y: b.hold.y + 0.5 };
 }
 
@@ -716,8 +1726,9 @@ function followPath(world, a, dt) {
     wp = b.path[b.pathIdx];
     d = Math.hypot(wp.x - a.x, wp.y - a.y);
   }
-  const step = Math.min(d, CONFIG.botSpeed * dt);
-  moveAgent(world, a, ((wp.x - a.x) / d) * step, ((wp.y - a.y) / d) * step);
+  const step = Math.min(d, CONFIG.botSpeed * (a.speedNow || 1) * dt);
+  const flip = a.confusedNow ? -1 : 1;
+  moveAgent(world, a, ((wp.x - a.x) / d) * step * flip, ((wp.y - a.y) / d) * step * flip);
   a.angle = rotateToward(a.angle, Math.atan2(wp.y - a.y, wp.x - a.x), CONFIG.botTurnRate * dt);
   a.moving = true;
 }
@@ -750,24 +1761,34 @@ function updateBot(world, round, a, dt, rng) {
     b.lastY = a.y;
   }
 
-  const target = b.targetId != null ? round.agents[b.targetId] : null;
+  // Na fase de compra o bot só se posiciona: não persegue nem mira ninguém.
+  const target = b.targetId != null && round.phase === 'live' ? round.agents[b.targetId] : null;
   a.wantsAction = false;
   if (target && target.alive) {
     b.reaction -= dt;
     a.moving = false;
     const desired = Math.atan2(target.y - a.y, target.x - a.x);
     a.angle = rotateToward(a.angle, desired, CONFIG.botTurnRate * dt);
-    if (b.reaction <= 0 && Math.abs(angleDiff(a.angle, desired)) < 0.12) {
+    const dist = Math.hypot(target.x - a.x, target.y - a.y);
+    const range = weaponOf(a).range;
+    if (dist > range * 0.9) {
+      // Arma de alcance curto: chega mais perto antes de atirar.
+      const k = (CONFIG.botSpeed * dt) / dist;
+      moveAgent(world, a, (target.x - a.x) * k, (target.y - a.y) * k);
+      a.moving = true;
+    } else if (b.reaction <= 0 && Math.abs(angleDiff(a.angle, desired)) < 0.12) {
+      botAbilities(world, round, a, target, rng);
       tryFire(world, round, a, rng, CONFIG.botSpread);
     }
     return;
   }
+  if (round.phase === 'live') botAbilities(world, round, a, null, rng);
   if (actionFor(world, round, a)) {
     a.wantsAction = true;
     a.moving = false;
     return;
   }
-  if (a.ammo < CONFIG.magSize * 0.4) startReload(a);
+  if (a.ammo < weaponOf(a).mag * 0.4) startReload(a);
   followPath(world, a, dt);
 }
 
@@ -797,10 +1818,14 @@ function updateBomb(world, round, dt) {
   const bomb = round.bomb;
   if (bomb.state === 'dropped') {
     for (const a of round.agents) {
-      if (a.alive && a.team === 'attack' && Math.hypot(a.x - bomb.x, a.y - bomb.y) <= CONFIG.pickupRange) {
+      if (!a.alive || a.team !== 'attack') continue;
+      if (a.id === bomb.blockId && round.elapsed < bomb.blockUntil) continue;
+      if (Math.hypot(a.x - bomb.x, a.y - bomb.y) <= CONFIG.pickupRange) {
         a.hasBomb = true;
         bomb.state = 'carried';
         bomb.carrierId = a.id;
+        bomb.fresh = false;
+        bomb.blockId = null;
         break;
       }
     }
@@ -848,13 +1873,16 @@ function updateBomb(world, round, dt) {
   if (bomb.timer <= 0) {
     bomb.timer = 0;
     bomb.state = 'exploded';
-    round.events.push({ type: 'exploded', x: bomb.x, y: bomb.y });
+    round.events.push({ type: 'exploded', x: bomb.x, y: bomb.y, radius: CONFIG.bombRadius });
+    for (const a of round.agents) {
+      if (a.alive && Math.hypot(a.x - bomb.x, a.y - bomb.y) <= CONFIG.bombRadius) killAgent(round, a, null);
+    }
     endRound(round, 'attack', 'bomb');
   }
 }
 
 function checkRoundEnd(round) {
-  if (round.phase === 'ended') return;
+  if (round.phase === 'ended' || round.mode === 'training') return;
   const planted = round.bomb.state === 'planted';
   const aliveA = aliveCount(round, 'attack');
   const aliveD = aliveCount(round, 'defense');
@@ -875,10 +1903,33 @@ function stepRound(world, round, dt, input, rng) {
   const player = round.agents.find((a) => a.isPlayer);
   if (round.phase === 'freeze') {
     if (player && player.alive && typeof input.aim === 'number' && Number.isFinite(input.aim)) player.angle = input.aim;
+    // Fase de compra: a defesa já se posiciona (presa atrás do campo de
+    // força); o ataque espera parado no spawn. Ninguém atira.
+    world.barrierOn = true;
+    for (const a of round.agents) {
+      if (!a.alive || a.team !== 'defense') continue;
+      if (a.isPlayer) applyPlayer(world, round, a, { move: input.move, aim: input.aim }, dt, rng);
+      else updateBot(world, round, a, dt, rng);
+    }
+    separateAgents(world, round);
+    for (const a of round.agents) {
+      if (!a.barrierHit) continue;
+      const t = round.freeze;
+      // Um efeito a cada 0,35 s por agente, enquanto ele empurra a parede.
+      if (!(a.barrierFxAt - t < 0.35)) {
+        round.events.push({ type: 'barrierHit', agentId: a.id, x: a.barrierHit.x, y: a.barrierHit.y });
+        a.barrierFxAt = t;
+      }
+      a.barrierHit = null;
+    }
     round.freeze -= dt;
-    if (round.freeze <= 0) round.phase = 'live';
+    if (round.freeze <= 0) {
+      round.phase = 'live';
+      world.barrierOn = false;
+    }
     return;
   }
+  world.barrierOn = false;
   round.elapsed += dt;
   if (round.bomb.state !== 'planted') round.time = Math.max(0, round.time - dt);
   for (const a of round.agents) {
@@ -886,15 +1937,25 @@ function stepRound(world, round, dt, input, rng) {
     a.cooldown = Math.max(0, a.cooldown - dt);
     if (a.reload > 0) {
       a.reload -= dt;
-      if (a.reload <= 0) { a.reload = 0; a.ammo = CONFIG.magSize; }
+      if (a.reload <= 0) {
+        // Recarga tira do pente reserva; sem reserva, a arma fica vazia.
+        const take = Math.min(weaponOf(a).mag - a.ammo, a.reserve);
+        a.reload = 0; a.ammo += take; a.reserve -= take;
+      }
     }
+  }
+  round.world = world;
+  for (const a of round.agents) {
+    // Velocidade e confusão do momento (usados no caminho dos bots).
+    a.speedNow = speedMul(round, a);
+    a.confusedNow = a.confusedUntil > round.elapsed;
   }
   for (const a of round.agents) {
     if (!a.alive) continue;
     const px = a.x;
     const py = a.y;
     if (a.isPlayer) applyPlayer(world, round, a, input, dt, rng);
-    else updateBot(world, round, a, dt, rng);
+    else if (a.bot) updateBot(world, round, a, dt, rng);
     // Passos: quem anda faz barulho (só o deslocamento próprio, não o empurrão).
     if (a.moving) {
       a.stepAcc += Math.hypot(a.x - px, a.y - py);
@@ -905,6 +1966,8 @@ function stepRound(world, round, dt, input, rng) {
     }
   }
   separateAgents(world, round);
+  updateAbilities(world, round, dt, rng);
+  if (round.mode === 'training') updateDummies(round);
   updateBomb(world, round, dt);
   checkRoundEnd(round);
 }
@@ -933,6 +1996,11 @@ const agentMeshes = [];
 const tracers = [];
 let bombMesh = null;
 let explosionMesh = null;
+// Campo de força da fase de compra (DEFENSE_BARRIER) e os efeitos de toque.
+let barrierGroup = null;
+const barrierSegs = [];
+const barrierFx = [];
+let barrierTime = 0;
 let playerRing = null;
 // Névoa de guerra: canvas do tamanho do mapa, escuro onde a equipe não vê.
 // O canvas guarda só a máscara (branco = visível); a cor e a borda suave
@@ -960,6 +2028,9 @@ const visionCache = new Map();
 const agentModels = new Map(); // 'equipe:agente' → modelo 3D (agent_models.js)
 const teamRings = [];
 let chosenAgent = AGENT_KINDS[0]; // agente do jogador (startRound.playerAgent)
+let matchStats = {}; // K/D/A e pontos de combate da partida (zera no round 1)
+let scoreOpen = false;
+let shopOpen = false;
 const raycaster = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null;
 const groundPlane = typeof THREE !== 'undefined' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) : null;
 
@@ -969,7 +2040,7 @@ const labels = {
   defuse: 'DESARMAR',
   planting: 'Plantando a bomba…',
   defusing: 'Desarmando…',
-  freeze: 'Prepare-se',
+  freeze: 'Fase de compra',
   objectiveAttack: 'Leve a bomba ao site {site} e plante',
   objectiveAttackSupport: 'Apoie o plant no site {site}',
   objectiveDefense: 'Defenda os sites A e B',
@@ -980,6 +2051,45 @@ const labels = {
   reloading: 'Recarregando',
   bombPlanted: 'Bomba plantada!',
   roundOver: 'Fim do round',
+  bombKill: 'BOMBA',
+  dropBomb: 'SOLTAR BOMBA',
+  bombPickup: 'Passe por cima da bomba para pegar',
+  scoreTitle: 'PLACAR',
+  scoreAllies: 'SEU TIME',
+  scoreEnemies: 'INIMIGOS',
+  scorePlayer: 'JOGADOR',
+  scoreCombat: 'PONTOS',
+  scoreKills: 'K',
+  scoreDeaths: 'D',
+  scoreAssists: 'A',
+  scoreButton: 'Placar',
+  scoreCredits: 'CRÉDITOS',
+  credits: 'CRÉDITOS',
+  shopTitle: 'LOJA',
+  shopButton: 'Loja',
+  shopFree: 'GRÁTIS',
+  shopOwned: 'EQUIPADO',
+  shopHint: 'Toque de novo no que comprou neste round para vender.',
+  catPistols: 'PISTOLAS',
+  catSmgs: 'SUBMETRALHADORAS',
+  catRifles: 'FUZIS',
+  catShotguns: 'ESCOPETAS',
+  catSnipers: 'PRECISÃO',
+  catArmor: 'COLETES',
+  armorLight: 'Colete leve',
+  armorHeavy: 'Colete pesado',
+  armor: 'Colete',
+  trainingObjective: 'Estande de Treino · dinheiro e habilidades infinitos',
+  shopAbilities: 'HABILIDADES',
+  abilityReady: 'PRONTA',
+  abilityEquipped: '{name} preparada: atire para usar',
+  ultLabel: 'ULT',
+  statusBlind: 'CEGO',
+  statusConfused: 'CONFUSO',
+  statusSlow: 'LENTO',
+  statusSilenced: 'SEM HABILIDADES',
+  statusOvercharge: 'SOBRECARGA',
+  statusClone: 'CLONE DE ÁGUA',
 };
 
 const input = {
@@ -988,6 +2098,8 @@ const input = {
   fire: false,
   action: false,
   reload: false,
+  drop: false,
+  ability: null,
   keys: new Set(),
   mouse: null,
   pointers: new Map(),
@@ -1028,8 +2140,24 @@ function buildFloorTexture() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffcc6633';
+  if (world.training) {
+    // Estande de Treino: linhas de distância a partir do ponto de partida.
+    ctx.strokeStyle = '#ffffff22';
+    ctx.lineWidth = 2;
+    ctx.fillStyle = '#ffffff55';
+    ctx.font = `bold ${px * 1.2}px sans-serif`;
+    for (const m of [5, 10, 15, 20]) {
+      const y = (27.5 - m) * px;
+      ctx.beginPath();
+      ctx.moveTo(3 * px, y);
+      ctx.lineTo(45 * px, y);
+      ctx.stroke();
+      ctx.fillText(m + ' m', 4.5 * px, y - px * 0.6);
+    }
+  }
   for (const site of ['A', 'B']) {
     const tiles = world.sites[site];
+    if (!tiles.length) continue;
     const cx = tiles.reduce((s, t) => s + t.x, 0) / tiles.length + 0.5;
     const cy = tiles.reduce((s, t) => s + t.y, 0) / tiles.length + 0.5;
     ctx.fillText(site, cx * px, cy * px);
@@ -1039,20 +2167,41 @@ function buildFloorTexture() {
   return texture;
 }
 
+let mapGroup = null;
 let mapArt = null; // arte do mapa (map_art.js); sem ele, o visual simples abaixo
 
+/** Troca o mapa (partida ↔ Estande de Treino): refaz a malha do chão e das paredes. */
+function setWorld(rows, training) {
+  world = createWorld(rows);
+  world.training = !!training;
+  visionCache.clear();
+  if (mapGroup) {
+    scene.remove(mapGroup);
+    mapGroup.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of mats) { if (m.map) m.map.dispose(); m.dispose(); }
+    });
+  }
+  buildMap();
+}
+
 function buildMap() {
+  mapGroup = new THREE.Group();
+  scene.add(mapGroup);
+  const addToMap = (o) => mapGroup.add(o);
   if (typeof MapArt !== 'undefined') {
-    mapArt = MapArt.build(THREE, scene, world, { isSolidTile, pixelRatio: Math.min(window.devicePixelRatio || 1, 2) });
+    mapArt = MapArt.build(THREE, mapGroup, world, { isSolidTile, pixelRatio: Math.min(window.devicePixelRatio || 1, 2) });
     return;
   }
+  mapArt = null;
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(world.width, world.height),
     new THREE.MeshLambertMaterial({ map: buildFloorTexture() }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(world.width / 2, 0, world.height / 2);
-  scene.add(floor);
+  addToMap(floor);
 
   const walls = [];
   const crates = [];
@@ -1081,7 +2230,7 @@ function buildMap() {
     matrix.makeTranslation(x + 0.5, 0.55, y + 0.5);
     wallMesh.setMatrixAt(i, matrix);
   });
-  scene.add(wallMesh);
+  addToMap(wallMesh);
 
   const crateMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.92, 0.8, 0.92),
@@ -1092,7 +2241,7 @@ function buildMap() {
     matrix.makeTranslation(x + 0.5, 0.4, y + 0.5);
     crateMesh.setMatrixAt(i, matrix);
   });
-  scene.add(crateMesh);
+  addToMap(crateMesh);
 
   // Teto escuro sobre a massa sólida para o mapa "recortado" se destacar.
   const roof = new THREE.Mesh(
@@ -1101,7 +2250,7 @@ function buildMap() {
   );
   roof.rotation.x = -Math.PI / 2;
   roof.position.set(world.width / 2, -0.01, world.height / 2);
-  scene.add(roof);
+  addToMap(roof);
 }
 
 function createAgentMesh() {
@@ -1132,6 +2281,17 @@ function createTracer() {
   return line;
 }
 
+let muzzleTmp = null;
+/** Boca do cano da arma do atirador (modelo 3D visível), ou null. */
+function muzzleOf(id) {
+  if (!muzzleTmp) muzzleTmp = new THREE.Vector3();
+  const a = round && round.agents[id];
+  const model = a && agentModels.get(a.team + ':' + a.kind);
+  if (!model || !model.visible || !model.userData.muzzle) return null;
+  model.updateMatrixWorld(true);
+  return model.userData.muzzle.getWorldPosition(muzzleTmp);
+}
+
 function spawnTracer(ev) {
   let line = tracers.find((t) => t.userData.life <= 0);
   if (!line) {
@@ -1140,8 +2300,15 @@ function spawnTracer(ev) {
     tracers.push(line);
   }
   const pos = line.geometry.attributes.position;
-  pos.setXYZ(0, ev.x0, 0.72, ev.y0);
-  pos.setXYZ(1, ev.x1, 0.72, ev.y1);
+  // O tiro sai da ponta da arma (não do peito do boneco).
+  const m = ev.shooterId != null ? muzzleOf(ev.shooterId) : null;
+  if (m) {
+    pos.setXYZ(0, m.x, m.y, m.z);
+    pos.setXYZ(1, ev.x1, m.y, ev.y1);
+  } else {
+    pos.setXYZ(0, ev.x0, 0.72, ev.y0);
+    pos.setXYZ(1, ev.x1, 0.72, ev.y1);
+  }
   pos.needsUpdate = true;
   line.material.color.setHex(ev.team === 'attack' ? 0xffd08a : 0xa8dcff);
   line.userData.life = 0.07;
@@ -1481,14 +2648,23 @@ function initializeScene() {
   playerRing.rotation.x = -Math.PI / 2;
   playerRing.visible = false;
   scene.add(playerRing);
+  createBarrier();
   cameraTarget = new THREE.Vector3(24, 0, 26);
 
-  ['top', 'timer', 'objective', 'feed', 'center-text', 'progress', 'banner', 'hp', 'ammo', 'alive-attack', 'alive-defense']
+  ['top', 'timer', 'objective', 'feed', 'center-text', 'progress', 'banner', 'hp', 'ammo', 'credits', 'alive-attack', 'alive-defense']
     .forEach((id) => { hud[id] = document.getElementById('hud-' + id); });
   hud.action = document.getElementById('btn-action');
   hud.reload = document.getElementById('btn-reload');
   hud.stickMove = document.getElementById('stick-move');
   hud.stickAim = document.getElementById('stick-aim');
+  hud.scoreBtn = document.getElementById('btn-score');
+  hud.score = document.getElementById('hud-score');
+  hud.shopBtn = document.getElementById('btn-shop');
+  hud.drop = document.getElementById('btn-drop');
+  hud.abilities = document.getElementById('hud-abilities');
+  hud.blind = document.getElementById('hud-blind');
+  hud.dmg = document.getElementById('hud-dmg');
+  hud.shop = document.getElementById('hud-shop');
   for (const team of TEAMS) {
     hud['alive-' + team].innerHTML = '<span></span>'.repeat(5);
   }
@@ -1553,9 +2729,14 @@ function frame(now) {
   if (round) {
     stepRound(world, round, dt, readInput(), Math.random);
     input.reload = false;
+    input.drop = false;
+    input.ability = null;
     drainEvents();
     if (round.phase === 'ended' && !round.reported) {
       round.reported = true;
+      awardRound(matchStats, round);
+      keepLoadouts(matchStats, round);
+      if (scoreOpen) renderScoreboard();
       postMessage('roundEnded', { roundId: round.id, winner: round.winner, reason: round.reason });
       if (!window.AppBridge) scheduleStandaloneRound();
     }
@@ -1579,18 +2760,30 @@ function drainEvents() {
       const source = round.agents[ev.id];
       const seen = !source || source.team === round.playerSide || visibleToTeam(world, round, round.playerSide, source);
       if (ev.type === 'step') playStep(ev, source);
-      if (ev.type === 'shot') {
+      // Escopeta: vários bagos num disparo, um som só.
+      const firstPellet = ev.type === 'shot' && !ev.pellet;
+      if (firstPellet) {
         const listener = focusAgent();
         const own = !!source && source.isPlayer;
         playWorldSound('shot', ev.x0, ev.y0, listener, CONFIG.shotHearRange * 1.6,
           own ? AUDIO.ownShotVolume : AUDIO.shotVolume);
       }
       if (ev.type === 'shot' && seen) spawnTracer(ev);
-      else if (hearsSound(world, round, focusAgent(), ev)) {
+      else if ((ev.type === 'step' || firstPellet) && hearsSound(world, round, focusAgent(), ev)) {
         spawnSoundPing(ev.type === 'shot' ? ev.x0 : ev.x, ev.type === 'shot' ? ev.y0 : ev.y, ev.type);
       }
+    } else if (ev.type === 'barrierHit') {
+      spawnBarrierFx(ev);
+    } else if (ev.type === 'fx') {
+      spawnAbilityFx(ev);
+    } else if (ev.type === 'damage' && round.mode === 'training') {
+      showDamage(ev);
+      const dm = agentModels.get('dummy:' + ev.targetId);
+      if (dm && dm.userData.hit) dm.userData.hit();
     } else if (ev.type === 'kill') {
-      const killer = round.agents[ev.killerId];
+      recordKill(matchStats, round, ev);
+      if (scoreOpen) renderScoreboard();
+      const killer = ev.killerId == null ? null : round.agents[ev.killerId];
       const victim = round.agents[ev.victimId];
       pushFeed(killer, victim);
     } else if (ev.type === 'exploded') {
@@ -1605,12 +2798,367 @@ function drainEvents() {
   }
 }
 
+// ── Loja (fase de compra) ──────────────────────────────────────────
+const SHOP_CATS = [
+  ['catPistols', ['sparrow', 'wasp', 'deadeye']],
+  ['catSmgs', ['rattler', 'hurricane']],
+  ['catRifles', ['warden', 'tempest']],
+  ['catShotguns', ['mule', 'thunder']],
+  ['catSnipers', ['falcon', 'leviathan']],
+  ['catArmor', ['lightarmor', 'heavyarmor']],
+  ['shopAbilities', ['ab_e', 'ab_c']],
+];
+
+function setShop(open) {
+  const player = round && round.agents.find((a) => a.isPlayer);
+  shopOpen = !!open && !!player && player.alive && (round.phase === 'freeze' || round.mode === 'training');
+  hud.shop.style.display = shopOpen ? 'flex' : 'none';
+  hud.shopBtn.setAttribute('aria-expanded', String(shopOpen));
+  if (shopOpen) renderShop();
+}
+
+function shopBuy(itemId) {
+  const player = round && round.agents.find((a) => a.isPlayer);
+  if (player && buyItem(matchStats, round, player, itemId)) {
+    renderShop();
+    if (scoreOpen) renderScoreboard();
+  }
+}
+
+function itemArt(id) {
+  const art = window.SHOP_ART && window.SHOP_ART[id];
+  return art ? `<svg viewBox="${art[0]}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${art[1]}</svg>` : '';
+}
+
+function renderShop() {
+  const player = round && round.agents.find((a) => a.isPlayer);
+  const row = player && matchStats[statKey(player)];
+  if (!row) return;
+  const infinite = round.infiniteCredits;
+  const credits = infinite ? Infinity : row.credits;
+  const item = (id) => {
+    if (id === 'ab_e' || id === 'ab_c') {
+      // Habilidade comprada do agente do jogador (uma carga).
+      const slot = id.slice(3);
+      const price = infinite ? 0 : CONFIG.abilityPrices[slot];
+      const owned = player.ab[slot] > 0;
+      const poor = !owned && credits < price;
+      const name = ABILITY_NAMES[KITS[player.kind][slot]];
+      const tag = owned ? labels.shopOwned : String(CONFIG.abilityPrices[slot]);
+      return `<button type="button" class="it ab${owned ? ' own' : ''}${poor ? ' poor' : ''}" data-item="${id}">
+        <span class="th"><span class="key">${slot.toUpperCase()}</span></span><b>${escapeHtml(name)}</b><i>${escapeHtml(tag)}</i></button>`;
+    }
+    const w = WEAPONS[id];
+    const ar = ARMORS[id];
+    const price = w ? w.price : ar.price;
+    const name = w ? w.name : labels[id === 'lightarmor' ? 'armorLight' : 'armorHeavy'];
+    let owned;
+    let refund = 0;
+    if (w) {
+      owned = player.weapon === id;
+      if (player.bought.weapon) refund = WEAPONS[player.weapon].price;
+    } else {
+      owned = player.bought.armor ? player.bought.armor.id === id : player.armor >= ar.value;
+      if (player.bought.armor) refund = ARMORS[player.bought.armor.id].price;
+    }
+    const poor = !owned && credits + refund < price;
+    const tag = owned ? labels.shopOwned : price === 0 ? labels.shopFree : String(price);
+    const extra = ar ? ` +${ar.value}` : '';
+    return `<button type="button" class="it${owned ? ' own' : ''}${poor ? ' poor' : ''}" data-item="${id}">
+      <span class="th">${itemArt(id)}</span><b>${escapeHtml(name)}${extra}</b><i>${escapeHtml(tag)}</i></button>`;
+  };
+  hud.shop.innerHTML = `<div class="panel" role="dialog" aria-label="${escapeHtml(labels.shopTitle)}">
+    <header><h2>${escapeHtml(labels.shopTitle)}</h2><span class="cr">${escapeHtml(labels.credits)} ${infinite ? '∞' : credits}</span>
+    <button type="button" class="x" data-close aria-label="✕">✕</button></header>
+    <div class="cats">${SHOP_CATS.map(([cat, ids]) =>
+      `<section><h3>${escapeHtml(labels[cat])}</h3>${ids.map(item).join('')}</section>`).join('')}</div>
+    <p class="hint">${escapeHtml(labels.shopHint)}</p></div>`;
+}
+
+// ── Barra de habilidades ──────────────────────────────────────────
+function updateAbilityBar(player) {
+  const kit = player && KITS[player.kind];
+  const show = !!kit && player.alive && round.phase !== 'ended';
+  if (hudCache.abShow !== show) {
+    hudCache.abShow = show;
+    hud.abilities.style.display = show ? 'flex' : 'none';
+  }
+  if (!show) return;
+  const state = ['q', 'e', 'c', 'x'].map((slot) => {
+    if (slot === 'x') return Math.min(player.ult, CONFIG.ultKills) + '/' + CONFIG.ultKills;
+    if (slot === 'q' && player.ab.q <= 0) return Math.ceil(player.ab.qCd) + 's';
+    return player.ab[slot] > 0 ? '1' : '0';
+  });
+  const key = player.kind + '|' + state.join('|') + '|' + (player.silencedUntil > round.elapsed) + '|' + player.equipped;
+  if (hudCache.abBar === key) return;
+  hudCache.abBar = key;
+  hud.abilities.innerHTML = ['q', 'e', 'c', 'x'].map((slot, i) => {
+    const ready = slot === 'x' ? player.ult >= CONFIG.ultKills : player.ab[slot] > 0;
+    const sub = slot === 'x' ? (ready ? labels.abilityReady : labels.ultLabel + ' ' + state[i]) :
+      slot === 'q' && !ready ? state[i] : ready ? labels.abilityReady : '—';
+    const cls = 'ab' + (slot === 'x' ? ' ult' : '') + (ready && player.silencedUntil <= round.elapsed ? ' on' : '') +
+      (player.equipped === slot ? ' eq' : '');
+    return `<div class="${cls}" data-slot="${slot}" role="button"><span class="key">${slot.toUpperCase()}</span>` +
+      `<b>${escapeHtml(ABILITY_NAMES[KITS[player.kind][slot]])}</b><i>${escapeHtml(sub)}</i></div>`;
+  }).join('');
+}
+
+// ── Habilidades na cena: zonas, objetos e efeitos ─────────────────
+const zoneMeshes = new Map();
+const deviceMeshes = new Map();
+const abilityFx = [];
+const markRings = [];
+let cloneMarker = null;
+const ZONE_STYLE = {
+  smoke: { color: 0xdbe9f5, opacity: 0.9, h: 2.3 },
+  heal: { color: 0x7ee08a, opacity: 0.32, h: 0.06 },
+  pit: { color: 0x9cc8ff, opacity: 0.5, h: 0.06 },
+  storm: { color: 0xc8d8e8, opacity: 0.22, h: 1.4 },
+  lockdown: { color: 0xf26a21, opacity: 0.22, h: 0.06 },
+  trail: { color: 0xffd24a, opacity: 0.55, h: 0.05 },
+};
+
+function disposeMesh(obj) {
+  obj.traverse((o) => {
+    if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose();
+    if (o.material && o.userData.ownMat) o.material.dispose();
+  });
+}
+
+function makeZoneMesh(z) {
+  const st = ZONE_STYLE[z.kind];
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: st.color, transparent: true, opacity: st.opacity, depthWrite: false });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(z.r, z.r, st.h, 28, 1), mat);
+  body.position.y = st.h / 2;
+  body.userData.ownMat = true;
+  g.add(body);
+  const edge = new THREE.Mesh(new THREE.RingGeometry(z.r - 0.08, z.r, 32), new THREE.MeshBasicMaterial({ color: st.color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+  edge.rotation.x = -Math.PI / 2;
+  edge.position.y = 0.04;
+  edge.userData.ownMat = true;
+  g.add(edge);
+  g.userData.mat = mat;
+  g.userData.base = st.opacity;
+  return g;
+}
+
+function makeDeviceMesh(dv) {
+  if (dv.kind === 'turret' && AgentModels && AgentModels.trabuco) {
+    const m = AgentModels.trabuco();
+    m.userData.sharedRoot = true;
+    return m;
+  }
+  const g = new THREE.Group();
+  if (dv.kind === 'wall') {
+    const mat = new THREE.MeshLambertMaterial({ color: 0x8a95a5 });
+    for (const t of dv.tiles) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.5, 0.98), mat);
+      b.position.set(t.x + 0.5, 0.75, t.y + 0.5);
+      b.userData.ownMat = true;
+      g.add(b);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 1.0), new THREE.MeshBasicMaterial({ color: 0x3fd0c9 }));
+      band.position.set(t.x + 0.5, 1.2, t.y + 0.5);
+      band.userData.ownMat = true;
+      g.add(band);
+    }
+  } else if (dv.kind === 'mine') {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.1, 8), new THREE.MeshBasicMaterial({ color: 0xf26a21 }));
+    m.position.y = 0.05;
+    m.userData.ownMat = true;
+    g.add(m);
+  }
+  return g;
+}
+
+function spawnAbilityFx(ev) {
+  let fxObj = abilityFx.find((f) => f.userData.life <= 0 && f.userData.kind === ev.fx);
+  if (!fxObj) {
+    if (abilityFx.length >= 24) return;
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    let geo;
+    if (ev.fx === 'burst') geo = new THREE.SphereGeometry(1, 16, 10);
+    else if (ev.fx === 'cone') geo = new THREE.CircleGeometry(1, 24, -0.55, 1.1);
+    else geo = new THREE.BoxGeometry(1, 0.12, 1);
+    fxObj = new THREE.Mesh(geo, mat);
+    fxObj.userData.kind = ev.fx;
+    scene.add(fxObj);
+    abilityFx.push(fxObj);
+  }
+  fxObj.material.color.setHex(ev.color || 0xffffff);
+  fxObj.userData.life = fxObj.userData.max = ev.fx === 'burst' ? 0.5 : 0.45;
+  fxObj.userData.r = ev.r || 1;
+  fxObj.visible = true;
+  fxObj.rotation.set(0, 0, 0);
+  fxObj.scale.set(1, 1, 1);
+  if (ev.fx === 'burst') {
+    fxObj.position.set(ev.x, 0.6, ev.y);
+  } else if (ev.fx === 'cone') {
+    fxObj.position.set(ev.x, 0.08, ev.y);
+    fxObj.rotation.set(-Math.PI / 2, 0, -ev.angle);
+    fxObj.scale.set(ev.r, ev.r, 1);
+  } else {
+    // Linha (dash, onda, rajada, salto) entre dois pontos.
+    const len = Math.hypot(ev.x1 - ev.x0, ev.y1 - ev.y0) || 0.1;
+    fxObj.position.set((ev.x0 + ev.x1) / 2, ev.fx === 'arc' ? 0.9 : 0.35, (ev.y0 + ev.y1) / 2);
+    fxObj.rotation.y = -Math.atan2(ev.y1 - ev.y0, ev.x1 - ev.x0);
+    fxObj.scale.set(len, ev.wide ? 6 : 2, ev.wide ? 1.8 : 0.35);
+  }
+}
+
+function syncAbilityScene(dt) {
+  if (!round) return;
+  const t = round.elapsed;
+  const myTeam = round.playerSide || 'attack';
+  // Zonas
+  const zoneIds = new Set();
+  for (const z of round.zones) {
+    zoneIds.add(z.id);
+    let m = zoneMeshes.get(z.id);
+    if (!m) { m = makeZoneMesh(z); zoneMeshes.set(z.id, m); scene.add(m); }
+    m.position.set(z.x, 0, z.y);
+    const left = z.until - t;
+    m.userData.mat.opacity = m.userData.base * Math.min(1, left / 0.6) * (0.9 + 0.1 * Math.sin(t * 4));
+  }
+  for (const [id, m] of zoneMeshes) {
+    if (!zoneIds.has(id)) { scene.remove(m); disposeMesh(m); zoneMeshes.delete(id); }
+  }
+  // Objetos (minas só aparecem para o time de quem colocou)
+  const devIds = new Set();
+  for (const dv of round.devices) {
+    devIds.add(dv.id);
+    let m = deviceMeshes.get(dv.id);
+    if (!m) { m = makeDeviceMesh(dv); deviceMeshes.set(dv.id, m); scene.add(m); }
+    if (dv.kind === 'turret') {
+      m.position.set(dv.x, 0, dv.y);
+      m.rotation.y = Math.PI / 2 - dv.angle;
+      if (m.userData.animate) m.userData.animate(dt);
+    } else if (dv.kind === 'mine') {
+      m.position.set(dv.x, 0, dv.y);
+      m.visible = dv.team === myTeam;
+    }
+  }
+  for (const [id, m] of deviceMeshes) {
+    if (!devIds.has(id)) { scene.remove(m); if (!m.userData.sharedRoot) disposeMesh(m); deviceMeshes.delete(id); }
+  }
+  // Efeitos rápidos
+  for (const f of abilityFx) {
+    if (f.userData.life <= 0) { f.visible = false; continue; }
+    f.userData.life -= dt;
+    const k = 1 - Math.max(0, f.userData.life) / f.userData.max;
+    if (f.userData.kind === 'burst') f.scale.setScalar(f.userData.r * (0.3 + 0.7 * k));
+    f.material.opacity = 0.75 * (1 - k);
+  }
+  // Inimigos marcados (anel vermelho) e Sobrecarga (anel amarelo)
+  round.agents.forEach((a, i) => {
+    let ring = markRings[i];
+    if (!ring) {
+      ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 6), new THREE.MeshBasicMaterial({ color: 0xff4040, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2;
+      scene.add(ring);
+      markRings[i] = ring;
+    }
+    const marked = a.alive && a.team !== myTeam && a.markedUntil > t;
+    const boosted = a.alive && a.boostUntil > t;
+    ring.visible = marked || boosted;
+    if (ring.visible) {
+      ring.material.color.setHex(marked ? 0xff4040 : 0xffd24a);
+      ring.position.set(a.x, 0.05, a.y);
+      ring.rotation.z = t * 2;
+    }
+  });
+  // Clone de água: marca o ponto para onde o Arpão volta.
+  const cloned = round.agents.find((a) => a.alive && a.clone && (a.team === myTeam || a.isPlayer));
+  if (!cloneMarker) {
+    cloneMarker = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.2, 12), new THREE.MeshBasicMaterial({ color: 0x3fd0c9, transparent: true, opacity: 0.35, depthWrite: false }));
+    scene.add(cloneMarker);
+  }
+  cloneMarker.visible = !!cloned;
+  if (cloned) cloneMarker.position.set(cloned.clone.x, 0.6, cloned.clone.y);
+}
+
+// ── Números de dano (Estande de Treino) ───────────────────────────
+// Danos seguidos no mesmo alvo somam num número só (como o tiro de escopeta).
+const damageTexts = [];
+let dmgVec = null;
+function showDamage(ev) {
+  const t = round.elapsed;
+  let item = damageTexts.find((d) => d.targetId === ev.targetId && t - d.last < 0.45 && d.age < 0.6);
+  if (!item) {
+    if (damageTexts.length >= 24) damageTexts.shift().el.remove();
+    const el = document.createElement('div');
+    el.className = 'dmg';
+    hud.dmg.append(el);
+    item = { targetId: ev.targetId, total: 0, last: t, age: 0, el, x: 0, y: 0 };
+    damageTexts.push(item);
+  }
+  item.total += ev.amount;
+  item.last = t;
+  item.age = 0;
+  const a = round.agents[ev.targetId];
+  if (a) { item.x = a.x; item.y = a.y; }
+  item.el.textContent = String(Math.max(1, Math.round(item.total)));
+  item.el.className = item.total >= 50 ? 'dmg big' : 'dmg';
+}
+
+function updateDamageTexts(dt) {
+  if (!damageTexts.length) return;
+  if (!dmgVec) dmgVec = new THREE.Vector3();
+  const rect = container.getBoundingClientRect();
+  for (let i = damageTexts.length - 1; i >= 0; i--) {
+    const d = damageTexts[i];
+    d.age += dt;
+    if (d.age > 1.1) { d.el.remove(); damageTexts.splice(i, 1); continue; }
+    dmgVec.set(d.x, 1.6 + d.age * 0.8, d.y).project(camera);
+    const sx = (dmgVec.x * 0.5 + 0.5) * rect.width;
+    const sy = (-dmgVec.y * 0.5 + 0.5) * rect.height;
+    d.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+    d.el.style.opacity = String(Math.min(1, (1.1 - d.age) / 0.4));
+  }
+}
+
+function setScoreboard(open) {
+  scoreOpen = open;
+  hud.score.style.display = open ? 'flex' : 'none';
+  hud.scoreBtn.setAttribute('aria-expanded', String(open));
+  if (open) renderScoreboard();
+}
+
+const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Desenha o placar: seu time em cima, o adversário embaixo, cada um por pontos. */
+function renderScoreboard() {
+  if (!round) return;
+  const allySide = round.playerSide || 'attack';
+  const color = (team) => (team === 'attack' ? '#f0a040' : '#4aa8ff');
+  const table = (squad, title, team) => {
+    const rows = rankSquad(matchStats, squad).map((r, i) => `
+      <tr class="${r.isPlayer ? 'me' : ''}">
+        <td class="n">${i + 1}</td>
+        <td><span class="ag ag-${escapeHtml(r.kind)}">${escapeHtml(AGENT_NAMES[r.kind] || r.kind)}</span></td>
+        <td class="nm">${escapeHtml(r.name)}</td>
+        <td class="pc">${r.score}</td><td>${r.k}</td><td>${r.d}</td><td>${r.a}</td>
+        <td class="cr">${squad !== 'ally' ? '—' : round.infiniteCredits ? '∞' : r.credits}</td>
+      </tr>`).join('');
+    return `<section><h3 style="color:${color(team)}">${escapeHtml(title)}</h3><table>
+      <thead><tr><th></th><th></th><th class="nm">${escapeHtml(labels.scorePlayer)}</th>
+      <th class="pc">${escapeHtml(labels.scoreCombat)}</th><th>${escapeHtml(labels.scoreKills)}</th>
+      <th>${escapeHtml(labels.scoreDeaths)}</th><th>${escapeHtml(labels.scoreAssists)}</th>
+      <th class="cr">${escapeHtml(labels.scoreCredits)}</th></tr></thead>
+      <tbody>${rows}</tbody></table></section>`;
+  };
+  hud.score.innerHTML = `<div class="panel"><h2>${escapeHtml(labels.scoreTitle)}</h2>` +
+    table('ally', labels.scoreAllies, allySide) +
+    table('enemy', labels.scoreEnemies, allySide === 'attack' ? 'defense' : 'attack') + '</div>';
+}
+
 function pushFeed(killer, victim) {
   const row = document.createElement('div');
   const color = (team) => (team === 'attack' ? '#f0a040' : '#4aa8ff');
   const killerSpan = document.createElement('span');
-  killerSpan.style.color = color(killer.team);
-  killerSpan.textContent = killer.name;
+  // Sem matador = explosão da bomba.
+  killerSpan.style.color = killer ? color(killer.team) : '#ff7a1a';
+  killerSpan.textContent = killer ? killer.name : labels.bombKill;
   const victimSpan = document.createElement('span');
   victimSpan.style.color = color(victim.team);
   victimSpan.textContent = victim.name;
@@ -1647,9 +3195,114 @@ function updateCamera(lerp) {
   camera.lookAt(cameraTarget);
 }
 
+// ── Campo de força ────────────────────────────────────────────────
+// Textura de hexágonos desenhada num canvas (sem arquivo de imagem).
+function hexTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 56;
+  const g = c.getContext('2d');
+  g.strokeStyle = 'rgba(190, 235, 255, 0.95)';
+  g.lineWidth = 2;
+  const hex = (cx, cy, r) => {
+    g.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const ang = (Math.PI / 3) * i;
+      const x = cx + r * Math.cos(ang);
+      const y = cy + r * Math.sin(ang);
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.stroke();
+  };
+  for (const [x, y] of [[16, 14], [48, 14], [0, 42], [32, 42], [64, 42], [16, 70], [48, 70], [16, -14], [48, -14]]) hex(x, y, 16);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createBarrier() {
+  barrierGroup = new THREE.Group();
+  barrierGroup.visible = false;
+  const hex = hexTexture();
+  const H = 1.7;
+  for (const seg of DEFENSE_BARRIER) {
+    const w = seg.x2 - seg.x1 + 1;
+    const cx = (seg.x1 + seg.x2 + 1) / 2;
+    const fieldMat = new THREE.MeshBasicMaterial({ color: 0x2f8fff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+    const field = new THREE.Mesh(new THREE.PlaneGeometry(w, H), fieldMat);
+    field.position.set(cx, H / 2, seg.y);
+    const map = hex.clone();
+    map.needsUpdate = true;
+    map.repeat.set(w * 1.6, H * 1.6);
+    const gridMat = new THREE.MeshBasicMaterial({
+      map, color: 0x8fd8ff, transparent: true, opacity: 0.5, side: THREE.DoubleSide,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const grid = new THREE.Mesh(new THREE.PlaneGeometry(w, H), gridMat);
+    grid.position.set(cx, H / 2, seg.y + 0.01);
+    // Bordas acesas embaixo e em cima.
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xa8e4ff });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 0.06), edgeMat);
+    top.position.set(cx, H, seg.y);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, 0.12), edgeMat);
+    base.position.set(cx, 0.05, seg.y);
+    barrierGroup.add(field, grid, top, base);
+    barrierSegs.push({ seg, fieldMat, gridMat, map, flash: 0 });
+  }
+  scene.add(barrierGroup);
+}
+
+/** Alguém tentou atravessar: onda no ponto do toque e clarão no trecho. */
+function spawnBarrierFx(ev) {
+  let fx = barrierFx.find((f) => f.userData.life <= 0);
+  if (!fx) {
+    if (barrierFx.length >= 16) return;
+    fx = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0xd2f1ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    fx.add(new THREE.Mesh(new THREE.RingGeometry(0.1, 0.17, 6), mat));
+    fx.add(new THREE.Mesh(new THREE.RingGeometry(0.05, 0.09, 6), mat));
+    fx.userData.mat = mat;
+    fx.userData.life = 0;
+    scene.add(fx);
+    barrierFx.push(fx);
+  }
+  fx.position.set(ev.x, 0.85, ev.y);
+  fx.userData.life = 0.5;
+  for (const b of barrierSegs) {
+    if (ev.x >= b.seg.x1 - 0.5 && ev.x <= b.seg.x2 + 1.5 && Math.abs(ev.y - b.seg.y) < 1.1) b.flash = 1;
+  }
+}
+
+function updateBarrier(dt) {
+  if (!barrierGroup) return;
+  const on = !!round && round.phase === 'freeze';
+  barrierGroup.visible = on;
+  barrierTime += dt;
+  for (const b of barrierSegs) {
+    b.flash = Math.max(0, b.flash - dt * 2.5);
+    const pulse = 0.5 + 0.5 * Math.sin(barrierTime * 3);
+    b.fieldMat.opacity = 0.22 + 0.06 * pulse + 0.35 * b.flash;
+    b.gridMat.opacity = 0.4 + 0.15 * pulse + 0.5 * b.flash;
+    b.map.offset.y = (barrierTime * 0.12) % 1;
+  }
+  for (const fx of barrierFx) {
+    if (fx.userData.life <= 0) { fx.visible = false; continue; }
+    fx.userData.life -= dt;
+    const k = 1 - Math.max(0, fx.userData.life) / 0.5;
+    fx.visible = true;
+    fx.scale.setScalar(1 + k * 5);
+    fx.children[1].scale.setScalar(1 + k * 3);
+    fx.userData.mat.opacity = 0.95 * (1 - k);
+  }
+}
+
 function syncScene(dt) {
   updateCamera(Math.min(1, dt * 8));
   if (mapArt) mapArt.update(dt, performance.now() / 1000);
+  updateBarrier(dt);
+  syncAbilityScene(dt);
+  updateDamageTexts(dt);
   for (const t of tracers) {
     if (t.userData.life <= 0) continue;
     t.userData.life -= dt;
@@ -1658,7 +3311,7 @@ function syncScene(dt) {
   if (explosionMesh.userData.life > 0) {
     explosionMesh.userData.life -= dt;
     const k = 1 - Math.max(0, explosionMesh.userData.life) / 0.9;
-    explosionMesh.scale.setScalar(0.5 + k * 7);
+    explosionMesh.scale.setScalar(0.5 + k * (CONFIG.bombRadius - 0.5));
     explosionMesh.material.opacity = 0.85 * (1 - k);
     explosionMesh.visible = explosionMesh.userData.life > 0;
   }
@@ -1678,10 +3331,18 @@ function syncScene(dt) {
   for (const model of agentModels.values()) model.visible = false;
   round.agents.forEach((a, i) => {
     let m = agentMeshes[i];
-    const model = agentModels.get(a.team + ':' + a.kind);
+    let model = agentModels.get(a.dummy ? 'dummy:' + a.id : a.team + ':' + a.kind);
+    if (!model && a.dummy && typeof AgentModels !== 'undefined' && AgentModels.dummy) {
+      model = AgentModels.dummy();
+      model.visible = false;
+      scene.add(model);
+      agentModels.set('dummy:' + a.id, model);
+    }
     if (model) {
       m.visible = false;
       m = model;
+      // Arma comprada na mão do boneco (uma ou duas mãos conforme o tipo).
+      if (!a.dummy && model.userData.weaponId !== a.weapon && AgentModels.equip) AgentModels.equip(model, a.weapon);
     }
     const visible = a.team === myTeam || !a.alive || teamBlind || visibleToTeam(world, round, myTeam, a);
     m.visible = visible;
@@ -1695,7 +3356,7 @@ function syncScene(dt) {
     m.position.set(a.x, a.alive ? 0 : 0.15, a.y);
     m.rotation.set(a.alive ? 0 : Math.PI / 2, Math.PI / 2 - a.angle, 0, 'YXZ');
     if (m.userData.bodyMat) m.userData.bodyMat.color.setHex(a.alive ? COLORS[a.team] : 0x4a4a4a);
-    m.userData.pack.visible = a.alive && a.hasBomb;
+    if (m.userData.pack) m.userData.pack.visible = a.alive && a.hasBomb;
     if (m.userData.animate) {
       // Velocidade medida pelo deslocamento: anima a caminhada sem tocar na simulação.
       const prev = m.userData.prev || (m.userData.prev = { x: a.x, y: a.y });
@@ -1749,21 +3410,56 @@ function updateHud() {
     }
   }
 
+  const training = round.mode === 'training';
+  if (hudCache.training !== training) {
+    hudCache.training = training;
+    hud.top.style.display = training ? 'none' : '';
+    hud.scoreBtn.style.display = training ? 'none' : '';
+  }
   let objective;
   const siteName = bomb.site || round.plan;
-  if (round.playerSide === 'attack') {
+  if (training) {
+    objective = labels.trainingObjective;
+  } else if (round.playerSide === 'attack') {
     if (planted) objective = format(labels.objectiveProtect, { site: siteName });
-    else if (bomb.state === 'dropped') objective = labels.bombDropped;
+    else if (bomb.state === 'dropped') objective = bomb.fresh ? labels.bombPickup : labels.bombDropped;
     else if (player && player.hasBomb) objective = format(labels.objectiveAttack, { site: round.plan });
     else objective = format(labels.objectiveAttackSupport, { site: round.plan });
   } else {
     objective = planted ? format(labels.objectiveDefuse, { site: siteName }) : labels.objectiveDefense;
   }
   setText('objective', hud.objective, objective);
+  // Botão de soltar a bomba: só para quem está com ela.
+  const carrying = !!player && player.alive && player.hasBomb && round.phase === 'live';
+  if (hudCache.drop !== carrying) {
+    hudCache.drop = carrying;
+    hud.drop.style.display = carrying ? 'flex' : 'none';
+  }
+  // Botão da loja só na fase de compra; a loja fecha quando o round começa.
+  const buying = (round.phase === 'freeze' || training) && !!player && player.alive;
+  if (hudCache.shopBtn !== buying) {
+    hudCache.shopBtn = buying;
+    hud.shopBtn.style.display = buying ? 'flex' : 'none';
+  }
+  if (shopOpen && !buying) setShop(false);
 
   let center = '';
   let progress = -1;
+  const statuses = [];
+  if (player && player.alive && round.phase === 'live') {
+    const t = round.elapsed;
+    if (player.clone) statuses.push(labels.statusClone + ' ' + Math.ceil(player.clone.until - t) + 's');
+    if (player.boostUntil > t) statuses.push(labels.statusOvercharge + ' ' + Math.ceil(player.boostUntil - t) + 's');
+    if (player.blindUntil > t) statuses.push(labels.statusBlind);
+    if (player.confusedUntil > t) statuses.push(labels.statusConfused);
+    if (player.slowUntil > t) statuses.push(labels.statusSlow);
+    if (player.silencedUntil > t) statuses.push(labels.statusSilenced);
+  }
+  if (player && player.alive && player.equipped) {
+    statuses.unshift(format(labels.abilityEquipped, { name: ABILITY_NAMES[KITS[player.kind][player.equipped]] }));
+  }
   if (round.phase === 'freeze') center = labels.freeze;
+  else if (statuses.length) center = statuses.join(' · ');
   else if (player && !player.alive && round.phase !== 'ended') {
     const f = focusAgent();
     center = f && f.alive ? format(labels.spectating, { name: f.name }) : '';
@@ -1776,12 +3472,32 @@ function updateHud() {
     progress = bomb.defuseProgress / CONFIG.defuseTime;
   }
   setText('center', hud['center-text'], center);
+  updateAbilityBar(player);
+  const blind = player && player.alive ? Math.max(0, Math.min(1, (player.blindUntil - round.elapsed) / 0.6)) : 0;
+  if (hudCache.blind !== blind) { hudCache.blind = blind; hud.blind.style.opacity = String(blind * 0.96); }
   hud.progress.style.display = progress >= 0 ? 'block' : 'none';
   if (progress >= 0) hud.progress.firstChild.style.width = Math.min(100, progress * 100) + '%';
 
+  const me = player ? matchStats[statKey(player)] : null;
+  if (me) {
+    // No tempo de preparação mostra quanto entrou no round anterior.
+    const gain = round.phase === 'freeze' && me.shownGain > 0 ? '  +' + me.shownGain : '';
+    setText('credits', hud.credits, labels.credits + ' ' + (round.infiniteCredits ? '∞' : me.credits + gain));
+  }
   if (player) {
-    setText('hp', hud.hp, player.alive ? '✚ ' + Math.max(0, Math.ceil(player.hp)) : '');
-    setText('ammo', hud.ammo, !player.alive ? '' : player.reload > 0 ? labels.reloading : player.ammo + ' / ' + CONFIG.magSize);
+    // Canto de baixo: vida, colete (sempre, mesmo zerado) e a arma equipada.
+    const hp = Math.max(0, Math.ceil(player.hp));
+    const armor = Math.max(0, Math.ceil(player.armor));
+    const w = weaponOf(player);
+    const vitals = player.alive ? hp + '|' + armor + '|' + player.weapon + '|' + labels.armor : '';
+    if (hudCache.vitals !== vitals) {
+      hudCache.vitals = vitals;
+      hud.hp.innerHTML = !player.alive ? '' :
+        `<span class="v hp">✚ ${hp}</span>` +
+        `<span class="v ar${armor > 0 ? '' : ' off'}" aria-label="${escapeHtml(labels.armor)}">◈ ${armor}</span>` +
+        `<span class="v wp">${itemArt(player.weapon)}<b>${escapeHtml(w.name.toUpperCase())}</b></span>`;
+    }
+    setText('ammo', hud.ammo, !player.alive ? '' : player.reload > 0 ? labels.reloading : player.ammo + ' / ' + player.reserve);
   }
   const action = player ? actionFor(world, round, player) : null;
   const showAction = !!action;
@@ -1811,13 +3527,41 @@ function bindInput() {
   };
   hold(hud.action, () => { input.action = true; }, () => { input.action = false; });
   hold(hud.reload, () => { input.reload = true; }, () => {});
+  hold(hud.drop, () => { input.drop = true; }, () => {});
+  // Barra de habilidades: toque no botão usa na direção da mira.
+  hud.abilities.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.target && e.target.closest ? e.target.closest('[data-slot]') : null;
+    if (el) input.ability = el.dataset.slot;
+  });
+  // Placar: toque no ícone abre/fecha; toque no painel fecha. Tab no teclado.
+  hold(hud.scoreBtn, () => setScoreboard(!scoreOpen), () => {});
+  hud.score.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); setScoreboard(false); });
+  // Loja: só na fase de compra. Toque num item compra (ou vende); fora do painel fecha.
+  hold(hud.shopBtn, () => setShop(!shopOpen), () => {});
+  hud.shop.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.target && e.target.closest ? e.target.closest('[data-item],[data-close],.panel') : null;
+    if (!el || el.dataset.close != null) { setShop(false); return; }
+    if (el.dataset.item) shopBuy(el.dataset.item);
+  });
 
   window.addEventListener('keydown', (e) => {
     unlockAudio();
     input.keys.add(e.code);
     if (e.code === 'KeyR') input.reload = true;
+    if (e.code === 'KeyG') input.drop = true;
+    const slot = { KeyQ: 'q', KeyE: 'e', KeyC: 'c', KeyX: 'x' }[e.code];
+    if (slot && !e.repeat) input.ability = slot;
+    if (e.code === 'Tab') { e.preventDefault(); setScoreboard(true); }
+    if (e.code === 'KeyB' && !e.repeat) setShop(!shopOpen);
   });
-  window.addEventListener('keyup', (e) => input.keys.delete(e.code));
+  window.addEventListener('keyup', (e) => {
+    input.keys.delete(e.code);
+    if (e.code === 'Tab') setScoreboard(false);
+  });
   window.addEventListener('blur', clearInput);
 }
 
@@ -1847,7 +3591,13 @@ function onPointerMove(e) {
     return;
   }
   const p = input.pointers.get(e.pointerId);
-  if (!p) return;
+  if (!p) {
+    // Dedo que já estava na tela quando o round virou (o clearInput do
+    // startRound o soltou): volta a valer como um toque novo, de onde está.
+    // Sem isso o jogador ficava parado até tirar o dedo e tocar de novo.
+    if (round && !paused && e.buttons !== 0) onPointerDown(e);
+    return;
+  }
   let dx = e.clientX - p.ox;
   let dy = e.clientY - p.oy;
   const d = Math.hypot(dx, dy);
@@ -1874,6 +3624,8 @@ function clearInput() {
   input.keys.clear();
   input.action = false;
   input.reload = false;
+  input.drop = false;
+  input.ability = null;
   if (input.mouse) input.mouse.down = false;
   if (hud.stickMove) { hud.stickMove.style.display = 'none'; hud.stickAim.style.display = 'none'; }
 }
@@ -1911,7 +3663,8 @@ function readInput() {
   const move = screenToWorldVector(sx, sy);
   const mag = Math.hypot(move.x, move.y);
   if (mag > 1) { move.x /= mag; move.y /= mag; }
-  return { move, aim, fire, action: input.action || k.has('KeyE'), reload: input.reload };
+  // Teclado: Q/E/C/X habilidades; F planta/desarma.
+  return { move, aim, fire, action: input.action || k.has('KeyF'), reload: input.reload, drop: input.drop, ability: input.ability };
 }
 
 // ── Comandos Flutter → JS (validam tudo, ignoram o desconhecido) ────
@@ -1922,11 +3675,30 @@ function startRound(payload) {
   // Opcional: agente do jogador. Fica valendo para os próximos rounds.
   if (AGENT_KINDS.includes(payload.playerAgent)) chosenAgent = payload.playerAgent;
   clearTimeout(standaloneTimer);
-  round = createRound(world, { id, playerSide: side, playerAgent: chosenAgent, rng: Math.random, playerName: labels.you });
+  if (world.training) setWorld(buildMapRows(), false);
+  // Partida nova (round 1 da partida, ou id 1 fora do app): zera placar,
+  // créditos e equipamento; o primeiro round tem fase de compra mais longa.
+  const matchRound = payload.matchRound;
+  const newMatch = matchRound === 1 || (!Number.isInteger(matchRound) && id === 1);
+  if (newMatch) matchStats = {};
+  const economy = economyFor(matchRound);
+  if (economy.reset) resetEconomy(matchStats);
+  round = createRound(world, {
+    id, playerSide: side, playerAgent: chosenAgent, rng: Math.random, playerName: labels.you,
+    freeze: newMatch ? CONFIG.firstFreezeTime : CONFIG.freezeTime,
+    loadouts: loadoutsFrom(matchStats),
+    infiniteCredits: economy.infinite,
+  });
+  startRoundEconomy(matchStats);
+  ensureStats(matchStats, round);
+  botBuy(matchStats, round);
+  setShop(true);
+  if (scoreOpen) renderScoreboard();
   for (const model of agentModels.values()) delete model.userData.prev;
   for (const t of tracers) { t.userData.life = 0; t.material.opacity = 0; }
   for (const p of soundPings) { p.userData.life = 0; p.visible = false; }
   visionCache.clear();
+  for (const f of abilityFx) f.userData.life = 0;
   explosionMesh.userData.life = 0;
   explosionMesh.visible = false;
   hud.feed.textContent = '';
@@ -1938,6 +3710,32 @@ function startRound(payload) {
   paused = false;
   startLoop();
   unlockAudio();
+}
+
+/**
+ * Estande de Treino: sala com bonecos parados, sem rounds nem bomba; loja
+ * a qualquer hora, dinheiro e habilidades infinitos. `payload`: { playerAgent }.
+ */
+function startTraining(payload) {
+  if (AGENT_KINDS.includes(payload?.playerAgent)) chosenAgent = payload.playerAgent;
+  clearTimeout(standaloneTimer);
+  if (!world.training) setWorld(buildTrainingRows(), true);
+  round = createTrainingRound(world, { playerAgent: chosenAgent, playerName: labels.you });
+  matchStats = {};
+  ensureStats(matchStats, round);
+  for (const model of agentModels.values()) delete model.userData.prev;
+  for (const t of tracers) { t.userData.life = 0; t.material.opacity = 0; }
+  for (const f of abilityFx) f.userData.life = 0;
+  for (const d of damageTexts.splice(0)) d.el.remove();
+  hud.feed.textContent = '';
+  hud.banner.textContent = '';
+  Object.keys(hudCache).forEach((k) => delete hudCache[k]);
+  setShop(false);
+  clearInput();
+  const focus = focusAgent();
+  if (focus) cameraTarget.set(focus.x, 0, focus.y);
+  paused = false;
+  startLoop();
 }
 
 function pause() {
@@ -1959,13 +3757,18 @@ function setLabels(payload) {
   for (const key of Object.keys(labels)) {
     if (typeof payload[key] === 'string') labels[key] = payload[key];
   }
+  if (hud.scoreBtn) hud.scoreBtn.setAttribute('aria-label', labels.scoreButton);
+  if (hud.shopBtn) hud.shopBtn.setAttribute('aria-label', labels.shopButton);
+  if (hud.drop) hud.drop.textContent = labels.dropBomb;
+  if (scoreOpen) renderScoreboard();
+  if (shopOpen) renderShop();
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);
 }
 
 // ── Fim do arquivo: mantenha SEMPRE nesta forma (ver guia, seção 10) ──
 try {
   initializeScene();
-  window.App = Object.freeze({ startRound, pause, resume, setLabels });
+  window.App = Object.freeze({ startRound, startTraining, pause, resume, setLabels });
   postMessage('ready');
 } catch (error) {
   postMessage('error', { message: String(error) });
