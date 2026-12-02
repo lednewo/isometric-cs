@@ -306,7 +306,7 @@ test('morte do portador derruba a bomba e outro atacante recolhe', () => {
   const round = liveRound('defense');
   const carrier = round.agents.find((a) => a.hasBomb);
   const killer = round.agents.find((a) => a.team === 'defense');
-  for (let i = 0; i < 4; i++) g.applyDamage(round, killer, carrier);
+  g.applyDamage(round, killer, carrier, 100);
   assert.equal(carrier.alive, false);
   assert.equal(round.bomb.state, 'dropped');
   const other = round.agents.find((a) => a.team === 'attack' && a.alive);
@@ -446,6 +446,9 @@ function freezeRound(opts = {}) {
 }
 
 test('loja: preços do arsenal e coletes 500/50 e 1000/100', () => {
+  assert.deepEqual([g.WEAPONS.sparrow.damage, g.WEAPONS.sparrow.mag], [18, 15]);
+  assert.deepEqual([g.WEAPONS.wasp.damage, g.WEAPONS.wasp.mag], [26, 12]);
+  assert.equal(g.WEAPONS.falcon.damage, 50);
   assert.deepEqual(
     Object.fromEntries(Object.entries(g.WEAPONS).map(([k, w]) => [k, w.price])),
     { sparrow: 0, wasp: 450, deadeye: 800, rattler: 950, hurricane: 1600, warden: 2200, tempest: 2900,
