@@ -264,5 +264,247 @@
     "paywallVerificationInvalid": "The purchase could not be verified.",
     "paywallVerificationUnavailable": "No connection to verify. We will retry automatically.",
     "paywallNothingToRestore": "No purchases to restore.",
-    "paywallStoreTimeout": "The store took too long to respond. If the purchase completed, it will be granted automatically."
+    "paywallStoreTimeout": "The store took too long to respond. If the purchase completed, it will be granted automatically.",
+    "menuTitle": "Isometric CS",
+    "@menuTitle": {
+        "description": "Isometric CS game text"
+    },
+    "menuSubtitle": "5v5 tactical shooter from an isometric view",
+    "@menuSubtitle": {
+        "description": "Isometric CS game text"
+    },
+    "menuRulesTitle": "How it works",
+    "@menuRulesTitle": {
+        "description": "Isometric CS game text"
+    },
+    "menuRuleAttack": "Attackers must plant the bomb on site A or B and protect it until it explodes.",
+    "@menuRuleAttack": {
+        "description": "Isometric CS game text"
+    },
+    "menuRuleDefense": "Defenders must stop the plant or hold the defuse button for 5 seconds.",
+    "@menuRuleDefense": {
+        "description": "Isometric CS game text"
+    },
+    "menuRuleElimination": "A round also ends when a whole team is eliminated.",
+    "@menuRuleElimination": {
+        "description": "Isometric CS game text"
+    },
+    "menuRuleScore": "Teams switch sides after 6 rounds. First to 7 wins; from 6-6 you need two rounds in a row.",
+    "@menuRuleScore": {
+        "description": "Isometric CS game text"
+    },
+    "menuControls": "Left thumb: move · Right thumb: aim and shoot · Hold the yellow button to plant or defuse.",
+    "@menuControls": {
+        "description": "Isometric CS game text"
+    },
+    "menuSideLabel": "Start as",
+    "@menuSideLabel": {
+        "description": "Isometric CS game text"
+    },
+    "menuSideAttack": "Attack",
+    "@menuSideAttack": {
+        "description": "Isometric CS game text"
+    },
+    "menuSideDefense": "Defense",
+    "@menuSideDefense": {
+        "description": "Isometric CS game text"
+    },
+    "menuPlayButton": "Play",
+    "@menuPlayButton": {
+        "description": "Isometric CS game text"
+    },
+    "matchScoreYou": "YOU",
+    "@matchScoreYou": {
+        "description": "Isometric CS game text"
+    },
+    "matchScoreEnemy": "ENEMY",
+    "@matchScoreEnemy": {
+        "description": "Isometric CS game text"
+    },
+    "matchRoundLabel": "Round {round}",
+    "@matchRoundLabel": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "round": {
+                "type": "int"
+            }
+        }
+    },
+    "matchOvertimeLabel": "Overtime",
+    "@matchOvertimeLabel": {
+        "description": "Isometric CS game text"
+    },
+    "matchSideAttack": "Attack",
+    "@matchSideAttack": {
+        "description": "Isometric CS game text"
+    },
+    "matchSideDefense": "Defense",
+    "@matchSideDefense": {
+        "description": "Isometric CS game text"
+    },
+    "matchPauseTooltip": "Pause",
+    "@matchPauseTooltip": {
+        "description": "Isometric CS game text"
+    },
+    "matchPausedTitle": "Paused",
+    "@matchPausedTitle": {
+        "description": "Isometric CS game text"
+    },
+    "matchResumeButton": "Resume",
+    "@matchResumeButton": {
+        "description": "Isometric CS game text"
+    },
+    "matchQuitButton": "Leave match",
+    "@matchQuitButton": {
+        "description": "Isometric CS game text"
+    },
+    "matchRoundWon": "Round won",
+    "@matchRoundWon": {
+        "description": "Isometric CS game text"
+    },
+    "matchRoundLost": "Round lost",
+    "@matchRoundLost": {
+        "description": "Isometric CS game text"
+    },
+    "roundReasonElimination": "Team eliminated",
+    "@roundReasonElimination": {
+        "description": "Isometric CS game text"
+    },
+    "roundReasonTime": "Time ran out",
+    "@roundReasonTime": {
+        "description": "Isometric CS game text"
+    },
+    "roundReasonBomb": "The bomb exploded",
+    "@roundReasonBomb": {
+        "description": "Isometric CS game text"
+    },
+    "roundReasonDefuse": "The bomb was defused",
+    "@roundReasonDefuse": {
+        "description": "Isometric CS game text"
+    },
+    "matchHalftimeTitle": "Halftime",
+    "@matchHalftimeTitle": {
+        "description": "Isometric CS game text"
+    },
+    "matchHalftimeNowAttack": "Switching sides: your team attacks now.",
+    "@matchHalftimeNowAttack": {
+        "description": "Isometric CS game text"
+    },
+    "matchHalftimeNowDefense": "Switching sides: your team defends now.",
+    "@matchHalftimeNowDefense": {
+        "description": "Isometric CS game text"
+    },
+    "matchContinueButton": "Continue",
+    "@matchContinueButton": {
+        "description": "Isometric CS game text"
+    },
+    "matchVictoryTitle": "Victory!",
+    "@matchVictoryTitle": {
+        "description": "Isometric CS game text"
+    },
+    "matchDefeatTitle": "Defeat",
+    "@matchDefeatTitle": {
+        "description": "Isometric CS game text"
+    },
+    "matchPlayAgainButton": "Play again",
+    "@matchPlayAgainButton": {
+        "description": "Isometric CS game text"
+    },
+    "matchMenuButton": "Menu",
+    "@matchMenuButton": {
+        "description": "Isometric CS game text"
+    },
+    "matchLoadFailed": "Could not load the game scene.",
+    "@matchLoadFailed": {
+        "description": "Isometric CS game text"
+    },
+    "hudYou": "You",
+    "@hudYou": {
+        "description": "Isometric CS game text"
+    },
+    "hudPlant": "PLANT",
+    "@hudPlant": {
+        "description": "Isometric CS game text"
+    },
+    "hudDefuse": "DEFUSE",
+    "@hudDefuse": {
+        "description": "Isometric CS game text"
+    },
+    "hudPlanting": "Planting the bomb…",
+    "@hudPlanting": {
+        "description": "Isometric CS game text"
+    },
+    "hudDefusing": "Defusing…",
+    "@hudDefusing": {
+        "description": "Isometric CS game text"
+    },
+    "hudFreeze": "Get ready",
+    "@hudFreeze": {
+        "description": "Isometric CS game text"
+    },
+    "hudObjectiveAttack": "Take the bomb to site {site} and plant it",
+    "@hudObjectiveAttack": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "site": {
+                "type": "String"
+            }
+        }
+    },
+    "hudObjectiveAttackSupport": "Support the plant on site {site}",
+    "@hudObjectiveAttackSupport": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "site": {
+                "type": "String"
+            }
+        }
+    },
+    "hudObjectiveDefense": "Defend sites A and B",
+    "@hudObjectiveDefense": {
+        "description": "Isometric CS game text"
+    },
+    "hudObjectiveDefuse": "Bomb on site {site}: defuse it!",
+    "@hudObjectiveDefuse": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "site": {
+                "type": "String"
+            }
+        }
+    },
+    "hudObjectiveProtect": "Protect the bomb on site {site}",
+    "@hudObjectiveProtect": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "site": {
+                "type": "String"
+            }
+        }
+    },
+    "hudBombDropped": "The bomb was dropped! Pick it up",
+    "@hudBombDropped": {
+        "description": "Isometric CS game text"
+    },
+    "hudSpectating": "You died — watching {name}",
+    "@hudSpectating": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "hudReloading": "Reloading",
+    "@hudReloading": {
+        "description": "Isometric CS game text"
+    },
+    "hudBombPlanted": "Bomb planted!",
+    "@hudBombPlanted": {
+        "description": "Isometric CS game text"
+    },
+    "hudRoundOver": "Round over",
+    "@hudRoundOver": {
+        "description": "Isometric CS game text"
+    }
 }

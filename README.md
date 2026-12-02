@@ -43,6 +43,12 @@ To run all unit and widget tests use the following command:
 $ very_good test --coverage --test-randomize-ordering-seed random
 ```
 
+The game scene (`assets/webview/game.js`) has its own Node tests (simulation + scene smoke test):
+
+```sh
+$ node --test test/webview/*.js
+```
+
 To view the generated coverage report you can use [lcov](https://github.com/linux-test-project/lcov).
 
 ```sh

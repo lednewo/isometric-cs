@@ -9,6 +9,8 @@ import 'package:isometric_cs/data/repositories/home_repository_impl.dart';
 import 'package:isometric_cs/domain/interfaces/home_repository.dart';
 import 'package:isometric_cs/presentation/home/view_model/home_cubit.dart';
 import 'package:isometric_cs/presentation/login/view_model/login_cubit.dart';
+import 'package:isometric_cs/presentation/match/view_model/match_cubit.dart';
+import 'package:isometric_cs/presentation/menu/view_model/menu_cubit.dart';
 import 'package:isometric_cs/presentation/paywall/paywall_cubit.dart';
 import 'package:isometric_cs/presentation/splash/view_model/splash_cubit.dart';
 import 'package:dio/dio.dart';
@@ -67,7 +69,9 @@ class AppInjector {
       ..registerFactory<PaywallCubit>(
         () => PaywallCubit(inject()),
       )
-      ..registerFactory<SplashCubit>(SplashCubit.new);
+      ..registerFactory<SplashCubit>(SplashCubit.new)
+      ..registerFactory<MenuCubit>(MenuCubit.new)
+      ..registerFactory<MatchCubit>(MatchCubit.new);
   }
 
   /// Monta o [PurchaseService] com as credenciais das lojas.

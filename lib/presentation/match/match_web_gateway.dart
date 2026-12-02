@@ -1,0 +1,51 @@
+import 'dart:convert';
+
+import 'package:isometric_cs/domain/entities/team_side.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
+/// Único ponto de saída Flutter → JS da cena do jogo
+/// (`assets/webview/game.js`, objeto `window.App`).
+///
+/// Contrato da ponte (mudou um lado, atualize o outro e os testes):
+///
+/// | Sentido      | Nome         | Payload                       |
+/// |--------------|--------------|-------------------------------|
+/// | Flutter → JS | `startRound` | `{roundId, playerSide}`       |
+/// | Flutter → JS | `pause`      | —                             |
+/// | Flutter → JS | `resume`     | —                             |
+/// | Flutter → JS | `setLabels`  | `{chave: texto}` do HUD       |
+/// | JS → Flutter | `ready`      | —                             |
+/// | JS → Flutter | `roundEnded` | `{roundId, winner, reason}`   |
+/// | JS → Flutter | `error`      | `{message}`                   |
+///
+/// `winner`: `attack`/`defense`; `reason`: `elimination`, `time`, `bomb`,
+/// `defuse`. O JS emite `roundEnded` uma única vez por round e o Cubit
+/// ignora `roundId` que não seja o atual.
+class MatchWebGateway {
+  MatchWebGateway(this._controller);
+
+  final WebViewController _controller;
+
+  Future<void> startRound({
+    required int roundId,
+    required TeamSide playerSide,
+  }) => _run('startRound', {
+    'roundId': roundId,
+    'playerSide': playerSide.wireName,
+  });
+
+  Future<void> pause() => _run('pause');
+
+  Future<void> resume() => _run('resume');
+
+  /// Textos do HUD já localizados; `{site}` e `{name}` são preenchidos no JS.
+  Future<void> setLabels(Map<String, String> labels) =>
+      _run('setLabels', labels);
+
+  Future<void> reload() => _controller.reload();
+
+  Future<void> _run(String command, [Map<String, Object?>? payload]) {
+    final arg = payload == null ? '' : jsonEncode(payload);
+    return _controller.runJavaScript('window.App?.$command($arg);');
+  }
+}

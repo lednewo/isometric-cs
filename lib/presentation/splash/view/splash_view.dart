@@ -36,7 +36,7 @@ class _SplashViewState extends State<SplashView> {
           bloc: _cubit,
           listener: (context, state) {
             if (state is SplashLoaded) {
-              context.go(AppRoutes.login);
+              context.go(AppRoutes.menu);
             }
           },
           builder: (context, state) {

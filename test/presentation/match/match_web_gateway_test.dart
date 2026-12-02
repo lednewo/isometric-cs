@@ -1,0 +1,49 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:isometric_cs/domain/entities/team_side.dart';
+import 'package:isometric_cs/presentation/match/match_web_gateway.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
+class MockWebViewController extends Mock implements WebViewController;
+
+void main() {
+  late MockWebViewController controller;
+  late MatchWebGateway gateway;
+
+  setUp(() {
+    controller = MockWebViewController();
+    when(() => controller.runJavaScript(any())).thenAnswer((_) async {});
+    when(() => controller.reload()).thenAnswer((_) async {});
+    gateway = MatchWebGateway(controller);
+  });
+
+  test('startRound serializa id e lado', () async {
+    await gateway.startRound(roundId: 3, playerSide: TeamSide.defense);
+    verify(
+      () => controller.runJavaScript(
+        'window.App?.startRound({"roundId":3,"playerSide":"defense"});',
+      ),
+    ).called(1);
+  });
+
+  test('pause e resume sem payload', () async {
+    await gateway.pause();
+    await gateway.resume();
+    verify(() => controller.runJavaScript('window.App?.pause();')).called(1);
+    verify(() => controller.runJavaScript('window.App?.resume();')).called(1);
+  });
+
+  test('setLabels escapa aspas e quebras de linha', () async {
+    await gateway.setLabels({'plant': 'Diz "oi"\n</script>'});
+    verify(
+      () => controller.runJavaScript(
+        r'window.App?.setLabels({"plant":"Diz \"oi\"\n</script>"});',
+      ),
+    ).called(1);
+  });
+
+  test('reload delega ao controller', () async {
+    await gateway.reload();
+    verify(() => controller.reload()).called(1);
+  });
+}
