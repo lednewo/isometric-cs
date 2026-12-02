@@ -3418,114 +3418,182 @@ function formatTime(t) {
 }
 
 // ── Minimapa ────────────────────────────────────────────────────────
-// Visto na mesma rotação da câmera (o mapa fica em losango): "para cima"
-// no minimapa é "para cima" na tela. Seta verde = você; setas azuis = os
-// aliados vivos; bomba: o ataque vê sempre, a defesa só depois de plantada.
-// Círculo em volta de você = o alcance em que os inimigos ouvem seus passos.
+// Um pedaço do mapa em volta de quem a câmera segue, que anda junto com
+// você (você fica sempre no meio). Desenhado na mesma vista isométrica do
+// jogo, achatado e com as paredes em pé, para ler como a cena.
+// Seta verde = você; setas azuis = aliados vivos; bomba: o ataque vê
+// sempre, a defesa só depois de plantada. Círculo (elipse) em volta de
+// você = alcance em que os inimigos ouvem seus passos.
 let minimapBase = null;
 let minimapAt = 0;
-const MINI = { size: 150, pad: 6 };
+const MINI = {
+  size: 150, // lado do minimapa na tela (px)
+  scale: 6, // px por metro, ao longo da diagonal (≈ 25 m de mapa à vista)
+  tilt: 0.62, // achatamento vertical da vista isométrica
+  wallH: 0.55, // altura das paredes (m): baixa, para o chão aparecer
+  res: 2, // resolução do desenho (tela retina)
+  margin: 6,
+  ox: 0, // deslocamento da vista (centro em quem a câmera segue)
+  oy: 0,
+};
 
-function miniPoint(x, y) {
-  const w = world;
-  const span = (w.width + w.height) / Math.SQRT2;
-  const k = (MINI.size - 2 * MINI.pad) / span;
+/** Ponto do mundo no desenho do mapa inteiro (minimapBase), em px. */
+function miniBasePoint(x, y, h = 0) {
   return {
-    x: MINI.pad + ((x - y) / Math.SQRT2 + w.height / Math.SQRT2) * k,
-    y: MINI.pad + ((x + y) / Math.SQRT2) * k,
-    k,
+    x: MINI.margin + ((x - y) / Math.SQRT2 + world.height / Math.SQRT2) * MINI.scale,
+    y: MINI.margin + (MINI.wallH * MINI.scale) + ((x + y) / Math.SQRT2) * MINI.scale * MINI.tilt - h * MINI.scale,
   };
 }
 
+/** Ponto do mundo no minimapa da tela (já com a vista centrada). */
+function miniPoint(x, y) {
+  const b = miniBasePoint(x, y);
+  return { x: b.x - MINI.ox, y: b.y - MINI.oy };
+}
+
 function buildMinimapBase() {
+  const span = (world.width + world.height) / Math.SQRT2 * MINI.scale;
   const c = document.createElement('canvas');
-  c.width = c.height = MINI.size * 2;
+  const w = span + 2 * MINI.margin;
+  const h = span * MINI.tilt + MINI.wallH * MINI.scale + 2 * MINI.margin;
+  c.width = Math.ceil(w * MINI.res);
+  c.height = Math.ceil(h * MINI.res);
   const g = c.getContext('2d');
-  g.scale(2, 2);
-  const corner = (x, y) => miniPoint(x, y);
+  g.scale(MINI.res, MINI.res);
+  const solidAt = (x, y) => isSolidTile(world, x, y);
+  const quad = (pts, fill) => {
+    g.beginPath();
+    g.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y);
+    g.closePath();
+    g.fillStyle = fill; g.fill();
+    g.lineWidth = 0.6; g.strokeStyle = fill; g.stroke(); // sem frestas
+  };
+  // Chão.
   for (let ty = 0; ty < world.height; ty++) {
     for (let tx = 0; tx < world.width; tx++) {
+      if (solidAt(tx, ty)) continue;
       const ch = world.rows[ty][tx];
-      const solid = world.solid[ty * world.width + tx] === 1;
-      if (solid && ch === '#') continue; // parede de fora: transparente
-      g.fillStyle = solid ? '#3a4250' : ch === 'A' || ch === 'B' ? '#6b3a2a' : '#8b95a3';
-      const a = corner(tx, ty); const b = corner(tx + 1, ty); const d = corner(tx + 1, ty + 1); const e = corner(tx, ty + 1);
-      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(d.x, d.y); g.lineTo(e.x, e.y); g.closePath();
-      g.fill();
-      g.lineWidth = 0.6; g.strokeStyle = g.fillStyle; g.stroke(); // sem frestas entre os tiles
+      quad([miniBasePoint(tx, ty), miniBasePoint(tx + 1, ty), miniBasePoint(tx + 1, ty + 1), miniBasePoint(tx, ty + 1)],
+        ch === 'A' || ch === 'B' ? '#8a5034' : '#4a5361');
     }
   }
-  g.font = '700 10px "Chakra Petch", sans-serif';
+  // Paredes em pé, de trás para a frente (a câmera olha de +x,+y). Só as
+  // que encostam no chão: o miolo das paredes de fora fica vazio.
+  const walls = [];
+  for (let ty = 0; ty < world.height; ty++) {
+    for (let tx = 0; tx < world.width; tx++) {
+      if (!solidAt(tx, ty)) continue;
+      let edge = false;
+      for (let dy = -1; dy <= 1 && !edge; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = tx + dx; const ny = ty + dy;
+          if (nx >= 0 && ny >= 0 && nx < world.width && ny < world.height && !solidAt(nx, ny)) { edge = true; break; }
+        }
+      }
+      if (edge) walls.push({ tx, ty });
+    }
+  }
+  walls.sort((a, b) => a.tx + a.ty - (b.tx + b.ty) || a.tx - b.tx);
+  const H = MINI.wallH;
+  for (const { tx, ty } of walls) {
+    const crate = world.rows[ty][tx] !== '#';
+    const hh = crate ? H * 0.6 : H;
+    const p = (x, y, z) => miniBasePoint(x, y, z);
+    // Face +x (direita, de frente para a câmera) e face +y (esquerda).
+    quad([p(tx + 1, ty, 0), p(tx + 1, ty + 1, 0), p(tx + 1, ty + 1, hh), p(tx + 1, ty, hh)], crate ? '#5c4630' : '#56606e');
+    quad([p(tx, ty + 1, 0), p(tx + 1, ty + 1, 0), p(tx + 1, ty + 1, hh), p(tx, ty + 1, hh)], crate ? '#4a3826' : '#454e5b');
+    quad([p(tx, ty, hh), p(tx + 1, ty, hh), p(tx + 1, ty + 1, hh), p(tx, ty + 1, hh)], crate ? '#a07b4c' : '#8a96a6');
+  }
+  // Letras dos bomb sites.
+  g.font = '700 11px "Chakra Petch", sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const site of ['A', 'B']) {
     const tiles = world.sites[site];
     if (!tiles.length) continue;
-    const cx = tiles.reduce((s, t) => s + t.x + 0.5, 0) / tiles.length;
-    const cy = tiles.reduce((s, t) => s + t.y + 0.5, 0) / tiles.length;
-    const pt = miniPoint(cx, cy);
-    g.fillStyle = '#ffd9c8';
-    g.fillText(site, pt.x, pt.y);
+    const cx = tiles.reduce((sum, t) => sum + t.x + 0.5, 0) / tiles.length;
+    const cy = tiles.reduce((sum, t) => sum + t.y + 0.5, 0) / tiles.length;
+    const pt = miniBasePoint(cx, cy);
+    g.lineWidth = 3; g.strokeStyle = '#0b0d10cc'; g.strokeText(site, pt.x, pt.y);
+    g.fillStyle = '#ffd9c8'; g.fillText(site, pt.x, pt.y);
   }
   return c;
 }
 
-function miniArrow(g, a, color) {
+/** Seta de um agente, deitada no chão da vista isométrica. */
+function miniArrow(g, a, color, big) {
   const pt = miniPoint(a.x, a.y);
-  // Direção do mundo para a tela (mesma rotação do mapa).
   const dx = (Math.cos(a.angle) - Math.sin(a.angle)) / Math.SQRT2;
-  const dy = (Math.cos(a.angle) + Math.sin(a.angle)) / Math.SQRT2;
-  const ang = Math.atan2(dy, dx);
+  const dy = ((Math.cos(a.angle) + Math.sin(a.angle)) / Math.SQRT2) * MINI.tilt;
+  const s = big ? 1.25 : 1;
   g.save();
   g.translate(pt.x, pt.y);
-  g.rotate(ang);
+  // Sombra no chão: dá volume à seta.
+  g.beginPath(); g.ellipse(0, 1.5, 5 * s, 5 * s * MINI.tilt, 0, 0, Math.PI * 2);
+  g.fillStyle = '#0006'; g.fill();
+  g.rotate(Math.atan2(dy, dx));
+  g.scale(s, s);
   g.beginPath();
-  g.moveTo(6, 0); g.lineTo(-4, -4.2); g.lineTo(-1.8, 0); g.lineTo(-4, 4.2); g.closePath();
+  g.moveTo(6.5, 0); g.lineTo(-4.5, -4.6); g.lineTo(-2, 0); g.lineTo(-4.5, 4.6); g.closePath();
   g.fillStyle = color; g.fill();
-  g.lineWidth = 1; g.strokeStyle = '#0b0d10'; g.stroke();
+  g.lineWidth = 1.2; g.lineJoin = 'round'; g.strokeStyle = '#0b0d10'; g.stroke();
   g.restore();
 }
 
 function drawMinimap(now) {
   const el = hud.minimap;
   if (!el || !round || !world) return;
-  if (now - minimapAt < 66) return; // ~15 quadros por segundo bastam
+  if (now - minimapAt < 50) return; // ~20 quadros por segundo bastam
   minimapAt = now;
   if (!minimapBase) minimapBase = buildMinimapBase();
-  if (el.width !== MINI.size * 2) { el.width = el.height = MINI.size * 2; }
+  const S = MINI.size;
+  if (el.width !== S * MINI.res) { el.width = el.height = S * MINI.res; }
   const g = el.getContext('2d');
-  g.setTransform(2, 0, 0, 2, 0, 0);
-  g.clearRect(0, 0, MINI.size, MINI.size);
-  g.drawImage(minimapBase, 0, 0, MINI.size, MINI.size);
+  g.setTransform(MINI.res, 0, 0, MINI.res, 0, 0);
+  g.clearRect(0, 0, S, S);
   const player = round.agents.find((a) => a.isPlayer);
+  const focus = focusAgent() || player;
+  // A vista anda com você: quem a câmera segue fica no meio.
+  if (focus) {
+    const c = miniBasePoint(focus.x, focus.y);
+    MINI.ox = c.x - S / 2;
+    MINI.oy = c.y - S / 2;
+  }
+  g.drawImage(minimapBase, -MINI.ox, -MINI.oy, minimapBase.width / MINI.res, minimapBase.height / MINI.res);
   const side = player ? player.team : round.playerSide;
-  // Passos: enquanto você faz barulho, o círculo mostra até onde se ouve.
+  // Passos: enquanto você faz barulho, a elipse mostra até onde se ouve.
   if (player && player.alive && player.lastStepAt != null && round.elapsed - player.lastStepAt < 0.6) {
     const pt = miniPoint(player.x, player.y);
     const fade = 1 - (round.elapsed - player.lastStepAt) / 0.6;
+    const r = CONFIG.stepHearRange * MINI.scale;
     g.beginPath();
-    g.arc(pt.x, pt.y, CONFIG.stepHearRange * pt.k, 0, Math.PI * 2);
-    g.fillStyle = `rgba(255, 90, 78, ${0.12 * fade})`; g.fill();
-    g.lineWidth = 1.5; g.strokeStyle = `rgba(255, 90, 78, ${0.85 * fade})`; g.stroke();
+    g.ellipse(pt.x, pt.y, r, r * MINI.tilt, 0, 0, Math.PI * 2);
+    g.fillStyle = `rgba(255, 90, 78, ${0.14 * fade})`; g.fill();
+    g.lineWidth = 1.5; g.strokeStyle = `rgba(255, 90, 78, ${0.9 * fade})`; g.stroke();
   }
   // Bomba: o ataque sabe onde está; a defesa só vê depois de plantada.
   const bomb = round.bomb;
   if (bomb.state !== 'none' && bomb.state !== 'exploded' && (side === 'attack' || bomb.state === 'planted' || bomb.state === 'defused')) {
     const carrier = bomb.state === 'carried' ? round.agents.find((a) => a.id === bomb.carrierId) : null;
-    const bx = carrier ? carrier.x : bomb.x;
-    const by = carrier ? carrier.y : bomb.y;
-    const pt = miniPoint(bx, by);
+    const pt = miniPoint(carrier ? carrier.x : bomb.x, carrier ? carrier.y : bomb.y);
     const blink = bomb.state === 'planted' ? 0.55 + 0.45 * Math.sin(now / 140) : 1;
-    g.save(); g.translate(pt.x, pt.y + (carrier ? -7 : 0)); g.rotate(Math.PI / 4);
+    g.save(); g.translate(pt.x, pt.y - (carrier ? 9 : 2)); g.scale(1, 0.85); g.rotate(Math.PI / 4);
     g.fillStyle = bomb.state === 'defused' ? '#3fd0c9' : `rgba(255, 70, 60, ${blink})`;
-    g.fillRect(-3.2, -3.2, 6.4, 6.4);
-    g.lineWidth = 1; g.strokeStyle = '#0b0d10'; g.strokeRect(-3.2, -3.2, 6.4, 6.4);
+    g.fillRect(-3.6, -3.6, 7.2, 7.2);
+    g.lineWidth = 1.2; g.strokeStyle = '#0b0d10'; g.strokeRect(-3.6, -3.6, 7.2, 7.2);
     g.restore();
   }
   for (const a of round.agents) {
     if (!a.alive || a.isPlayer || a.dummy || a.team !== side) continue;
-    miniArrow(g, a, '#4aa8ff');
+    miniArrow(g, a, '#4aa8ff', false);
   }
-  if (player && player.alive) miniArrow(g, player, '#3ee06b');
+  if (player && player.alive) miniArrow(g, player, '#3ee06b', true);
+  // Borda escurecida: o mapa "some" nas bordas em vez de cortar seco.
+  const fadeEdge = g.createRadialGradient(S / 2, S / 2, S * 0.36, S / 2, S / 2, S * 0.74);
+  fadeEdge.addColorStop(0, 'rgba(11,13,16,0)');
+  fadeEdge.addColorStop(1, 'rgba(11,13,16,0.85)');
+  g.fillStyle = fadeEdge;
+  g.fillRect(0, 0, S, S);
 }
 
 function updateHud() {

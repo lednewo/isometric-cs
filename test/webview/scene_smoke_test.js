@@ -204,23 +204,28 @@ test('minimapa: setas do time, bomba para o ataque e círculo dos passos', () =>
   s.App.startRound({ roundId: 2, playerSide: 'attack' });
   s.pump(30);
   const out = s.run(`(() => {
-    const calls = { arc: 0, fill: 0 };
+    const calls = { ellipse: 0, fill: 0 };
     const g = hud.minimap.getContext('2d');
-    g.arc = () => { calls.arc++; };
+    g.ellipse = () => { calls.ellipse++; };
     g.fill = () => { calls.fill++; };
     const me = round.agents.find((a) => a.isPlayer);
     me.alive = true;
     me.lastStepAt = null;
     minimapAt = -1e9; drawMinimap(1e9);
-    const quiet = calls.arc;
+    const quiet = calls.ellipse;
     me.lastStepAt = round.elapsed;
+    calls.ellipse = 0;
     minimapAt = -1e9; drawMinimap(2e9);
     const allies = round.agents.filter((a) => a.alive && a.team === me.team && !a.isPlayer).length;
-    return { quiet, noisy: calls.arc, fills: calls.fill, allies, base: !!minimapBase };
+    const c = miniPoint(me.x, me.y);
+    return { quiet, noisy: calls.ellipse, fills: calls.fill, allies, base: !!minimapBase, cx: c.x, cy: c.y };
   })()`);
   assert.equal(out.base, true);
-  assert.equal(out.quiet, 0, 'parado: sem círculo');
-  assert.equal(out.noisy, 1, 'fazendo barulho: um círculo');
+  // Uma sombra por seta (aliados + você); fazendo barulho, mais a elipse dos passos.
+  assert.equal(out.quiet, out.allies + 1, 'parado: só as sombras das setas');
+  assert.equal(out.noisy, out.allies + 2, 'fazendo barulho: mais a elipse dos passos');
+  // O minimapa anda com você: sua seta fica no meio.
+  assert.ok(Math.abs(out.cx - 75) < 0.01 && Math.abs(out.cy - 75) < 0.01, `centro ${out.cx},${out.cy}`);
   // Setas dos aliados + a sua + a bomba (o ataque vê) + o círculo.
   assert.ok(out.fills >= out.allies + 1, 'fills: ' + out.fills);
   // Shift anda sem som.
