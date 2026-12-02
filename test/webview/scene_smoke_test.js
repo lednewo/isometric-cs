@@ -204,3 +204,22 @@ test('placar abre, lista os 10 jogadores e zera na partida nova', () => {
   assert.equal(s.run("matchStats['ally:0'].k"), 0);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
+
+test('dedo no joystick quando o round vira continua andando no round seguinte', () => {
+  const s = loadScene();
+  const touch = (x, y, buttons = 1, id = 7) =>
+    `({ pointerType: 'touch', pointerId: ${id}, clientX: ${x}, clientY: ${y}, buttons: ${buttons}, preventDefault() {} })`;
+  s.App.startRound({ roundId: 1, playerSide: 'defense', matchRound: 6 });
+  s.run(`onPointerDown(${touch(100, 300)})`);
+  // Round vira com o dedo ainda na tela: o startRound solta os toques.
+  s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 7 });
+  assert.equal(s.run('input.pointers.size'), 0);
+  s.run(`onPointerMove(${touch(102, 300)})`);
+  s.run(`onPointerMove(${touch(160, 300)})`);
+  assert.equal(s.run('input.pointers.size'), 1);
+  const move = s.run('readInput().move');
+  assert.ok(Math.hypot(move.x, move.y) > 0.5, 'o joystick deveria voltar a mover');
+  // Mouse sem botão apertado não vira toque.
+  s.run(`onPointerMove(${touch(10, 10, 0, 8)})`);
+  assert.equal(s.run('input.pointers.size'), 1);
+});

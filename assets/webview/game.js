@@ -1542,7 +1542,13 @@ function onPointerMove(e) {
     return;
   }
   const p = input.pointers.get(e.pointerId);
-  if (!p) return;
+  if (!p) {
+    // Dedo que já estava na tela quando o round virou (o clearInput do
+    // startRound o soltou): volta a valer como um toque novo, de onde está.
+    // Sem isso o jogador ficava parado até tirar o dedo e tocar de novo.
+    if (round && !paused && e.buttons !== 0) onPointerDown(e);
+    return;
+  }
   let dx = e.clientX - p.ox;
   let dy = e.clientY - p.oy;
   const d = Math.hypot(dx, dy);
