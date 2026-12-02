@@ -80,17 +80,17 @@ const AGENT_NAMES = { faisca: 'Faísca', arpao: 'Arpão', aurora: 'Aurora', nevo
 // interval = 1 / cadência; pellets > 1 = escopeta (dano por bago).
 const WEAPONS = Object.freeze({
   // Sparrow e Wasp trocaram os status: a Wasp é mais cara, então é a mais forte.
-  sparrow: { name: 'Sparrow', cat: 'pistol', price: 0, damage: 18, interval: 0.111, range: 8, mag: 15, reload: 1.5, spread: 0.06, tier: 0 },
-  wasp: { name: 'Wasp', cat: 'pistol', price: 450, damage: 26, interval: 0.25, range: 10, mag: 12, reload: 1.5, spread: 0.03, tier: 1 },
-  deadeye: { name: 'Deadeye', cat: 'pistol', price: 800, damage: 55, interval: 0.625, range: 16, mag: 6, reload: 2, spread: 0.02, tier: 2 },
-  rattler: { name: 'Rattler', cat: 'smg', price: 950, damage: 22, interval: 0.083, range: 9, mag: 20, reload: 2, spread: 0.05, tier: 3 },
-  hurricane: { name: 'Hurricane', cat: 'smg', price: 1600, damage: 25, interval: 0.077, range: 12, mag: 30, reload: 2.2, spread: 0.04, tier: 4 },
-  warden: { name: 'Warden', cat: 'rifle', price: 2200, damage: 40, interval: 0.222, range: 20, mag: 20, reload: 2.2, spread: 0.02, tier: 5 },
-  tempest: { name: 'Tempest', cat: 'rifle', price: 2900, damage: 36, interval: 0.111, range: 18, mag: 25, reload: 2.4, spread: 0.035, tier: 6 },
-  mule: { name: 'Mule', cat: 'shotgun', price: 900, damage: 9, pellets: 12, interval: 0.91, range: 5, mag: 5, reload: 2.5, spread: 0.22, tier: 2 },
-  thunder: { name: 'Thunder', cat: 'shotgun', price: 1850, damage: 7, pellets: 10, interval: 0.333, range: 6, mag: 7, reload: 2.5, spread: 0.2, tier: 4 },
-  falcon: { name: 'Falcon', cat: 'sniper', price: 1100, damage: 50, interval: 1, range: 30, mag: 5, reload: 2.5, spread: 0.008, tier: 3 },
-  leviathan: { name: 'Leviathan', cat: 'sniper', price: 4700, damage: 150, interval: 1.67, range: 60, mag: 5, reload: 3, spread: 0.005, tier: 6 },
+  sparrow: { name: 'Sparrow', cat: 'pistol', price: 0, damage: 18, interval: 0.111, range: 8, mag: 15, reload: 1.5, spread: 0.06, moveSpread: 1, tier: 0 },
+  wasp: { name: 'Wasp', cat: 'pistol', price: 450, damage: 26, interval: 0.25, range: 10, mag: 12, reload: 1.5, spread: 0.03, moveSpread: 1, tier: 1 },
+  deadeye: { name: 'Deadeye', cat: 'pistol', price: 800, damage: 55, interval: 0.625, range: 16, mag: 6, reload: 2, spread: 0.02, moveSpread: 1, tier: 2 },
+  rattler: { name: 'Rattler', cat: 'smg', price: 950, damage: 22, interval: 0.083, range: 9, mag: 20, reload: 2, spread: 0.05, moveSpread: 1, tier: 3 },
+  hurricane: { name: 'Hurricane', cat: 'smg', price: 1600, damage: 25, interval: 0.077, range: 12, mag: 30, reload: 2.2, spread: 0.04, moveSpread: 1, tier: 4 },
+  warden: { name: 'Warden', cat: 'rifle', price: 2200, damage: 40, interval: 0.222, range: 20, mag: 20, reload: 2.2, spread: 0.02, moveSpread: 1, tier: 5 },
+  tempest: { name: 'Tempest', cat: 'rifle', price: 2900, damage: 36, interval: 0.111, range: 18, mag: 25, reload: 2.4, spread: 0.035, moveSpread: 1, tier: 6 },
+  mule: { name: 'Mule', cat: 'shotgun', price: 900, damage: 9, pellets: 12, interval: 0.91, range: 5, mag: 5, reload: 2.5, spread: 0.22, moveSpread: 1, tier: 2 },
+  thunder: { name: 'Thunder', cat: 'shotgun', price: 1850, damage: 7, pellets: 10, interval: 0.333, range: 6, mag: 7, reload: 2.5, spread: 0.2, moveSpread: 1, tier: 4 },
+  falcon: { name: 'Falcon', cat: 'sniper', price: 1100, damage: 50, interval: 1, range: 30, mag: 5, reload: 2.5, spread: 0.008, moveSpread: 1, tier: 3 },
+  leviathan: { name: 'Leviathan', cat: 'sniper', price: 4700, damage: 150, interval: 1.67, range: 60, mag: 5, reload: 3, spread: 0.005, moveSpread: 1, tier: 6 },
 });
 // Coletes: absorvem o dano antes da vida.
 const ARMORS = Object.freeze({
@@ -1402,9 +1402,11 @@ function tryFire(world, round, a, rng, spread) {
   const w = weaponOf(a);
   a.ammo--;
   a.cooldown = w.interval;
+  // Desvio da arma × multiplicador de espalhamento quando o atirador anda.
+  const dev = spread + w.spread * (a.moving ? (w.moveSpread || 1) : 1);
   // Escopeta: vários bagos, cada um com o próprio desvio.
   for (let i = 0; i < (w.pellets || 1); i++) {
-    const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * (spread + w.spread));
+    const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * dev);
     if (i < 3) {
       round.events.push({
         type: 'shot', team: a.team, shooterId: a.id, x0: a.x, y0: a.y,
