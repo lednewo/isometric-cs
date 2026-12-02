@@ -82,9 +82,11 @@ function loadScene() {
     setSize() {}
     render() {}
   };
+  vm.runInContext(fs.readFileSync(path.join(root, 'agent_models.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(root, 'game.js'), 'utf8'), context);
   return {
     sent,
+    run: (code) => vm.runInContext(code, context),
     App: context.window.App,
     pump(frames) {
       for (let i = 0; i < frames && rafCallback; i++) {
@@ -135,4 +137,29 @@ test('startRound com payload inválido é ignorado', () => {
   s.App.startRound(null);
   s.pump(2000);
   assert.equal(s.sent.filter((m) => m.type === 'roundEnded').length, 0);
+});
+
+test('modelo da Faísca monta e anima a caminhada', () => {
+  const s = loadScene();
+  const info = s.run(`(() => {
+    const m = AgentModels.faisca();
+    const box = new THREE.Box3().setFromObject(m);
+    const legs = m.userData.legs;
+    const before = legs.map((l) => l.rotation.x);
+    m.userData.animate(0.1, 3, true);
+    const after = legs.map((l) => l.rotation.x);
+    return { height: box.max.y - box.min.y, minY: box.min.y, legs: legs.length, moved: after.some((v, i) => v !== before[i]), pack: !!m.userData.pack };
+  })()`);
+  assert.ok(info.height > 0.9 && info.height < 1.4, 'altura ' + info.height);
+  assert.ok(Math.abs(info.minY) < 0.08, 'pés no chão: ' + info.minY);
+  assert.equal(info.legs, 2);
+  assert.ok(info.moved, 'as pernas deveriam se mexer ao andar');
+  assert.ok(info.pack);
+});
+
+test('round com o jogador andando usa a Faísca sem erro', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 2, playerSide: 'attack' });
+  s.pump(200);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

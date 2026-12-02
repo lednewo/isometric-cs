@@ -15,6 +15,7 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 **App Flutter que hospeda uma cena Three.js numa WebView**, seguindo a receita de [`docs/guia-flutter-threejs-webview.md`](guia-flutter-threejs-webview.md):
 
 - **JS = mecanismo do round.** `assets/webview/game.js` é dono de tudo dentro de um round: mapa, movimento, colisão, tiro, vida, bots (A*, visão, reação), bomba, cronômetros, HUD do round e controles de toque. O loop quente nunca cruza a ponte.
+- **Modelos 3D dos agentes** ficam em `assets/webview/agent_models.js` (script clássico carregado antes do `game.js`, expõe `AgentModels`). Hoje o jogador usa a **Faísca** (low-poly com sombreamento em 3 tons, contorno e animação de caminhada/respiração); os bots seguem com o boneco genérico. A animação é só visual: o `game.js` mede a velocidade pelo deslocamento do agente, sem mexer na simulação.
 - **Flutter = política da partida.** Placar, troca de lados, prorrogação, menus, pausa, textos localizados e navegação. Entidade `MatchProgress` (`lib/domain/entities/`) + `MatchCubit` (`lib/presentation/match/view_model/`).
 
 ### Ponte (contrato)

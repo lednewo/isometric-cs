@@ -799,6 +799,7 @@ const tracers = [];
 let bombMesh = null;
 let explosionMesh = null;
 let playerRing = null;
+let playerModel = null; // modelo 3D do agente do jogador (agent_models.js)
 const raycaster = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null;
 const groundPlane = typeof THREE !== 'undefined' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) : null;
 
@@ -999,6 +1000,12 @@ function initializeScene() {
   buildMap();
   for (let i = 0; i < 10; i++) agentMeshes.push(createAgentMesh());
   agentMeshes.forEach((m) => { m.visible = false; });
+  // O jogador joga com a Faísca; os bots seguem com o boneco genérico.
+  if (typeof AgentModels !== 'undefined') {
+    playerModel = AgentModels.faisca();
+    playerModel.visible = false;
+    scene.add(playerModel);
+  }
   bombMesh = new THREE.Mesh(
     new THREE.BoxGeometry(0.36, 0.18, 0.26),
     new THREE.MeshLambertMaterial({ color: 0xc0392b, emissive: 0x000000 }),
@@ -1186,15 +1193,28 @@ function syncScene(dt) {
   }
   if (!round) return;
   const myTeam = round.playerSide;
+  if (playerModel) playerModel.visible = false;
   round.agents.forEach((a, i) => {
-    const m = agentMeshes[i];
+    let m = agentMeshes[i];
+    if (a.isPlayer && playerModel) {
+      m.visible = false;
+      m = playerModel;
+    }
     const visible = a.team === myTeam || !a.alive || visibleToTeam(world, round, myTeam, a);
     m.visible = visible;
     if (!visible) return;
     m.position.set(a.x, a.alive ? 0 : 0.15, a.y);
     m.rotation.set(a.alive ? 0 : Math.PI / 2, Math.PI / 2 - a.angle, 0, 'YXZ');
-    m.userData.bodyMat.color.setHex(a.alive ? COLORS[a.team] : 0x4a4a4a);
+    if (m.userData.bodyMat) m.userData.bodyMat.color.setHex(a.alive ? COLORS[a.team] : 0x4a4a4a);
     m.userData.pack.visible = a.alive && a.hasBomb;
+    if (m.userData.animate) {
+      // Velocidade medida pelo deslocamento: anima a caminhada sem tocar na simulação.
+      const prev = m.userData.prev || (m.userData.prev = { x: a.x, y: a.y });
+      const dist = Math.hypot(a.x - prev.x, a.y - prev.y);
+      const speed = dt > 0 && dist < 1 ? dist / dt : 0;
+      prev.x = a.x; prev.y = a.y;
+      m.userData.animate(dt, speed, a.alive);
+    }
   });
   const player = round.agents.find((a) => a.isPlayer);
   playerRing.visible = !!player && player.alive;
