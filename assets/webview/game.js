@@ -12,7 +12,9 @@
 // ════════════════════════════════════════════════════════════════════
 
 const CONFIG = Object.freeze({
-  freezeTime: 4,
+  // Fase de compra antes de cada round (parado no spawn, loja aberta).
+  freezeTime: 15,
+  firstFreezeTime: 20,
   roundTime: 100,
   bombTime: 40,
   plantTime: 3,
@@ -27,17 +29,12 @@ const CONFIG = Object.freeze({
   playerSpeed: 3.4,
   botSpeed: 3.1,
   hp: 100,
-  damage: 26,
-  fireInterval: 0.12,
-  magSize: 25,
-  reloadTime: 2,
-  range: 18,
   viewRange: 16,
   botFov: 1.9,
   botReaction: 0.45,
   botTurnRate: 7,
   botSpread: 0.075,
-  playerSpread: 0.03,
+  playerSpread: 0, // o desvio da arma (WEAPONS.spread) soma em cima
   moveSpreadBonus: 0.05,
   aimAssist: 0.16,
   intelTtl: 8,
@@ -63,6 +60,30 @@ const SQUAD_NAMES = {
   enemy: ['Urso', 'Cobra', 'Gavião', 'Pantera', 'Touro'],
 };
 const AGENT_NAMES = { faisca: 'Faísca', arpao: 'Arpão', aurora: 'Aurora', nevoa: 'Névoa', ferrolho: 'Ferrolho' };
+
+// ── Arsenal (loja) ─────────────────────────────────────────────────
+// Números da página do arsenal; o balanceamento fino vem depois.
+// interval = 1 / cadência; pellets > 1 = escopeta (dano por bago).
+const WEAPONS = Object.freeze({
+  sparrow: { name: 'Sparrow', cat: 'pistol', price: 0, damage: 26, interval: 0.25, range: 10, mag: 12, reload: 1.5, spread: 0.03, tier: 0 },
+  wasp: { name: 'Wasp', cat: 'pistol', price: 450, damage: 18, interval: 0.111, range: 8, mag: 15, reload: 1.5, spread: 0.06, tier: 1 },
+  deadeye: { name: 'Deadeye', cat: 'pistol', price: 800, damage: 55, interval: 0.625, range: 16, mag: 6, reload: 2, spread: 0.02, tier: 2 },
+  rattler: { name: 'Rattler', cat: 'smg', price: 950, damage: 22, interval: 0.083, range: 9, mag: 20, reload: 2, spread: 0.05, tier: 3 },
+  hurricane: { name: 'Hurricane', cat: 'smg', price: 1600, damage: 25, interval: 0.077, range: 12, mag: 30, reload: 2.2, spread: 0.04, tier: 4 },
+  warden: { name: 'Warden', cat: 'rifle', price: 2200, damage: 40, interval: 0.222, range: 20, mag: 20, reload: 2.2, spread: 0.02, tier: 5 },
+  tempest: { name: 'Tempest', cat: 'rifle', price: 2900, damage: 36, interval: 0.111, range: 18, mag: 25, reload: 2.4, spread: 0.035, tier: 6 },
+  mule: { name: 'Mule', cat: 'shotgun', price: 900, damage: 9, pellets: 12, interval: 0.91, range: 5, mag: 5, reload: 2.5, spread: 0.22, tier: 2 },
+  thunder: { name: 'Thunder', cat: 'shotgun', price: 1850, damage: 7, pellets: 10, interval: 0.333, range: 6, mag: 7, reload: 2.5, spread: 0.2, tier: 4 },
+  falcon: { name: 'Falcon', cat: 'sniper', price: 1100, damage: 85, interval: 1, range: 30, mag: 5, reload: 2.5, spread: 0.008, tier: 3 },
+  leviathan: { name: 'Leviathan', cat: 'sniper', price: 4700, damage: 150, interval: 1.67, range: 60, mag: 5, reload: 3, spread: 0.005, tier: 6 },
+});
+// Coletes: absorvem o dano antes da vida.
+const ARMORS = Object.freeze({
+  lightarmor: { price: 500, value: 50 },
+  heavyarmor: { price: 1000, value: 100 },
+});
+const DEFAULT_WEAPON = 'sparrow';
+const weaponOf = (a) => WEAPONS[a.weapon] || WEAPONS[DEFAULT_WEAPON];
 
 // ── Mapa ───────────────────────────────────────────────────────────
 // Uma grade de tiles é a única fonte da verdade: gera a malha, a colisão,
@@ -300,7 +321,8 @@ function pick(list, rng) {
   return list[Math.floor(rng() * list.length)];
 }
 
-function createAgent(id, team, tile, isPlayer, name, kind, squad, slot) {
+function createAgent(id, team, tile, isPlayer, name, kind, squad, slot, loadout) {
+  const weapon = loadout && WEAPONS[loadout.weapon] ? loadout.weapon : DEFAULT_WEAPON;
   return {
     id,
     team,
@@ -316,8 +338,12 @@ function createAgent(id, team, tile, isPlayer, name, kind, squad, slot) {
     y: tile.y + 0.5,
     angle: Math.atan2(MAP_H / 2 - tile.y, MAP_W / 2 - tile.x),
     hp: CONFIG.hp,
+    armor: loadout && loadout.armor > 0 ? loadout.armor : 0,
+    weapon,
+    // O que foi comprado neste round (para vender de volta na fase de compra).
+    bought: { weapon: null, armor: null },
     alive: true,
-    ammo: CONFIG.magSize,
+    ammo: WEAPONS[weapon].mag,
     reload: 0,
     cooldown: 0,
     hasBomb: false,
@@ -345,7 +371,8 @@ function teamKinds(first, squadIndex) {
 }
 
 /**
- * Cria um round novo. `options`: { id, playerSide, playerAgent, rng }.
+ * Cria um round novo. `options`: { id, playerSide, playerAgent, rng,
+ * freeze (s de fase de compra), loadouts ({'esquadrão:vaga': {weapon, armor}}) }.
  * Ids dos agentes = índice em `agents` (0–4 ataque, 5–9 defesa).
  */
 function createRound(world, options) {
@@ -362,7 +389,8 @@ function createRound(world, options) {
       // playerSide null = só bots (testes e simulação).
       const isPlayer = team === options.playerSide && i === 0;
       const name = isPlayer ? options.playerName || 'Você' : names[i];
-      agents.push(createAgent(agents.length, team, tile, isPlayer, name, kinds[i], squad, i));
+      const loadout = options.loadouts && options.loadouts[squad + ':' + i];
+      agents.push(createAgent(agents.length, team, tile, isPlayer, name, kinds[i], squad, i, loadout));
     });
   });
   const plan = rng() < 0.5 ? 'A' : 'B';
@@ -388,7 +416,7 @@ function createRound(world, options) {
     id: options.id,
     playerSide: options.playerSide,
     phase: 'freeze',
-    freeze: CONFIG.freezeTime,
+    freeze: Number.isFinite(options.freeze) ? options.freeze : CONFIG.freezeTime,
     time: CONFIG.roundTime,
     elapsed: 0,
     plan,
@@ -429,9 +457,14 @@ function actionFor(world, round, a) {
   return null;
 }
 
-function applyDamage(round, shooter, target) {
+function applyDamage(round, shooter, target, amount) {
   if (!target.alive) return;
-  target.hp -= CONFIG.damage;
+  let dmg = amount == null ? weaponOf(shooter).damage : amount;
+  // O colete absorve primeiro.
+  const absorbed = Math.min(target.armor || 0, dmg);
+  target.armor -= absorbed;
+  dmg -= absorbed;
+  target.hp -= dmg;
   if (!target.hitBy.includes(shooter.id)) target.hitBy.push(shooter.id);
   if (target.bot && target.bot.targetId == null) {
     target.angle = Math.atan2(shooter.y - target.y, shooter.x - target.x);
@@ -480,6 +513,8 @@ function ensureStats(stats, round) {
     const row = stats[key] || (stats[key] = {
       squad: a.squad, slot: a.slot, k: 0, d: 0, a: 0, score: 0,
       credits: CONFIG.startCredits, lastGain: 0,
+      // Equipamento que segue para o próximo round (quem sobrevive mantém).
+      weapon: DEFAULT_WEAPON, armor: 0,
     });
     row.team = a.team;
     row.name = a.name;
@@ -531,6 +566,105 @@ function awardRound(stats, round) {
   }
 }
 
+/**
+ * Fim do round: quem sobreviveu leva a arma e o colete que sobrou para o
+ * próximo round; quem morreu volta para a Sparrow, sem colete.
+ */
+function keepLoadouts(stats, round) {
+  for (const a of round.agents) {
+    const row = stats[statKey(a)];
+    if (!row) continue;
+    row.weapon = a.alive ? a.weapon : DEFAULT_WEAPON;
+    row.armor = a.alive ? Math.max(0, Math.round(a.armor)) : 0;
+  }
+}
+
+/** Equipamento de cada vaga para o `createRound`. */
+function loadoutsFrom(stats) {
+  const out = {};
+  for (const [key, row] of Object.entries(stats)) out[key] = { weapon: row.weapon, armor: row.armor };
+  return out;
+}
+
+/**
+ * Compra (ou venda) na fase de compra. Tocar de novo no item comprado neste
+ * round devolve o dinheiro. Comprar outra arma devolve a comprada antes.
+ * Retorna true se algo mudou.
+ */
+function buyItem(stats, round, a, itemId) {
+  if (!round || round.phase !== 'freeze' || !a.alive) return false;
+  const row = stats[statKey(a)];
+  if (!row) return false;
+  const weapon = WEAPONS[itemId];
+  const armor = ARMORS[itemId];
+  if (weapon) {
+    const prev = a.bought.weapon;
+    if (prev && a.weapon === itemId) {
+      // Vende: volta a arma de antes.
+      row.credits += weapon.price;
+      a.weapon = prev;
+      a.bought.weapon = null;
+    } else {
+      if (a.weapon === itemId) return false;
+      const refund = prev ? WEAPONS[a.weapon].price : 0;
+      if (row.credits + refund < weapon.price) return false;
+      row.credits += refund - weapon.price;
+      if (!prev) a.bought.weapon = a.weapon;
+      a.weapon = itemId;
+      if (a.bought.weapon === itemId) a.bought.weapon = null;
+    }
+    a.ammo = weaponOf(a).mag;
+    a.reload = 0;
+    row.weapon = a.weapon;
+    return true;
+  }
+  if (armor) {
+    const prev = a.bought.armor;
+    const current = prev ? ARMORS[prev.id] : null;
+    if (current && prev.id === itemId) {
+      row.credits += armor.price;
+      a.armor = prev.before;
+      a.bought.armor = null;
+    } else {
+      const before = prev ? prev.before : a.armor;
+      if (!prev && a.armor >= armor.value) return false; // já tem colete igual ou melhor
+      const refund = current ? current.price : 0;
+      if (row.credits + refund < armor.price) return false;
+      row.credits += refund - armor.price;
+      a.armor = armor.value;
+      a.bought.armor = { id: itemId, before };
+    }
+    row.armor = a.armor;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Compra dos bots no começo do round, pelo dinheiro que têm: o melhor fuzil
+ * e colete que cabem, sem trocar uma arma que já é melhor.
+ */
+const BOT_BUYS = [
+  [3900, 'tempest', 'heavyarmor'],
+  [2700, 'warden', 'lightarmor'],
+  [2100, 'hurricane', 'lightarmor'],
+  [1450, 'rattler', 'lightarmor'],
+  [1300, 'deadeye', 'lightarmor'],
+  [500, null, 'lightarmor'],
+];
+function botBuy(stats, round) {
+  for (const a of round.agents) {
+    if (!a.bot) continue;
+    const row = stats[statKey(a)];
+    if (!row) continue;
+    const plan = BOT_BUYS.find(([cost]) => row.credits >= cost);
+    if (!plan) continue;
+    const [, weapon, armor] = plan;
+    if (weapon && WEAPONS[weapon].tier > weaponOf(a).tier) buyItem(stats, round, a, weapon);
+    if (armor) buyItem(stats, round, a, armor);
+  }
+}
+
 /** Começo de round: zera o ganho do round (o HUD já mostrou o anterior). */
 function startRoundEconomy(stats) {
   for (const row of Object.values(stats)) {
@@ -547,14 +681,15 @@ function rankSquad(stats, squad) {
 }
 
 function startReload(a) {
-  if (a.reload > 0 || a.ammo >= CONFIG.magSize) return;
-  a.reload = CONFIG.reloadTime;
+  const w = weaponOf(a);
+  if (a.reload > 0 || a.ammo >= w.mag) return;
+  a.reload = w.reload;
 }
 
 function traceShot(world, round, shooter, angle) {
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
-  let bestT = raycastWall(world, shooter.x, shooter.y, dx, dy, CONFIG.range);
+  let bestT = raycastWall(world, shooter.x, shooter.y, dx, dy, weaponOf(shooter).range);
   let best = null;
   const r2 = CONFIG.hitRadius * CONFIG.hitRadius;
   for (const t of round.agents) {
@@ -574,14 +709,20 @@ function traceShot(world, round, shooter, angle) {
 function tryFire(world, round, a, rng, spread) {
   if (!a.alive || a.reload > 0 || a.cooldown > 0) return false;
   if (a.ammo <= 0) { startReload(a); return false; }
+  const w = weaponOf(a);
   a.ammo--;
-  a.cooldown = CONFIG.fireInterval;
-  const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * spread);
-  round.events.push({
-    type: 'shot', team: a.team, x0: a.x, y0: a.y,
-    x1: a.x + shot.dx * shot.dist, y1: a.y + shot.dy * shot.dist,
-  });
-  if (shot.target) applyDamage(round, a, shot.target);
+  a.cooldown = w.interval;
+  // Escopeta: vários bagos, cada um com o próprio desvio.
+  for (let i = 0; i < (w.pellets || 1); i++) {
+    const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * (spread + w.spread));
+    if (i < 3) {
+      round.events.push({
+        type: 'shot', team: a.team, x0: a.x, y0: a.y,
+        x1: a.x + shot.dx * shot.dist, y1: a.y + shot.dy * shot.dist,
+      });
+    }
+    if (shot.target) applyDamage(round, a, shot.target, w.damage);
+  }
   if (a.ammo === 0) startReload(a);
   return true;
 }
@@ -766,7 +907,14 @@ function updateBot(world, round, a, dt, rng) {
     a.moving = false;
     const desired = Math.atan2(target.y - a.y, target.x - a.x);
     a.angle = rotateToward(a.angle, desired, CONFIG.botTurnRate * dt);
-    if (b.reaction <= 0 && Math.abs(angleDiff(a.angle, desired)) < 0.12) {
+    const dist = Math.hypot(target.x - a.x, target.y - a.y);
+    const range = weaponOf(a).range;
+    if (dist > range * 0.9) {
+      // Arma de alcance curto: chega mais perto antes de atirar.
+      const k = (CONFIG.botSpeed * dt) / dist;
+      moveAgent(world, a, (target.x - a.x) * k, (target.y - a.y) * k);
+      a.moving = true;
+    } else if (b.reaction <= 0 && Math.abs(angleDiff(a.angle, desired)) < 0.12) {
       tryFire(world, round, a, rng, CONFIG.botSpread);
     }
     return;
@@ -776,7 +924,7 @@ function updateBot(world, round, a, dt, rng) {
     a.moving = false;
     return;
   }
-  if (a.ammo < CONFIG.magSize * 0.4) startReload(a);
+  if (a.ammo < weaponOf(a).mag * 0.4) startReload(a);
   followPath(world, a, dt);
 }
 
@@ -898,7 +1046,7 @@ function stepRound(world, round, dt, input, rng) {
     a.cooldown = Math.max(0, a.cooldown - dt);
     if (a.reload > 0) {
       a.reload -= dt;
-      if (a.reload <= 0) { a.reload = 0; a.ammo = CONFIG.magSize; }
+      if (a.reload <= 0) { a.reload = 0; a.ammo = weaponOf(a).mag; }
     }
   }
   for (const a of round.agents) {
@@ -941,6 +1089,7 @@ const teamRings = [];
 let chosenAgent = AGENT_KINDS[0]; // agente do jogador (startRound.playerAgent)
 let matchStats = {}; // K/D/A e pontos de combate da partida (zera no round 1)
 let scoreOpen = false;
+let shopOpen = false;
 const raycaster = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null;
 const groundPlane = typeof THREE !== 'undefined' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) : null;
 
@@ -950,7 +1099,7 @@ const labels = {
   defuse: 'DESARMAR',
   planting: 'Plantando a bomba…',
   defusing: 'Desarmando…',
-  freeze: 'Prepare-se',
+  freeze: 'Fase de compra',
   objectiveAttack: 'Leve a bomba ao site {site} e plante',
   objectiveAttackSupport: 'Apoie o plant no site {site}',
   objectiveDefense: 'Defenda os sites A e B',
@@ -973,6 +1122,19 @@ const labels = {
   scoreButton: 'Placar',
   scoreCredits: 'CRÉDITOS',
   credits: 'CRÉDITOS',
+  shopTitle: 'LOJA',
+  shopButton: 'Loja',
+  shopFree: 'GRÁTIS',
+  shopOwned: 'EQUIPADO',
+  shopHint: 'Toque de novo no que comprou neste round para vender.',
+  catPistols: 'PISTOLAS',
+  catSmgs: 'SUBMETRALHADORAS',
+  catRifles: 'FUZIS',
+  catShotguns: 'ESCOPETAS',
+  catSnipers: 'PRECISÃO',
+  catArmor: 'COLETES',
+  armorLight: 'Colete leve',
+  armorHeavy: 'Colete pesado',
 };
 
 const input = {
@@ -1214,6 +1376,8 @@ function initializeScene() {
   hud.stickAim = document.getElementById('stick-aim');
   hud.scoreBtn = document.getElementById('btn-score');
   hud.score = document.getElementById('hud-score');
+  hud.shopBtn = document.getElementById('btn-shop');
+  hud.shop = document.getElementById('hud-shop');
   for (const team of TEAMS) {
     hud['alive-' + team].innerHTML = '<span></span>'.repeat(5);
   }
@@ -1280,6 +1444,7 @@ function frame(now) {
     if (round.phase === 'ended' && !round.reported) {
       round.reported = true;
       awardRound(matchStats, round);
+      keepLoadouts(matchStats, round);
       if (scoreOpen) renderScoreboard();
       postMessage('roundEnded', { roundId: round.id, winner: round.winner, reason: round.reason });
       if (!window.AppBridge) scheduleStandaloneRound();
@@ -1317,6 +1482,70 @@ function drainEvents() {
       flashBanner(labels.roundOver + ' — ' + ev.winner + ' (' + ev.reason + ')', 3000);
     }
   }
+}
+
+// ── Loja (fase de compra) ──────────────────────────────────────────
+const SHOP_CATS = [
+  ['catPistols', ['sparrow', 'wasp', 'deadeye']],
+  ['catSmgs', ['rattler', 'hurricane']],
+  ['catRifles', ['warden', 'tempest']],
+  ['catShotguns', ['mule', 'thunder']],
+  ['catSnipers', ['falcon', 'leviathan']],
+  ['catArmor', ['lightarmor', 'heavyarmor']],
+];
+
+function setShop(open) {
+  const player = round && round.agents.find((a) => a.isPlayer);
+  shopOpen = !!open && !!player && player.alive && round.phase === 'freeze';
+  hud.shop.style.display = shopOpen ? 'flex' : 'none';
+  hud.shopBtn.setAttribute('aria-expanded', String(shopOpen));
+  if (shopOpen) renderShop();
+}
+
+function shopBuy(itemId) {
+  const player = round && round.agents.find((a) => a.isPlayer);
+  if (player && buyItem(matchStats, round, player, itemId)) {
+    renderShop();
+    if (scoreOpen) renderScoreboard();
+  }
+}
+
+function itemArt(id) {
+  const art = window.SHOP_ART && window.SHOP_ART[id];
+  return art ? `<svg viewBox="${art[0]}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${art[1]}</svg>` : '';
+}
+
+function renderShop() {
+  const player = round && round.agents.find((a) => a.isPlayer);
+  const row = player && matchStats[statKey(player)];
+  if (!row) return;
+  const credits = row.credits;
+  const item = (id) => {
+    const w = WEAPONS[id];
+    const ar = ARMORS[id];
+    const price = w ? w.price : ar.price;
+    const name = w ? w.name : labels[id === 'lightarmor' ? 'armorLight' : 'armorHeavy'];
+    let owned;
+    let refund = 0;
+    if (w) {
+      owned = player.weapon === id;
+      if (player.bought.weapon) refund = WEAPONS[player.weapon].price;
+    } else {
+      owned = player.bought.armor ? player.bought.armor.id === id : player.armor >= ar.value;
+      if (player.bought.armor) refund = ARMORS[player.bought.armor.id].price;
+    }
+    const poor = !owned && credits + refund < price;
+    const tag = owned ? labels.shopOwned : price === 0 ? labels.shopFree : String(price);
+    const extra = ar ? ` +${ar.value}` : '';
+    return `<button type="button" class="it${owned ? ' own' : ''}${poor ? ' poor' : ''}" data-item="${id}">
+      <span class="th">${itemArt(id)}</span><b>${escapeHtml(name)}${extra}</b><i>${escapeHtml(tag)}</i></button>`;
+  };
+  hud.shop.innerHTML = `<div class="panel" role="dialog" aria-label="${escapeHtml(labels.shopTitle)}">
+    <header><h2>${escapeHtml(labels.shopTitle)}</h2><span class="cr">${escapeHtml(labels.credits)} ${credits}</span>
+    <button type="button" class="x" data-close aria-label="✕">✕</button></header>
+    <div class="cats">${SHOP_CATS.map(([cat, ids]) =>
+      `<section><h3>${escapeHtml(labels[cat])}</h3>${ids.map(item).join('')}</section>`).join('')}</div>
+    <p class="hint">${escapeHtml(labels.shopHint)}</p></div>`;
 }
 
 function setScoreboard(open) {
@@ -1498,6 +1727,13 @@ function updateHud() {
     objective = planted ? format(labels.objectiveDefuse, { site: siteName }) : labels.objectiveDefense;
   }
   setText('objective', hud.objective, objective);
+  // Botão da loja só na fase de compra; a loja fecha quando o round começa.
+  const buying = round.phase === 'freeze' && !!player && player.alive;
+  if (hudCache.shopBtn !== buying) {
+    hudCache.shopBtn = buying;
+    hud.shopBtn.style.display = buying ? 'flex' : 'none';
+  }
+  if (shopOpen && !buying) setShop(false);
 
   let center = '';
   let progress = -1;
@@ -1524,8 +1760,11 @@ function updateHud() {
     setText('credits', hud.credits, labels.credits + ' ' + me.credits + gain);
   }
   if (player) {
-    setText('hp', hud.hp, player.alive ? '✚ ' + Math.max(0, Math.ceil(player.hp)) : '');
-    setText('ammo', hud.ammo, !player.alive ? '' : player.reload > 0 ? labels.reloading : player.ammo + ' / ' + CONFIG.magSize);
+    const armor = Math.ceil(player.armor);
+    setText('hp', hud.hp, player.alive ? '✚ ' + Math.max(0, Math.ceil(player.hp)) + (armor > 0 ? '   ◈ ' + armor : '') : '');
+    const w = weaponOf(player);
+    setText('ammo', hud.ammo, !player.alive ? '' : w.name.toUpperCase() + '  ' +
+      (player.reload > 0 ? labels.reloading : player.ammo + ' / ' + w.mag));
   }
   const action = player ? actionFor(world, round, player) : null;
   const showAction = !!action;
@@ -1558,11 +1797,21 @@ function bindInput() {
   // Placar: toque no ícone abre/fecha; toque no painel fecha. Tab no teclado.
   hold(hud.scoreBtn, () => setScoreboard(!scoreOpen), () => {});
   hud.score.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); setScoreboard(false); });
+  // Loja: só na fase de compra. Toque num item compra (ou vende); fora do painel fecha.
+  hold(hud.shopBtn, () => setShop(!shopOpen), () => {});
+  hud.shop.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.target && e.target.closest ? e.target.closest('[data-item],[data-close],.panel') : null;
+    if (!el || el.dataset.close != null) { setShop(false); return; }
+    if (el.dataset.item) shopBuy(el.dataset.item);
+  });
 
   window.addEventListener('keydown', (e) => {
     input.keys.add(e.code);
     if (e.code === 'KeyR') input.reload = true;
     if (e.code === 'Tab') { e.preventDefault(); setScoreboard(true); }
+    if (e.code === 'KeyB' && !e.repeat) setShop(!shopOpen);
   });
   window.addEventListener('keyup', (e) => {
     input.keys.delete(e.code);
@@ -1677,12 +1926,20 @@ function startRound(payload) {
   // Opcional: agente do jogador. Fica valendo para os próximos rounds.
   if (AGENT_KINDS.includes(payload.playerAgent)) chosenAgent = payload.playerAgent;
   clearTimeout(standaloneTimer);
-  round = createRound(world, { id, playerSide: side, playerAgent: chosenAgent, rng: Math.random, playerName: labels.you });
-  // Partida nova (round 1 da partida, ou id 1 fora do app): zera o placar.
+  // Partida nova (round 1 da partida, ou id 1 fora do app): zera placar,
+  // créditos e equipamento; o primeiro round tem fase de compra mais longa.
   const matchRound = payload.matchRound;
-  if (matchRound === 1 || (!Number.isInteger(matchRound) && id === 1)) matchStats = {};
+  const newMatch = matchRound === 1 || (!Number.isInteger(matchRound) && id === 1);
+  if (newMatch) matchStats = {};
+  round = createRound(world, {
+    id, playerSide: side, playerAgent: chosenAgent, rng: Math.random, playerName: labels.you,
+    freeze: newMatch ? CONFIG.firstFreezeTime : CONFIG.freezeTime,
+    loadouts: loadoutsFrom(matchStats),
+  });
   startRoundEconomy(matchStats);
   ensureStats(matchStats, round);
+  botBuy(matchStats, round);
+  setShop(true);
   if (scoreOpen) renderScoreboard();
   for (const model of agentModels.values()) delete model.userData.prev;
   for (const t of tracers) { t.userData.life = 0; t.material.opacity = 0; }
@@ -1716,7 +1973,9 @@ function setLabels(payload) {
     if (typeof payload[key] === 'string') labels[key] = payload[key];
   }
   if (hud.scoreBtn) hud.scoreBtn.setAttribute('aria-label', labels.scoreButton);
+  if (hud.shopBtn) hud.shopBtn.setAttribute('aria-label', labels.shopButton);
   if (scoreOpen) renderScoreboard();
+  if (shopOpen) renderShop();
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);
 }
 

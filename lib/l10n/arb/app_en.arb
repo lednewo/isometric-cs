@@ -474,7 +474,7 @@
     "@hudDefusing": {
         "description": "Isometric CS game text"
     },
-    "hudFreeze": "Get ready",
+    "hudFreeze": "Buy phase",
     "@hudFreeze": {
         "description": "Isometric CS game text"
     },
@@ -589,6 +589,58 @@
     },
     "hudCredits": "CREDITS",
     "@hudCredits": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopTitle": "SHOP",
+    "@hudShopTitle": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopButton": "Shop",
+    "@hudShopButton": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopFree": "FREE",
+    "@hudShopFree": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopOwned": "EQUIPPED",
+    "@hudShopOwned": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopHint": "Tap an item you bought this round again to sell it.",
+    "@hudShopHint": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopPistols": "PISTOLS",
+    "@hudShopPistols": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopSmgs": "SMGS",
+    "@hudShopSmgs": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopRifles": "RIFLES",
+    "@hudShopRifles": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopShotguns": "SHOTGUNS",
+    "@hudShopShotguns": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopSnipers": "SNIPERS",
+    "@hudShopSnipers": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopArmor": "ARMOR",
+    "@hudShopArmor": {
+        "description": "Isometric CS game text"
+    },
+    "hudArmorLight": "Light armor",
+    "@hudArmorLight": {
+        "description": "Isometric CS game text"
+    },
+    "hudArmorHeavy": "Heavy armor",
+    "@hudArmorHeavy": {
         "description": "Isometric CS game text"
     }
 }

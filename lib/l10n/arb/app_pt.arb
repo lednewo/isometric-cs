@@ -183,7 +183,7 @@
     "hudDefuse": "DESARMAR",
     "hudPlanting": "Plantando a bomba…",
     "hudDefusing": "Desarmando…",
-    "hudFreeze": "Prepare-se",
+    "hudFreeze": "Fase de compra",
     "hudObjectiveAttack": "Leve a bomba ao site {site} e plante",
     "hudObjectiveAttackSupport": "Apoie o plant no site {site}",
     "hudObjectiveDefense": "Defenda os sites A e B",
@@ -205,5 +205,18 @@
     "hudScoreAssists": "A",
     "hudScoreButton": "Placar",
     "hudScoreCredits": "CRÉDITOS",
-    "hudCredits": "CRÉDITOS"
+    "hudCredits": "CRÉDITOS",
+    "hudShopTitle": "LOJA",
+    "hudShopButton": "Loja",
+    "hudShopFree": "GRÁTIS",
+    "hudShopOwned": "EQUIPADO",
+    "hudShopHint": "Toque de novo no que comprou neste round para vender.",
+    "hudShopPistols": "PISTOLAS",
+    "hudShopSmgs": "SUBMETRALHADORAS",
+    "hudShopRifles": "FUZIS",
+    "hudShopShotguns": "ESCOPETAS",
+    "hudShopSnipers": "PRECISÃO",
+    "hudShopArmor": "COLETES",
+    "hudArmorLight": "Colete leve",
+    "hudArmorHeavy": "Colete pesado"
 }

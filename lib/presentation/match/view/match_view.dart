@@ -152,6 +152,19 @@ class _MatchViewState extends State<MatchView> {
       'scoreButton': l10n.hudScoreButton,
       'scoreCredits': l10n.hudScoreCredits,
       'credits': l10n.hudCredits,
+      'shopTitle': l10n.hudShopTitle,
+      'shopButton': l10n.hudShopButton,
+      'shopFree': l10n.hudShopFree,
+      'shopOwned': l10n.hudShopOwned,
+      'shopHint': l10n.hudShopHint,
+      'catPistols': l10n.hudShopPistols,
+      'catSmgs': l10n.hudShopSmgs,
+      'catRifles': l10n.hudShopRifles,
+      'catShotguns': l10n.hudShopShotguns,
+      'catSnipers': l10n.hudShopSnipers,
+      'catArmor': l10n.hudShopArmor,
+      'armorLight': l10n.hudArmorLight,
+      'armorHeavy': l10n.hudArmorHeavy,
     };
   }
 

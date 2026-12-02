@@ -236,6 +236,41 @@ test('HUD mostra os créditos do jogador e o placar mostra os do seu time', () =
   assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 2200  +1200');
   s.run('setScoreboard(true)');
   const html = s.run("document.getElementById('hud-score').innerHTML");
-  assert.equal((html.match(/<td class="cr">2200<\/td>/g) || []).length, 5);
+  // Seu time mostra créditos (os bots já gastaram parte na compra); o adversário não.
+  assert.equal((html.match(/<td class="cr">\d+<\/td>/g) || []).length, 5);
+  assert.match(html, /<tr class="me">[\s\S]*?<td class="cr">2200<\/td>/);
   assert.equal((html.match(/<td class="cr">—<\/td>/g) || []).length, 5);
+});
+
+test('loja: abre na fase de compra, compra, vende e fecha quando o round começa', () => {
+  const s = loadScene();
+  s.run("window.SHOP_ART = { tempest: ['0 0 10 10', '<rect/>'] }");
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(2);
+  assert.equal(s.run('round.freeze > 19'), true, 'primeiro round tem 20 s de compra');
+  assert.equal(s.run('shopOpen'), true);
+  assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'flex');
+  const html = s.run("document.getElementById('hud-shop').innerHTML");
+  assert.equal((html.match(/data-item=/g) || []).length, 13);
+  assert.match(html, /CRÉDITOS 1000/);
+  assert.match(html, /<svg viewBox="0 0 10 10"/);
+  s.run("shopBuy('lightarmor')");
+  s.run("shopBuy('wasp')");
+  assert.equal(s.run("matchStats['ally:0'].credits"), 50);
+  s.run("shopBuy('deadeye')"); // não cabe: 50 + 450 de volta < 800
+  assert.equal(s.run("round.agents[0].weapon"), 'wasp');
+  s.run("shopBuy('wasp')"); // vende
+  assert.equal(s.run("round.agents[0].weapon"), 'sparrow');
+  assert.equal(s.run("matchStats['ally:0'].credits"), 500);
+  s.pump(2);
+  assert.equal(s.run("document.getElementById('hud-hp').textContent"), '✚ 100   ◈ 50');
+  // Rounds seguintes: 15 s de compra; a loja fecha quando o round começa.
+  s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 2 });
+  s.pump(2);
+  assert.equal(s.run('Math.round(round.freeze)'), 15);
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  assert.equal(s.run('shopOpen'), false);
+  assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'none');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

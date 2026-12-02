@@ -18,7 +18,8 @@ vm.runInNewContext(
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
     ' ensureStats, recordKill, rankSquad, killAgent,' +
-    ' awardRound, startRoundEconomy };',
+    ' awardRound, startRoundEconomy,' +
+    ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom };',
   sandbox,
 );
 const g = sandbox.g;
@@ -435,4 +436,96 @@ test('economia: começa com 1000, +1200 vitória, +800 derrota, +200 abate, +50 
   assert.equal(stats[me.squad + ':' + me.slot].credits, 2400 + 800);
   // Defensores do round 1 venceram este: 1800 + 1200.
   assert.equal(stats['enemy:0'].credits, 1000 + 800 + 1200);
+});
+
+function freezeRound(opts = {}) {
+  const round = g.createRound(world, { id: 3, playerSide: 'attack', rng: seeded(4), ...opts });
+  const stats = g.ensureStats({}, round);
+  const player = round.agents.find((a) => a.isPlayer);
+  return { round, stats, player, row: stats[player.squad + ':' + player.slot] };
+}
+
+test('loja: preços do arsenal e coletes 500/50 e 1000/100', () => {
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(g.WEAPONS).map(([k, w]) => [k, w.price])),
+    { sparrow: 0, wasp: 450, deadeye: 800, rattler: 950, hurricane: 1600, warden: 2200, tempest: 2900,
+      mule: 900, thunder: 1850, falcon: 1100, leviathan: 4700 },
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(g.ARMORS)), {
+    lightarmor: { price: 500, value: 50 }, heavyarmor: { price: 1000, value: 100 },
+  });
+});
+
+test('compra: só na fase de compra, troca devolve o dinheiro, tocar de novo vende', () => {
+  const { round, stats, player, row } = freezeRound();
+  row.credits = 4000;
+  assert.equal(g.buyItem(stats, round, player, 'tempest'), true);
+  assert.equal(row.credits, 1100);
+  assert.equal(player.ammo, g.WEAPONS.tempest.mag);
+  g.buyItem(stats, round, player, 'warden'); // troca: devolve a Tempest
+  assert.equal(row.credits, 1800);
+  g.buyItem(stats, round, player, 'warden'); // vende
+  assert.equal([player.weapon, row.credits].join(), 'sparrow,4000');
+  g.buyItem(stats, round, player, 'lightarmor');
+  g.buyItem(stats, round, player, 'heavyarmor'); // troca o leve pelo pesado
+  assert.deepEqual([player.armor, row.credits], [100, 3000]);
+  g.buyItem(stats, round, player, 'heavyarmor'); // vende
+  assert.deepEqual([player.armor, row.credits], [0, 4000]);
+  row.credits = 100;
+  assert.equal(g.buyItem(stats, round, player, 'wasp'), false, 'sem dinheiro');
+  round.phase = 'live';
+  row.credits = 9000;
+  assert.equal(g.buyItem(stats, round, player, 'wasp'), false, 'fora da fase de compra');
+});
+
+test('colete absorve o dano antes da vida', () => {
+  const round = liveRound('attack');
+  const [a, b] = [round.agents[0], round.agents[5]];
+  b.armor = 50;
+  g.applyDamage(round, a, b, 40);
+  assert.deepEqual([b.armor, b.hp], [10, 100]);
+  g.applyDamage(round, a, b, 40);
+  assert.deepEqual([b.armor, b.hp], [0, 70]);
+});
+
+test('escopeta dispara vários bagos e cada arma usa o próprio pente', () => {
+  const round = liveRound('attack');
+  const a = round.agents.find((x) => x.isPlayer);
+  a.weapon = 'mule';
+  a.ammo = g.WEAPONS.mule.mag;
+  a.cooldown = 0;
+  round.events.length = 0;
+  g.stepRound(world, round, 0.016, { fire: true, aim: 0 }, seeded(2));
+  assert.equal(a.ammo, 4);
+  assert.equal(round.events.filter((e) => e.type === 'shot').length, 3); // 3 traçados de 12 bagos
+  assert.ok(a.cooldown > 0.8);
+});
+
+test('equipamento: quem sobrevive leva para o próximo round, quem morre volta para a Sparrow', () => {
+  const { round, stats } = freezeRound();
+  const [p, a1] = round.agents.filter((a) => a.team === 'attack');
+  p.weapon = 'tempest'; p.armor = 37.4;
+  a1.weapon = 'warden'; a1.armor = 50; a1.alive = false;
+  g.keepLoadouts(stats, round);
+  const next = g.createRound(world, { id: 4, playerSide: 'attack', rng: seeded(5), loadouts: g.loadoutsFrom(stats) });
+  const np = next.agents.find((a) => a.isPlayer);
+  const na1 = next.agents.find((a) => a.squad === a1.squad && a.slot === a1.slot);
+  assert.deepEqual([np.weapon, np.armor, np.ammo], ['tempest', 37, 25]);
+  assert.deepEqual([na1.weapon, na1.armor], ['sparrow', 0]);
+});
+
+test('bots compram conforme os créditos e não trocam por arma pior', () => {
+  const { round, stats } = freezeRound();
+  const bots = round.agents.filter((a) => a.bot);
+  const rowOf = (a) => stats[a.squad + ':' + a.slot];
+  rowOf(bots[0]).credits = 4000;
+  rowOf(bots[1]).credits = 1000;
+  rowOf(bots[2]).credits = 300;
+  bots[3].weapon = 'leviathan';
+  rowOf(bots[3]).credits = 3000;
+  g.botBuy(stats, round);
+  assert.deepEqual([bots[0].weapon, bots[0].armor, rowOf(bots[0]).credits], ['tempest', 100, 100]);
+  assert.deepEqual([bots[1].weapon, bots[1].armor], ['sparrow', 50]);
+  assert.deepEqual([bots[2].weapon, bots[2].armor], ['sparrow', 0]);
+  assert.equal(bots[3].weapon, 'leviathan');
 });

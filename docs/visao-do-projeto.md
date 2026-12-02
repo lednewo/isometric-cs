@@ -43,10 +43,10 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 - O jogador escolhe no menu o modo (por enquanto só **OFFLINE BOTS**) e se começa atacando ou defendendo; depois escolhe o agente na seleção.
 
 **Round (JS, `CONFIG` em `game.js`):**
-- Freeze time 4 s, round 100 s, bomba 40 s depois de plantada, plantar 3 s, desarmar 5 s.
+- Fase de compra (parado no spawn, loja aberta) 20 s no primeiro round da partida e 15 s nos outros; round 100 s, bomba 40 s depois de plantada, plantar 3 s, desarmar 5 s.
 - Ataque vence: elimina a defesa, ou a bomba explode. Defesa vence: elimina o ataque antes da bomba ser plantada, desarma, ou o tempo acaba sem bomba.
 - Bomba plantada + ataque todo morto → o round continua (defesa ainda precisa desarmar).
-- Uma arma única (pente 25, recarga 2 s), 100 de vida, ainda sem compra.
+- 100 de vida. **Loja** na fase de compra (JS, HUD do round; ícone LOJA ou tecla B): as 11 armas do arsenal (`WEAPONS`, com dano, cadência, alcance, pente e preço; Sparrow grátis) e 2 coletes (`ARMORS`: leve 500 → 50, pesado 1000 → 100; o colete absorve o dano antes da vida). Tocar de novo no item comprado no round vende; trocar de arma devolve a anterior. Quem sobrevive leva arma e colete restante para o próximo round; quem morre volta para a Sparrow sem colete. Os bots compram pelo dinheiro que têm (`BOT_BUYS`). A arte da loja fica em `assets/webview/shop_art.js` (`SHOP_ART`). O balanceamento das armas ainda vai ser ajustado.
 - **Economia** (JS, junto do placar de abates): cada jogador começa a partida com 1000 créditos; no fim do round +1200 para quem venceu e +800 para quem perdeu; +200 por abate e +50 por assistência na hora. Os créditos somam de um round para o outro a partida inteira (sem teto e sem zerar na troca de lados). Valores em `CONFIG` (`startCredits`, `winCredits`, `lossCredits`, `killCredits`, `assistCredits`). O HUD mostra os créditos do jogador (e o ganho do round anterior no tempo de preparação); o placar mostra os créditos só do seu time.
 - A explosão da bomba (raio `bombRadius` = 8,25 m) mata todos dentro do raio, das duas equipes.
 - **Placar de abates** (JS, HUD do round): ícone no topo abre K/D/A e pontos de combate da partida (abate +100, assistência +25, morte −20; `killScore`/`assistScore`/`deathScore`). Seu time em cima, o adversário embaixo, cada um ordenado por pontos. Assistência = acertou o alvo na mesma vida sem dar o abate; morte pela bomba não dá abate nem assistência. Os números somam os rounds e zeram quando `startRound.matchRound` é 1.
