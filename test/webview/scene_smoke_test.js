@@ -251,7 +251,7 @@ test('loja: abre na fase de compra, compra, vende e fecha quando o round começa
   assert.equal(s.run('shopOpen'), true);
   assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'flex');
   const html = s.run("document.getElementById('hud-shop').innerHTML");
-  assert.equal((html.match(/data-item=/g) || []).length, 13);
+  assert.equal((html.match(/data-item=/g) || []).length, 15); // 11 armas, 2 coletes, 2 habilidades
   assert.match(html, /CRÉDITOS 1000/);
   assert.match(html, /<svg viewBox="0 0 10 10"/);
   s.run("shopBuy('lightarmor')");
@@ -342,5 +342,31 @@ test('troca de lado zera créditos e equipamento; desempate mostra crédito infi
   assert.match(s.run("document.getElementById('hud-shop').innerHTML"), /CRÉDITOS ∞/);
   s.run("shopBuy('leviathan')");
   assert.equal(s.run('round.agents[0].weapon'), 'leviathan');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('barra de habilidades: mostra o kit, usa pela tecla e desenha zonas e efeitos', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'nevoa' });
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  const bar = s.run("document.getElementById('hud-abilities').innerHTML");
+  assert.equal((bar.match(/data-slot=/g) || []).length, 4);
+  assert.match(bar, /Cortina Gélida/);
+  assert.match(bar, /ULT 0\/5/);
+  // Q pela tecla: fumaça na cena.
+  s.run("input.ability = 'q'");
+  s.pump(3);
+  assert.equal(s.run("round.zones.some((z) => z.ownerId === 0 && z.kind === 'smoke')"), true);
+  assert.ok(s.run('zoneMeshes.size') >= 1);
+  assert.match(s.run("document.getElementById('hud-abilities').innerHTML"), /30s|29s/);
+  // Ferrolho: canhão aparece; Faísca: clarão cega e a tela fica branca.
+  s.run("round.agents[0].kind = 'ferrolho'; round.agents[0].ab.q = 1; useAbility(world, round, round.agents[0], 'q', Math.random)");
+  s.pump(2);
+  assert.equal(s.run("round.devices.some((d) => d.ownerId === 0 && d.kind === 'turret')"), true);
+  assert.ok(s.run('deviceMeshes.size') >= 1);
+  s.run('round.agents[0].blindUntil = round.elapsed + 1');
+  s.pump(2);
+  assert.ok(Number(s.run("document.getElementById('hud-blind').style.opacity")) > 0.5);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

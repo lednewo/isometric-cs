@@ -139,7 +139,7 @@
     "menuRuleDefense": "A defesa precisa impedir o plant ou segurar o botão de desarmar por 5 segundos.",
     "menuRuleElimination": "O round também acaba quando uma equipe inteira é eliminada.",
     "menuRuleScore": "6 rounds no ataque e depois 6 na defesa. Vence quem chegar a 7. No 6x6 vai para o DESEMPATE: as equipes alternam ataque e defesa a cada round, e vence quem ganhar 2 rounds seguidos.",
-    "menuControls": "Dedo esquerdo: andar · Dedo direito: mirar e atirar · Segure o botão amarelo para plantar ou desarmar.",
+    "menuControls": "Dedo esquerdo: andar · Dedo direito: mirar e atirar · Botões Q, E, C e X: habilidades · Segure o botão amarelo para plantar ou desarmar.",
     "menuSideLabel": "Começar no",
     "menuSideAttack": "Ataque",
     "menuSideDefense": "Defesa",
@@ -221,5 +221,14 @@
     "hudArmorHeavy": "Colete pesado",
     "hudArmor": "Colete",
     "hudDropBomb": "SOLTAR BOMBA",
-    "hudBombPickup": "Passe por cima da bomba para pegar"
+    "hudBombPickup": "Passe por cima da bomba para pegar",
+    "hudShopAbilities": "HABILIDADES",
+    "hudAbilityReady": "PRONTA",
+    "hudUltLabel": "ULT",
+    "hudStatusBlind": "CEGO",
+    "hudStatusConfused": "CONFUSO",
+    "hudStatusSlow": "LENTO",
+    "hudStatusSilenced": "SEM HABILIDADES",
+    "hudStatusOvercharge": "SOBRECARGA",
+    "hudStatusClone": "CLONE DE ÁGUA"
 }

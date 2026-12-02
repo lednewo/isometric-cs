@@ -293,7 +293,7 @@
     "@menuRuleScore": {
         "description": "Isometric CS game text"
     },
-    "menuControls": "Left thumb: move · Right thumb: aim and shoot · Hold the yellow button to plant or defuse.",
+    "menuControls": "Left thumb: move · Right thumb: aim and shoot · Q, E, C and X buttons: abilities · Hold the yellow button to plant or defuse.",
     "@menuControls": {
         "description": "Isometric CS game text"
     },
@@ -653,6 +653,42 @@
     },
     "hudBombPickup": "Walk over the bomb to pick it up",
     "@hudBombPickup": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopAbilities": "ABILITIES",
+    "@hudShopAbilities": {
+        "description": "Isometric CS game text"
+    },
+    "hudAbilityReady": "READY",
+    "@hudAbilityReady": {
+        "description": "Isometric CS game text"
+    },
+    "hudUltLabel": "ULT",
+    "@hudUltLabel": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusBlind": "BLINDED",
+    "@hudStatusBlind": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusConfused": "CONFUSED",
+    "@hudStatusConfused": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusSlow": "SLOWED",
+    "@hudStatusSlow": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusSilenced": "SUPPRESSED",
+    "@hudStatusSilenced": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusOvercharge": "OVERCHARGE",
+    "@hudStatusOvercharge": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusClone": "WATER CLONE",
+    "@hudStatusClone": {
         "description": "Isometric CS game text"
     }
 }

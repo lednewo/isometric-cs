@@ -57,6 +57,11 @@ const CONFIG = Object.freeze({
   // troca de lado a economia recomeça; no desempate (depois do 6x6, round
   // 13 em diante) o dinheiro é infinito.
   halfRounds: 6,
+  // Habilidades: a assinatura (Q) é grátis, 1 uso, e recarrega em 30 s; a
+  // 2ª (E) e a 3ª (C) são compradas na loja; a ultimate (X) carrega com abates.
+  signatureCooldown: 30,
+  abilityPrices: { e: 200, c: 300 },
+  ultKills: 5,
 });
 
 const TEAMS = ['attack', 'defense'];
@@ -189,7 +194,9 @@ function isBarrierTile(world, tx, ty) {
 
 function isSolidTile(world, tx, ty) {
   if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) return true;
-  return world.solid[ty * world.width + tx] === 1;
+  const i = ty * world.width + tx;
+  // dynSolid: paredes de habilidade (Calafetar), por round.
+  return world.solid[i] === 1 || (!!world.dynSolid && world.dynSolid[i] === 1);
 }
 
 function siteAt(world, x, y) {
@@ -385,7 +392,13 @@ function createAgent(id, team, tile, isPlayer, name, kind, squad, slot, loadout)
     armor: loadout && loadout.armor > 0 ? loadout.armor : 0,
     weapon,
     // O que foi comprado neste round (para vender de volta na fase de compra).
-    bought: { weapon: null, armor: null },
+    bought: { weapon: null, armor: null, e: 0, c: 0 },
+    // Habilidades: q = assinatura (recarrega), e/c = compradas, ult = abates.
+    ab: { q: 1, qCd: 0, e: loadout && loadout.e > 0 ? 1 : 0, c: loadout && loadout.c > 0 ? 1 : 0 },
+    ult: loadout && loadout.ult > 0 ? Math.min(CONFIG.ultKills, loadout.ult) : 0,
+    // Efeitos (tempo do round em que acabam).
+    slowUntil: 0, slowMul: 1, blindUntil: 0, confusedUntil: 0, markedUntil: 0,
+    boostUntil: 0, silencedUntil: 0, clone: null,
     alive: true,
     ammo: WEAPONS[weapon].mag,
     reload: 0,
@@ -423,6 +436,8 @@ function createRound(world, options) {
   const rng = options.rng || Math.random;
   const agents = [];
   let bombTile = null;
+  if (world.dynSolid) world.dynSolid.fill(0);
+  else world.dynSolid = new Uint8Array(world.width * world.height);
   const playerAgent = AGENT_KINDS.includes(options.playerAgent) ? options.playerAgent : AGENT_KINDS[0];
   TEAMS.forEach((team) => {
     const shuffled = shuffle(world.spawns[team], rng);
@@ -465,6 +480,10 @@ function createRound(world, options) {
     phase: 'freeze',
     freeze: Number.isFinite(options.freeze) ? options.freeze : CONFIG.freezeTime,
     infiniteCredits: !!options.infiniteCredits,
+    // Habilidades em campo: zonas (fumaça, cura...) e objetos (canhão, parede, mina).
+    zones: [],
+    devices: [],
+    nextObjId: 1,
     time: CONFIG.roundTime,
     elapsed: 0,
     plan,
@@ -500,6 +519,8 @@ function aliveCount(round, team) {
 /** 'plant', 'defuse' ou null: a ação de objetivo disponível para o agente. */
 function actionFor(world, round, a) {
   if (!a.alive || round.phase !== 'live') return null;
+  // Lacre (ultimate do Ferrolho): não planta nem desarma.
+  if (a.silencedUntil > round.elapsed) return null;
   const bomb = round.bomb;
   if (a.team === 'attack' && a.hasBomb && bomb.state === 'carried' && siteAt(world, a.x, a.y)) return 'plant';
   if (a.team === 'defense' && bomb.state === 'planted' &&
@@ -510,6 +531,18 @@ function actionFor(world, round, a) {
 function applyDamage(round, shooter, target, amount) {
   if (!target.alive) return;
   let dmg = amount == null ? weaponOf(shooter).damage : amount;
+  // Sobrecarga (ultimate da Faísca): +40% de dano e empurra o alvo.
+  if (shooter.boostUntil > round.elapsed && shooter.team !== target.team) {
+    dmg *= 1.4;
+    const d = Math.hypot(target.x - shooter.x, target.y - shooter.y) || 1;
+    if (round.world) moveAgent(round.world, target, ((target.x - shooter.x) / d) * 0.35, ((target.y - shooter.y) / d) * 0.35);
+  }
+  // Clone de Água (ultimate do Arpão): se o clone morreria, só ele morre e o
+  // Arpão volta para onde ativou.
+  if (target.clone && dmg >= target.hp + (target.armor || 0)) {
+    endClone(round, target, true);
+    return;
+  }
   // O colete absorve primeiro.
   const absorbed = Math.min(target.armor || 0, dmg);
   target.armor -= absorbed;
@@ -522,11 +555,19 @@ function applyDamage(round, shooter, target, amount) {
   }
   if (target.hp > 0) return;
   round.intel[target.team] = { x: shooter.x, y: shooter.y, t: round.elapsed };
-  killAgent(round, target, shooter.id);
+  killAgent(round, target, shooter.team !== target.team ? shooter.id : null);
 }
 
 /** Morte de um agente. `killerId` null = morto pela explosão da bomba. */
 function killAgent(round, target, killerId) {
+  // Ultimate: cada abate conta um ponto (até 5).
+  if (killerId != null) {
+    const killer = round.agents[killerId];
+    if (killer && killer.team !== target.team) killer.ult = Math.min(CONFIG.ultKills, killer.ult + 1);
+  }
+  target.deathX = target.x;
+  target.deathY = target.y;
+  target.clone = null;
   target.hp = 0;
   target.alive = false;
   target.wantsAction = false;
@@ -538,6 +579,435 @@ function killAgent(round, target, killerId) {
     : target.hitBy.filter((id) => id !== killerId && round.agents[id].team !== target.team);
   target.hitBy = [];
   round.events.push({ type: 'kill', killerId, victimId: target.id, assistIds });
+}
+
+// ── Habilidades ─────────────────────────────────────────────────────
+// Cada agente: q = assinatura (grátis, recarrega), e = 200, c = 300,
+// x = ultimate (5 abates). Mira = direção para onde o agente olha.
+const KITS = Object.freeze({
+  faisca: { q: 'dash', e: 'leap', c: 'flash', x: 'overcharge' },
+  aurora: { q: 'reveal', e: 'healfield', c: 'quickdose', x: 'revive' },
+  nevoa: { q: 'smoke', e: 'coldfront', c: 'pit', x: 'storm' },
+  ferrolho: { q: 'turret', e: 'wall', c: 'mine', x: 'lockdown' },
+  arpao: { q: 'surge', e: 'waterbomb', c: 'dive', x: 'clone' },
+});
+const ABILITY_NAMES = Object.freeze({
+  dash: 'Curto-Circuito', leap: 'Salto de Arco', flash: 'Clarão Estático', overcharge: 'Sobrecarga',
+  reveal: 'Pulso Revelador', healfield: 'Campo de Cura', quickdose: 'Dose Rápida', revive: 'Segundo Fôlego',
+  smoke: 'Cortina Gélida', coldfront: 'Frente Fria', pit: 'Fosso do Diabo', storm: 'Tempestade',
+  turret: 'Trabuco', wall: 'Calafetar', mine: 'Mina Tectônica', lockdown: 'Lacre',
+  surge: 'Ressaca', waterbomb: "Bomba D'água", dive: 'Mergulho', clone: 'Clone de Água',
+});
+
+function speedMul(round, a) {
+  return a.slowUntil > round.elapsed ? a.slowMul : 1;
+}
+
+function slow(round, a, mul, seconds) {
+  a.slowMul = Math.min(a.slowUntil > round.elapsed ? a.slowMul : 1, mul);
+  a.slowUntil = Math.max(a.slowUntil, round.elapsed + seconds);
+}
+
+/** Ponto na mira, até `maxDist` ou um pouco antes da primeira parede. */
+function aimPoint(world, a, maxDist) {
+  const dx = Math.cos(a.angle);
+  const dy = Math.sin(a.angle);
+  const t = Math.max(0, Math.min(maxDist, raycastWall(world, a.x, a.y, dx, dy, maxDist) - 0.35));
+  return { x: a.x + dx * t, y: a.y + dy * t, dx, dy, dist: t };
+}
+
+function enemiesOf(round, a) {
+  return round.agents.filter((e) => e.alive && e.team !== a.team);
+}
+
+function fx(round, data) {
+  round.events.push(Object.assign({ type: 'fx' }, data));
+}
+
+function addZone(round, zone) {
+  zone.id = round.nextObjId++;
+  zone.hit = new Set();
+  round.zones.push(zone);
+  return zone;
+}
+
+/** Move em linha até `dist`, parando na parede (usado no dash e no mergulho). */
+function travel(world, a, dx, dy, dist) {
+  const steps = Math.ceil(dist / 0.2);
+  const path = [{ x: a.x, y: a.y }];
+  for (let i = 0; i < steps; i++) {
+    const bx = a.x;
+    const by = a.y;
+    moveAgent(world, a, dx * (dist / steps), dy * (dist / steps));
+    if (Math.hypot(a.x - bx, a.y - by) < 0.01) break;
+    path.push({ x: a.x, y: a.y });
+  }
+  return path;
+}
+
+/**
+ * Usa uma habilidade do agente. `slot`: 'q' | 'e' | 'c' | 'x'.
+ * Retorna true se usou (gasta a carga, a recarga ou a ultimate).
+ */
+function useAbility(world, round, a, slot, rng) {
+  const kit = KITS[a.kind];
+  const id = kit && kit[slot];
+  if (!id || !a.alive || round.phase !== 'live') return false;
+  if (a.silencedUntil > round.elapsed) return false; // Lacre
+  if (slot === 'x' ? a.ult < CONFIG.ultKills : a.ab[slot] <= 0) return false;
+  if (!ABILITY_FX[id](world, round, a, rng || Math.random)) return false;
+  if (slot === 'x') a.ult = 0;
+  else {
+    a.ab[slot] -= 1;
+    if (slot === 'q') a.ab.qCd = CONFIG.signatureCooldown;
+  }
+  round.events.push({ type: 'ability', agentId: a.id, id, slot });
+  return true;
+}
+
+const ABILITY_FX = {
+  // ── Faísca ──
+  // Dash de 5 m na mira; o rastro elétrico dá dano em quem tocar (2 s).
+  dash(world, round, a) {
+    const dx = Math.cos(a.angle);
+    const dy = Math.sin(a.angle);
+    const path = travel(world, a, dx, dy, 5);
+    for (let i = 0; i < path.length; i += 3) addZone(round, { kind: 'trail', team: a.team, ownerId: a.id, x: path[i].x, y: path[i].y, r: 0.7, until: round.elapsed + 2 });
+    fx(round, { fx: 'line', color: 0xffd24a, x0: path[0].x, y0: path[0].y, x1: a.x, y1: a.y });
+    return true;
+  },
+  // Salto de 6 m que passa por cima das caixas (não das paredes).
+  leap(world, round, a) {
+    const dx = Math.cos(a.angle);
+    const dy = Math.sin(a.angle);
+    const x0 = a.x;
+    const y0 = a.y;
+    let land = null;
+    for (let t = 0.3; t <= 6; t += 0.2) {
+      const x = x0 + dx * t;
+      const y = y0 + dy * t;
+      const c = world.rows[Math.floor(y)] && world.rows[Math.floor(y)][Math.floor(x)];
+      if (c === undefined || c === '#') break;
+      if (!collides(world, x, y, CONFIG.agentRadius)) land = { x, y };
+    }
+    if (!land) return false;
+    a.x = land.x;
+    a.y = land.y;
+    fx(round, { fx: 'arc', color: 0x7fe6ff, x0, y0, x1: a.x, y1: a.y });
+    return true;
+  },
+  // Granada de luz até 8 m: quem tem visão da explosão e está virado para ela fica cego 1,5 s.
+  flash(world, round, a) {
+    const p = aimPoint(world, a, 8);
+    for (const e of round.agents) {
+      if (!e.alive || e.team === a.team) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d > 8 || !lineOfSight(world, e.x, e.y, p.x, p.y)) continue;
+      const facing = Math.abs(angleDiff(e.angle, Math.atan2(p.y - e.y, p.x - e.x))) < 1.75 || d < 1.5;
+      if (facing) e.blindUntil = Math.max(e.blindUntil, round.elapsed + 1.5);
+    }
+    fx(round, { fx: 'burst', color: 0xffffff, x: p.x, y: p.y, r: 3 });
+    return true;
+  },
+  // Ultimate: 10 s de superforça (+40% de dano e empurra o alvo).
+  overcharge(world, round, a) {
+    a.boostUntil = round.elapsed + 10;
+    fx(round, { fx: 'burst', color: 0xffd24a, x: a.x, y: a.y, r: 1.6 });
+    return true;
+  },
+
+  // ── Aurora ──
+  // Pulso em cone (14 m, atravessa paredes): marca os inimigos por 3 s.
+  reveal(world, round, a) {
+    for (const e of enemiesOf(round, a)) {
+      const d = Math.hypot(e.x - a.x, e.y - a.y);
+      if (d <= 14 && Math.abs(angleDiff(a.angle, Math.atan2(e.y - a.y, e.x - a.x))) < 0.55) {
+        e.markedUntil = round.elapsed + 3;
+        round.intel[a.team] = { x: e.x, y: e.y, t: round.elapsed };
+      }
+    }
+    fx(round, { fx: 'cone', color: 0x3fd0c9, x: a.x, y: a.y, angle: a.angle, r: 14 });
+    return true;
+  },
+  // Área de cura no chão (5 s): aliados dentro recuperam vida.
+  healfield(world, round, a) {
+    const p = aimPoint(world, a, 3);
+    addZone(round, { kind: 'heal', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 2.2, until: round.elapsed + 5 });
+    return true;
+  },
+  // Cura instantânea: 50 de vida no aliado mais ferido perto (ou nela mesma).
+  quickdose(world, round, a) {
+    let best = a.hp < CONFIG.hp ? a : null;
+    for (const f of round.agents) {
+      if (!f.alive || f.team !== a.team || f === a || f.hp >= CONFIG.hp) continue;
+      if (Math.hypot(f.x - a.x, f.y - a.y) > 3) continue;
+      if (!best || f.hp < best.hp) best = f;
+    }
+    if (!best) return false;
+    best.hp = Math.min(CONFIG.hp, best.hp + 50);
+    fx(round, { fx: 'burst', color: 0x7ee08a, x: best.x, y: best.y, r: 1.2 });
+    return true;
+  },
+  // Ultimate: revive o aliado caído mais perto, onde ele morreu, com metade da vida.
+  revive(world, round, a) {
+    let best = null;
+    for (const f of round.agents) {
+      if (f.alive || f.team !== a.team || f.deathX == null) continue;
+      if (!best || Math.hypot(f.deathX - a.x, f.deathY - a.y) < Math.hypot(best.deathX - a.x, best.deathY - a.y)) best = f;
+    }
+    if (!best) return false;
+    Object.assign(best, { alive: true, hp: CONFIG.hp / 2, armor: 0, x: best.deathX, y: best.deathY, hitBy: [], moving: false });
+    if (best.bot) best.bot.think = 0;
+    fx(round, { fx: 'burst', color: 0x7ee08a, x: best.x, y: best.y, r: 2 });
+    return true;
+  },
+
+  // ── Névoa ──
+  // Fumaça gelada (12 s): bloqueia a visão; quem atravessa leva dano e fica lento.
+  smoke(world, round, a) {
+    const p = aimPoint(world, a, 10);
+    addZone(round, { kind: 'smoke', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 2.6, until: round.elapsed + 12 });
+    return true;
+  },
+  // Rajada em linha reta (16 m) que atravessa paredes: cega por 2 s.
+  coldfront(world, round, a) {
+    const dx = Math.cos(a.angle);
+    const dy = Math.sin(a.angle);
+    for (const e of enemiesOf(round, a)) {
+      const ox = e.x - a.x;
+      const oy = e.y - a.y;
+      const along = ox * dx + oy * dy;
+      if (along < 0 || along > 16) continue;
+      if (Math.abs(ox * dy - oy * dx) <= 0.9) e.blindUntil = Math.max(e.blindUntil, round.elapsed + 2);
+    }
+    fx(round, { fx: 'line', color: 0xbfe6ff, x0: a.x, y0: a.y, x1: a.x + dx * 16, y1: a.y + dy * 16, wide: true });
+    return true;
+  },
+  // Fosso congelante (6 s): quem entra fica confuso e lento por 5 s.
+  pit(world, round, a) {
+    const p = aimPoint(world, a, 8);
+    addZone(round, { kind: 'pit', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 2, until: round.elapsed + 6 });
+    return true;
+  },
+  // Ultimate: nevoeiro grande (10 s) que deixa os inimigos lentos.
+  storm(world, round, a) {
+    const p = aimPoint(world, a, 10);
+    addZone(round, { kind: 'storm', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 7, until: round.elapsed + 10 });
+    return true;
+  },
+
+  // ── Ferrolho ──
+  // Canhão de tripé que atira sozinho (um por vez; usar de novo reposiciona).
+  turret(world, round, a) {
+    round.devices = round.devices.filter((d) => !(d.kind === 'turret' && d.ownerId === a.id));
+    const p = aimPoint(world, a, 1.2);
+    round.devices.push({ id: round.nextObjId++, kind: 'turret', team: a.team, ownerId: a.id, x: p.x, y: p.y, hp: 120, cd: 0.6, angle: a.angle });
+    return true;
+  },
+  // Barreira de 3 blocos na frente (20 s): bloqueia passagem, tiros e habilidades; quebra a tiros.
+  wall(world, round, a) {
+    const p = aimPoint(world, a, 1.8);
+    const cx = Math.floor(p.x);
+    const cy = Math.floor(p.y);
+    // Perpendicular à mira: se mira mais na horizontal, a parede fica em pé (eixo y).
+    const vertical = Math.abs(Math.cos(a.angle)) > Math.abs(Math.sin(a.angle));
+    const tiles = [];
+    for (const k of [-1, 0, 1]) {
+      const tx = vertical ? cx : cx + k;
+      const ty = vertical ? cy + k : cy;
+      if (isSolidTile(world, tx, ty)) continue;
+      if (round.agents.some((x) => x.alive && Math.floor(x.x) === tx && Math.floor(x.y) === ty)) continue;
+      tiles.push({ x: tx, y: ty });
+    }
+    if (!tiles.length) return false;
+    for (const t of tiles) world.dynSolid[t.y * world.width + t.x] = 1;
+    round.devices.push({ id: round.nextObjId++, kind: 'wall', team: a.team, ownerId: a.id, tiles, hp: 400, until: round.elapsed + 20 });
+    return true;
+  },
+  // Mina invisível: quando um inimigo chega perto, salta nele e explode (atinge quem está do lado).
+  mine(world, round, a) {
+    const p = aimPoint(world, a, 1);
+    round.devices.push({ id: round.nextObjId++, kind: 'mine', team: a.team, ownerId: a.id, x: p.x, y: p.y, armAt: round.elapsed + 1, triggerAt: 0, targetId: null });
+    return true;
+  },
+  // Ultimate: zona (8 s) onde os inimigos não usam habilidades, não plantam nem desarmam.
+  lockdown(world, round, a) {
+    const p = aimPoint(world, a, 8);
+    addZone(round, { kind: 'lockdown', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 5, until: round.elapsed + 8 });
+    return true;
+  },
+
+  // ── Arpão ──
+  // Onda em linha (12 m): empurra os inimigos 3 m para trás e confunde por 2 s.
+  surge(world, round, a) {
+    const p = aimPoint(world, a, 12);
+    for (const e of enemiesOf(round, a)) {
+      const ox = e.x - a.x;
+      const oy = e.y - a.y;
+      const along = ox * p.dx + oy * p.dy;
+      if (along < 0 || along > p.dist + 0.5 || Math.abs(ox * p.dy - oy * p.dx) > 0.9) continue;
+      travel(world, e, p.dx, p.dy, 3);
+      e.confusedUntil = Math.max(e.confusedUntil, round.elapsed + 2);
+    }
+    fx(round, { fx: 'line', color: 0x3fd0c9, x0: a.x, y0: a.y, x1: p.x, y1: p.y, wide: true });
+    return true;
+  },
+  // Bolha de água até 10 m que explode: 70 de dano em área (inimigos).
+  waterbomb(world, round, a) {
+    const p = aimPoint(world, a, 10);
+    for (const e of enemiesOf(round, a)) {
+      if (Math.hypot(e.x - p.x, e.y - p.y) <= 2.5 && lineOfSight(world, p.x, p.y, e.x, e.y)) applyDamage(round, a, e, 70);
+    }
+    fx(round, { fx: 'burst', color: 0x4fb8ff, x: p.x, y: p.y, r: 2.5 });
+    return true;
+  },
+  // Afunda como uma poça e reaparece 5 m à frente.
+  dive(world, round, a) {
+    const x0 = a.x;
+    const y0 = a.y;
+    travel(world, a, Math.cos(a.angle), Math.sin(a.angle), 5);
+    fx(round, { fx: 'burst', color: 0x3fd0c9, x: x0, y: y0, r: 1 });
+    fx(round, { fx: 'burst', color: 0x3fd0c9, x: a.x, y: a.y, r: 1 });
+    return true;
+  },
+  // Ultimate: 10 s como clone de água. Se o clone morrer, só ele morre e o
+  // Arpão volta para onde ativou (com a vida de antes). No fim também volta.
+  clone(world, round, a) {
+    a.clone = { x: a.x, y: a.y, hp: a.hp, armor: a.armor, until: round.elapsed + 10 };
+    return true;
+  },
+};
+
+function endClone(round, a, died) {
+  const c = a.clone;
+  if (!c) return;
+  fx(round, { fx: 'burst', color: 0x3fd0c9, x: a.x, y: a.y, r: 1.4 });
+  a.x = c.x;
+  a.y = c.y;
+  a.hp = c.hp;
+  a.armor = c.armor;
+  a.clone = null;
+  a.hitBy = [];
+  round.events.push({ type: 'cloneEnd', agentId: a.id, died });
+}
+
+function removeWall(world, round, dv) {
+  for (const t of dv.tiles) world.dynSolid[t.y * world.width + t.x] = 0;
+  round.devices = round.devices.filter((d) => d !== dv);
+  fx(round, { fx: 'burst', color: 0x9aa3af, x: dv.tiles[0].x + 0.5, y: dv.tiles[0].y + 0.5, r: 1.2 });
+}
+
+function damageDevice(world, round, dv, amount) {
+  dv.hp -= amount;
+  if (dv.hp > 0) return;
+  if (dv.kind === 'wall') removeWall(world, round, dv);
+  else {
+    round.devices = round.devices.filter((d) => d !== dv);
+    fx(round, { fx: 'burst', color: 0xf26a21, x: dv.x, y: dv.y, r: 1 });
+  }
+}
+
+/** Tiro que parou num bloco de parede de habilidade: dano nela. */
+function hitWallTile(world, round, x, y, amount) {
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  for (const dv of round.devices || []) {
+    if (dv.kind === 'wall' && dv.tiles.some((t) => t.x === tx && t.y === ty)) {
+      damageDevice(world, round, dv, amount);
+      return;
+    }
+  }
+}
+
+/** Atualiza recargas, zonas, objetos e o clone. Chamado a cada passo do round. */
+function updateAbilities(world, round, dt, rng) {
+  const now = round.elapsed;
+  for (const a of round.agents) {
+    if (a.ab.q <= 0 && a.ab.qCd > 0) {
+      a.ab.qCd -= dt;
+      if (a.ab.qCd <= 0) { a.ab.qCd = 0; a.ab.q = 1; }
+    }
+    if (a.clone && now >= a.clone.until) endClone(round, a, false);
+  }
+  // Zonas
+  for (const z of round.zones) {
+    for (const e of round.agents) {
+      if (!e.alive || Math.hypot(e.x - z.x, e.y - z.y) > z.r) continue;
+      const owner = round.agents[z.ownerId];
+      const enemy = e.team !== z.team;
+      if (z.kind === 'heal' && !enemy) e.hp = Math.min(CONFIG.hp, e.hp + 15 * dt);
+      else if (z.kind === 'trail' && enemy) applyDamage(round, owner, e, 25 * dt);
+      else if (z.kind === 'smoke' && enemy) { applyDamage(round, owner, e, 6 * dt); slow(round, e, 0.6, 0.3); }
+      else if (z.kind === 'storm' && enemy) slow(round, e, 0.5, 0.3);
+      else if (z.kind === 'lockdown' && enemy) e.silencedUntil = Math.max(e.silencedUntil, now + 0.2);
+      else if (z.kind === 'pit' && enemy && !z.hit.has(e.id)) {
+        z.hit.add(e.id);
+        e.confusedUntil = Math.max(e.confusedUntil, now + 5);
+        slow(round, e, 0.55, 5);
+      }
+    }
+  }
+  round.zones = round.zones.filter((z) => z.until > now);
+  // Objetos
+  for (const dv of round.devices.slice()) {
+    if (dv.kind === 'wall') {
+      if (now >= dv.until) removeWall(world, round, dv);
+    } else if (dv.kind === 'turret') {
+      dv.cd -= dt;
+      const owner = round.agents[dv.ownerId];
+      let target = null;
+      let bestD = 10;
+      for (const e of round.agents) {
+        if (!e.alive || e.team === dv.team) continue;
+        const d = Math.hypot(e.x - dv.x, e.y - dv.y);
+        if (d < bestD && canSee(world, round, dv.x, dv.y, e.x, e.y)) { bestD = d; target = e; }
+      }
+      if (target) dv.angle = Math.atan2(target.y - dv.y, target.x - dv.x);
+      if (target && dv.cd <= 0) {
+        dv.cd = 0.35;
+        round.events.push({ type: 'shot', team: dv.team, x0: dv.x, y0: dv.y, x1: target.x, y1: target.y });
+        if (rng() < 0.7) applyDamage(round, owner, target, 12);
+      }
+    } else if (dv.kind === 'mine') {
+      if (now < dv.armAt) continue;
+      if (!dv.triggerAt) {
+        const e = round.agents.find((x) => x.alive && x.team !== dv.team && Math.hypot(x.x - dv.x, x.y - dv.y) < 1.6);
+        if (e) { dv.triggerAt = now + 0.4; dv.targetId = e.id; }
+      } else if (now >= dv.triggerAt) {
+        // Gruda no alvo e explode: atinge quem estiver do lado (qualquer equipe).
+        const t = round.agents[dv.targetId];
+        const cx = t ? t.x : dv.x;
+        const cy = t ? t.y : dv.y;
+        const owner = round.agents[dv.ownerId];
+        for (const e of round.agents) {
+          if (e.alive && Math.hypot(e.x - cx, e.y - cy) <= 2.5) applyDamage(round, owner, e, 80);
+        }
+        round.devices = round.devices.filter((d) => d !== dv);
+        fx(round, { fx: 'burst', color: 0xf26a21, x: cx, y: cy, r: 2.5 });
+      }
+    }
+  }
+}
+
+/** Uso simples das habilidades pelos bots. */
+function botAbilities(world, round, a, target, rng) {
+  const kit = KITS[a.kind];
+  if (!kit || rng() > 0.12) return;
+  const try_ = (slot) => (a.ab[slot] > 0 || (slot === 'x' && a.ult >= CONFIG.ultKills)) && useAbility(world, round, a, slot, rng);
+  const hurt = a.hp < 55;
+  if (target) {
+    // Com alvo na mira: habilidades de ataque.
+    const offense = { faisca: ['x', 'c'], aurora: ['q'], nevoa: ['x', 'e', 'c'], ferrolho: ['q'], arpao: ['e', 'q'] }[a.kind] || [];
+    for (const slot of offense) if (try_(slot)) return;
+  }
+  if (a.kind === 'aurora') {
+    if (hurt && (try_('c') || try_('e'))) return;
+    if (round.agents.some((f) => !f.alive && f.team === a.team)) try_('x');
+  }
+  if (a.kind === 'ferrolho') {
+    if (!round.devices.some((d) => d.kind === 'mine' && d.ownerId === a.id) && try_('c')) return;
+    if (round.bomb.state === 'planted' && Math.hypot(round.bomb.x - a.x, round.bomb.y - a.y) < 8) try_('x');
+  }
 }
 
 // ── Placar de abates (K/D/A e pontos de combate da partida) ───────
@@ -557,6 +1027,8 @@ function ensureStats(stats, round) {
       credits: CONFIG.startCredits, lastGain: 0,
       // Equipamento que segue para o próximo round (quem sobrevive mantém).
       weapon: DEFAULT_WEAPON, armor: 0,
+      // Habilidades compradas e não usadas (ficam mesmo se morrer) e abates da ultimate.
+      e: 0, c: 0, ult: 0,
     });
     row.team = a.team;
     row.name = a.name;
@@ -618,13 +1090,18 @@ function keepLoadouts(stats, round) {
     if (!row) continue;
     row.weapon = a.alive ? a.weapon : DEFAULT_WEAPON;
     row.armor = a.alive ? Math.max(0, Math.round(a.armor)) : 0;
+    row.e = a.ab.e;
+    row.c = a.ab.c;
+    row.ult = a.ult;
   }
 }
 
 /** Equipamento de cada vaga para o `createRound`. */
 function loadoutsFrom(stats) {
   const out = {};
-  for (const [key, row] of Object.entries(stats)) out[key] = { weapon: row.weapon, armor: row.armor };
+  for (const [key, row] of Object.entries(stats)) {
+    out[key] = { weapon: row.weapon, armor: row.armor, e: row.e, c: row.c, ult: row.ult };
+  }
   return out;
 }
 
@@ -639,6 +1116,8 @@ function resetEconomy(stats) {
     row.shownGain = 0;
     row.weapon = DEFAULT_WEAPON;
     row.armor = 0;
+    row.e = 0;
+    row.c = 0;
   }
 }
 
@@ -664,6 +1143,24 @@ function buyItem(stats, round, a, itemId) {
   const price = (item) => (round.infiniteCredits ? 0 : item.price);
   const weapon = WEAPONS[itemId];
   const armor = ARMORS[itemId];
+  // Habilidades compradas: 'ab_e' (200) e 'ab_c' (300), uma carga de cada.
+  if (itemId === 'ab_e' || itemId === 'ab_c') {
+    const slot = itemId.slice(3);
+    const cost = round.infiniteCredits ? 0 : CONFIG.abilityPrices[slot];
+    if (a.bought[slot] > 0) {
+      // Vende a carga comprada neste round.
+      row.credits += cost;
+      a.bought[slot] = 0;
+      a.ab[slot] = 0;
+    } else {
+      if (a.ab[slot] >= 1 || row.credits < cost) return false;
+      row.credits -= cost;
+      a.ab[slot] = 1;
+      a.bought[slot] = 1; // comprado neste round (dá para vender)
+    }
+    row[slot] = a.ab[slot];
+    return true;
+  }
   if (weapon) {
     const prev = a.bought.weapon;
     if (prev && a.weapon === itemId) {
@@ -730,6 +1227,9 @@ function botBuy(stats, round) {
     const [, weapon, armor] = plan;
     if (weapon && WEAPONS[weapon].tier > weaponOf(a).tier) buyItem(stats, round, a, weapon);
     if (armor) buyItem(stats, round, a, armor);
+    // Com o que sobrar: as duas habilidades compradas.
+    if (round.infiniteCredits || row.credits >= 300) buyItem(stats, round, a, 'ab_c');
+    if (round.infiniteCredits || row.credits >= 200) buyItem(stats, round, a, 'ab_e');
   }
 }
 
@@ -789,7 +1289,20 @@ function traceShot(world, round, shooter, angle) {
     const hit = proj - Math.sqrt(r2 - perp2);
     if (hit < bestT) { bestT = hit; best = t; }
   }
-  return { target: best, dist: bestT, dx, dy };
+  // Canhões (Trabuco) inimigos também levam tiro.
+  let device = null;
+  for (const dv of round.devices || []) {
+    if (dv.kind !== 'turret' || dv.team === shooter.team) continue;
+    const ox = dv.x - shooter.x;
+    const oy = dv.y - shooter.y;
+    const proj = ox * dx + oy * dy;
+    if (proj < 0) continue;
+    const perp2 = ox * ox + oy * oy - proj * proj;
+    if (perp2 > 0.25) continue;
+    const hit = proj - Math.sqrt(0.25 - perp2);
+    if (hit < bestT) { bestT = hit; best = null; device = dv; }
+  }
+  return { target: best, device, dist: bestT, dx, dy };
 }
 
 function tryFire(world, round, a, rng, spread) {
@@ -809,6 +1322,8 @@ function tryFire(world, round, a, rng, spread) {
       });
     }
     if (shot.target) applyDamage(round, a, shot.target, w.damage);
+    else if (shot.device) damageDevice(world, round, shot.device, w.damage);
+    else hitWallTile(world, round, a.x + shot.dx * (shot.dist + 0.05), a.y + shot.dy * (shot.dist + 0.05), w.damage);
   }
   if (a.ammo === 0) startReload(a);
   return true;
@@ -816,12 +1331,14 @@ function tryFire(world, round, a, rng, spread) {
 
 function visibleEnemies(world, round, a, useFov) {
   const out = [];
+  // Cego (Clarão Estático, Frente Fria): não vê ninguém.
+  if (a.blindUntil > round.elapsed) return out;
   for (const e of round.agents) {
     if (!e.alive || e.team === a.team) continue;
     const d = Math.hypot(e.x - a.x, e.y - a.y);
     if (d > CONFIG.viewRange) continue;
     if (useFov && d > 2.5 && Math.abs(angleDiff(a.angle, Math.atan2(e.y - a.y, e.x - a.x))) > CONFIG.botFov) continue;
-    if (lineOfSight(world, a.x, a.y, e.x, e.y)) out.push({ e, d });
+    if (canSee(world, round, a.x, a.y, e.x, e.y)) out.push({ e, d });
   }
   out.sort((p, q) => p.d - q.d);
   return out.map((p) => p.e);
@@ -829,12 +1346,37 @@ function visibleEnemies(world, round, a, useFov) {
 
 /** Algum agente vivo de `team` enxerga `target`? (usado para esconder inimigos). */
 function visibleToTeam(world, round, team, target) {
+  // Marcado pelo Pulso Revelador: o time inteiro vê.
+  if (target.team !== team && target.markedUntil > round.elapsed) return true;
   for (const a of round.agents) {
     if (!a.alive || a.team !== team) continue;
     if (Math.hypot(target.x - a.x, target.y - a.y) > CONFIG.viewRange) continue;
-    if (lineOfSight(world, a.x, a.y, target.x, target.y)) return true;
+    if (canSee(world, round, a.x, a.y, target.x, target.y)) return true;
   }
   return false;
+}
+
+/** Linha de visão que também é cortada pela fumaça (Cortina Gélida). */
+function canSee(world, round, x0, y0, x1, y1) {
+  return lineOfSight(world, x0, y0, x1, y1) && !smokeBlocks(round, x0, y0, x1, y1);
+}
+
+function smokeBlocks(round, x0, y0, x1, y1) {
+  if (!round.zones) return false;
+  for (const z of round.zones) {
+    if (z.kind !== 'smoke') continue;
+    if (segmentCircle(x0, y0, x1, y1, z.x, z.y, z.r * 0.85)) return true;
+  }
+  return false;
+}
+
+/** O segmento (x0,y0)-(x1,y1) passa a menos de r de (cx,cy)? */
+function segmentCircle(x0, y0, x1, y1, cx, cy, r) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((cx - x0) * dx + (cy - y0) * dy) / len2));
+  return Math.hypot(x0 + dx * t - cx, y0 + dy * t - cy) < r;
 }
 
 /** Ajuda de mira: puxa levemente para o inimigo visível mais alinhado. */
@@ -855,12 +1397,15 @@ function applyPlayer(world, round, a, input, dt, rng) {
   if (input.drop) dropBomb(round, a, true);
   a.wantsAction = !!input.action && actionFor(world, round, a) !== null;
   if (input.reload) startReload(a);
-  const mx = input.move ? input.move.x : 0;
-  const my = input.move ? input.move.y : 0;
+  // Confuso (Ressaca, Fosso do Diabo): o movimento sai invertido.
+  const flip = a.confusedUntil > round.elapsed ? -1 : 1;
+  const mx = (input.move ? input.move.x : 0) * flip;
+  const my = (input.move ? input.move.y : 0) * flip;
+  if (input.ability) useAbility(world, round, a, input.ability, rng);
   const mag = Math.min(1, Math.hypot(mx, my));
   a.moving = !a.wantsAction && mag > 0.05;
   if (a.moving) {
-    const k = (CONFIG.playerSpeed * dt * mag) / Math.hypot(mx, my);
+    const k = (CONFIG.playerSpeed * speedMul(round, a) * dt * mag) / Math.hypot(mx, my);
     moveAgent(world, a, mx * k, my * k);
   }
   if (input.fire && !a.wantsAction) {
@@ -951,8 +1496,9 @@ function followPath(world, a, dt) {
     wp = b.path[b.pathIdx];
     d = Math.hypot(wp.x - a.x, wp.y - a.y);
   }
-  const step = Math.min(d, CONFIG.botSpeed * dt);
-  moveAgent(world, a, ((wp.x - a.x) / d) * step, ((wp.y - a.y) / d) * step);
+  const step = Math.min(d, CONFIG.botSpeed * (a.speedNow || 1) * dt);
+  const flip = a.confusedNow ? -1 : 1;
+  moveAgent(world, a, ((wp.x - a.x) / d) * step * flip, ((wp.y - a.y) / d) * step * flip);
   a.angle = rotateToward(a.angle, Math.atan2(wp.y - a.y, wp.x - a.x), CONFIG.botTurnRate * dt);
   a.moving = true;
 }
@@ -1001,10 +1547,12 @@ function updateBot(world, round, a, dt, rng) {
       moveAgent(world, a, (target.x - a.x) * k, (target.y - a.y) * k);
       a.moving = true;
     } else if (b.reaction <= 0 && Math.abs(angleDiff(a.angle, desired)) < 0.12) {
+      botAbilities(world, round, a, target, rng);
       tryFire(world, round, a, rng, CONFIG.botSpread);
     }
     return;
   }
+  if (round.phase === 'live') botAbilities(world, round, a, null, rng);
   if (actionFor(world, round, a)) {
     a.wantsAction = true;
     a.moving = false;
@@ -1162,12 +1710,19 @@ function stepRound(world, round, dt, input, rng) {
       if (a.reload <= 0) { a.reload = 0; a.ammo = weaponOf(a).mag; }
     }
   }
+  round.world = world;
+  for (const a of round.agents) {
+    // Velocidade e confusão do momento (usados no caminho dos bots).
+    a.speedNow = speedMul(round, a);
+    a.confusedNow = a.confusedUntil > round.elapsed;
+  }
   for (const a of round.agents) {
     if (!a.alive) continue;
     if (a.isPlayer) applyPlayer(world, round, a, input, dt, rng);
     else updateBot(world, round, a, dt, rng);
   }
   separateAgents(world, round);
+  updateAbilities(world, round, dt, rng);
   updateBomb(world, round, dt);
   checkRoundEnd(round);
 }
@@ -1256,6 +1811,15 @@ const labels = {
   armorLight: 'Colete leve',
   armorHeavy: 'Colete pesado',
   armor: 'Colete',
+  shopAbilities: 'HABILIDADES',
+  abilityReady: 'PRONTA',
+  ultLabel: 'ULT',
+  statusBlind: 'CEGO',
+  statusConfused: 'CONFUSO',
+  statusSlow: 'LENTO',
+  statusSilenced: 'SEM HABILIDADES',
+  statusOvercharge: 'SOBRECARGA',
+  statusClone: 'CLONE DE ÁGUA',
 };
 
 const input = {
@@ -1265,6 +1829,7 @@ const input = {
   action: false,
   reload: false,
   drop: false,
+  ability: null,
   keys: new Set(),
   mouse: null,
   pointers: new Map(),
@@ -1519,6 +2084,8 @@ function initializeScene() {
   hud.score = document.getElementById('hud-score');
   hud.shopBtn = document.getElementById('btn-shop');
   hud.drop = document.getElementById('btn-drop');
+  hud.abilities = document.getElementById('hud-abilities');
+  hud.blind = document.getElementById('hud-blind');
   hud.shop = document.getElementById('hud-shop');
   for (const team of TEAMS) {
     hud['alive-' + team].innerHTML = '<span></span>'.repeat(5);
@@ -1583,6 +2150,7 @@ function frame(now) {
     stepRound(world, round, dt, readInput(), Math.random);
     input.reload = false;
     input.drop = false;
+    input.ability = null;
     drainEvents();
     if (round.phase === 'ended' && !round.reported) {
       round.reported = true;
@@ -1611,6 +2179,8 @@ function drainEvents() {
       spawnTracer(ev);
     } else if (ev.type === 'barrierHit') {
       spawnBarrierFx(ev);
+    } else if (ev.type === 'fx') {
+      spawnAbilityFx(ev);
     } else if (ev.type === 'kill') {
       recordKill(matchStats, round, ev);
       if (scoreOpen) renderScoreboard();
@@ -1637,6 +2207,7 @@ const SHOP_CATS = [
   ['catShotguns', ['mule', 'thunder']],
   ['catSnipers', ['falcon', 'leviathan']],
   ['catArmor', ['lightarmor', 'heavyarmor']],
+  ['shopAbilities', ['ab_e', 'ab_c']],
 ];
 
 function setShop(open) {
@@ -1667,6 +2238,17 @@ function renderShop() {
   const infinite = round.infiniteCredits;
   const credits = infinite ? Infinity : row.credits;
   const item = (id) => {
+    if (id === 'ab_e' || id === 'ab_c') {
+      // Habilidade comprada do agente do jogador (uma carga).
+      const slot = id.slice(3);
+      const price = infinite ? 0 : CONFIG.abilityPrices[slot];
+      const owned = player.ab[slot] > 0;
+      const poor = !owned && credits < price;
+      const name = ABILITY_NAMES[KITS[player.kind][slot]];
+      const tag = owned ? labels.shopOwned : String(CONFIG.abilityPrices[slot]);
+      return `<button type="button" class="it ab${owned ? ' own' : ''}${poor ? ' poor' : ''}" data-item="${id}">
+        <span class="th"><span class="key">${slot.toUpperCase()}</span></span><b>${escapeHtml(name)}</b><i>${escapeHtml(tag)}</i></button>`;
+    }
     const w = WEAPONS[id];
     const ar = ARMORS[id];
     const price = w ? w.price : ar.price;
@@ -1692,6 +2274,207 @@ function renderShop() {
     <div class="cats">${SHOP_CATS.map(([cat, ids]) =>
       `<section><h3>${escapeHtml(labels[cat])}</h3>${ids.map(item).join('')}</section>`).join('')}</div>
     <p class="hint">${escapeHtml(labels.shopHint)}</p></div>`;
+}
+
+// ── Barra de habilidades ──────────────────────────────────────────
+function updateAbilityBar(player) {
+  const kit = player && KITS[player.kind];
+  const show = !!kit && player.alive && round.phase !== 'ended';
+  if (hudCache.abShow !== show) {
+    hudCache.abShow = show;
+    hud.abilities.style.display = show ? 'flex' : 'none';
+  }
+  if (!show) return;
+  const state = ['q', 'e', 'c', 'x'].map((slot) => {
+    if (slot === 'x') return Math.min(player.ult, CONFIG.ultKills) + '/' + CONFIG.ultKills;
+    if (slot === 'q' && player.ab.q <= 0) return Math.ceil(player.ab.qCd) + 's';
+    return player.ab[slot] > 0 ? '1' : '0';
+  });
+  const key = player.kind + '|' + state.join('|') + '|' + (player.silencedUntil > round.elapsed);
+  if (hudCache.abBar === key) return;
+  hudCache.abBar = key;
+  hud.abilities.innerHTML = ['q', 'e', 'c', 'x'].map((slot, i) => {
+    const ready = slot === 'x' ? player.ult >= CONFIG.ultKills : player.ab[slot] > 0;
+    const sub = slot === 'x' ? (ready ? labels.abilityReady : labels.ultLabel + ' ' + state[i]) :
+      slot === 'q' && !ready ? state[i] : ready ? labels.abilityReady : '—';
+    const cls = 'ab' + (slot === 'x' ? ' ult' : '') + (ready && player.silencedUntil <= round.elapsed ? ' on' : '');
+    return `<div class="${cls}" data-slot="${slot}" role="button"><span class="key">${slot.toUpperCase()}</span>` +
+      `<b>${escapeHtml(ABILITY_NAMES[KITS[player.kind][slot]])}</b><i>${escapeHtml(sub)}</i></div>`;
+  }).join('');
+}
+
+// ── Habilidades na cena: zonas, objetos e efeitos ─────────────────
+const zoneMeshes = new Map();
+const deviceMeshes = new Map();
+const abilityFx = [];
+const markRings = [];
+let cloneMarker = null;
+const ZONE_STYLE = {
+  smoke: { color: 0xdbe9f5, opacity: 0.9, h: 2.3 },
+  heal: { color: 0x7ee08a, opacity: 0.32, h: 0.06 },
+  pit: { color: 0x9cc8ff, opacity: 0.5, h: 0.06 },
+  storm: { color: 0xc8d8e8, opacity: 0.22, h: 1.4 },
+  lockdown: { color: 0xf26a21, opacity: 0.22, h: 0.06 },
+  trail: { color: 0xffd24a, opacity: 0.55, h: 0.05 },
+};
+
+function disposeMesh(obj) {
+  obj.traverse((o) => {
+    if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose();
+    if (o.material && o.userData.ownMat) o.material.dispose();
+  });
+}
+
+function makeZoneMesh(z) {
+  const st = ZONE_STYLE[z.kind];
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: st.color, transparent: true, opacity: st.opacity, depthWrite: false });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(z.r, z.r, st.h, 28, 1), mat);
+  body.position.y = st.h / 2;
+  body.userData.ownMat = true;
+  g.add(body);
+  const edge = new THREE.Mesh(new THREE.RingGeometry(z.r - 0.08, z.r, 32), new THREE.MeshBasicMaterial({ color: st.color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+  edge.rotation.x = -Math.PI / 2;
+  edge.position.y = 0.04;
+  edge.userData.ownMat = true;
+  g.add(edge);
+  g.userData.mat = mat;
+  g.userData.base = st.opacity;
+  return g;
+}
+
+function makeDeviceMesh(dv) {
+  if (dv.kind === 'turret' && AgentModels && AgentModels.trabuco) {
+    const m = AgentModels.trabuco();
+    m.userData.sharedRoot = true;
+    return m;
+  }
+  const g = new THREE.Group();
+  if (dv.kind === 'wall') {
+    const mat = new THREE.MeshLambertMaterial({ color: 0x8a95a5 });
+    for (const t of dv.tiles) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.5, 0.98), mat);
+      b.position.set(t.x + 0.5, 0.75, t.y + 0.5);
+      b.userData.ownMat = true;
+      g.add(b);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 1.0), new THREE.MeshBasicMaterial({ color: 0x3fd0c9 }));
+      band.position.set(t.x + 0.5, 1.2, t.y + 0.5);
+      band.userData.ownMat = true;
+      g.add(band);
+    }
+  } else if (dv.kind === 'mine') {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.1, 8), new THREE.MeshBasicMaterial({ color: 0xf26a21 }));
+    m.position.y = 0.05;
+    m.userData.ownMat = true;
+    g.add(m);
+  }
+  return g;
+}
+
+function spawnAbilityFx(ev) {
+  let fxObj = abilityFx.find((f) => f.userData.life <= 0 && f.userData.kind === ev.fx);
+  if (!fxObj) {
+    if (abilityFx.length >= 24) return;
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    let geo;
+    if (ev.fx === 'burst') geo = new THREE.SphereGeometry(1, 16, 10);
+    else if (ev.fx === 'cone') geo = new THREE.CircleGeometry(1, 24, -0.55, 1.1);
+    else geo = new THREE.BoxGeometry(1, 0.12, 1);
+    fxObj = new THREE.Mesh(geo, mat);
+    fxObj.userData.kind = ev.fx;
+    scene.add(fxObj);
+    abilityFx.push(fxObj);
+  }
+  fxObj.material.color.setHex(ev.color || 0xffffff);
+  fxObj.userData.life = fxObj.userData.max = ev.fx === 'burst' ? 0.5 : 0.45;
+  fxObj.userData.r = ev.r || 1;
+  fxObj.visible = true;
+  fxObj.rotation.set(0, 0, 0);
+  fxObj.scale.set(1, 1, 1);
+  if (ev.fx === 'burst') {
+    fxObj.position.set(ev.x, 0.6, ev.y);
+  } else if (ev.fx === 'cone') {
+    fxObj.position.set(ev.x, 0.08, ev.y);
+    fxObj.rotation.set(-Math.PI / 2, 0, -ev.angle);
+    fxObj.scale.set(ev.r, ev.r, 1);
+  } else {
+    // Linha (dash, onda, rajada, salto) entre dois pontos.
+    const len = Math.hypot(ev.x1 - ev.x0, ev.y1 - ev.y0) || 0.1;
+    fxObj.position.set((ev.x0 + ev.x1) / 2, ev.fx === 'arc' ? 0.9 : 0.35, (ev.y0 + ev.y1) / 2);
+    fxObj.rotation.y = -Math.atan2(ev.y1 - ev.y0, ev.x1 - ev.x0);
+    fxObj.scale.set(len, ev.wide ? 6 : 2, ev.wide ? 1.8 : 0.35);
+  }
+}
+
+function syncAbilityScene(dt) {
+  if (!round) return;
+  const t = round.elapsed;
+  const myTeam = round.playerSide || 'attack';
+  // Zonas
+  const zoneIds = new Set();
+  for (const z of round.zones) {
+    zoneIds.add(z.id);
+    let m = zoneMeshes.get(z.id);
+    if (!m) { m = makeZoneMesh(z); zoneMeshes.set(z.id, m); scene.add(m); }
+    m.position.set(z.x, 0, z.y);
+    const left = z.until - t;
+    m.userData.mat.opacity = m.userData.base * Math.min(1, left / 0.6) * (0.9 + 0.1 * Math.sin(t * 4));
+  }
+  for (const [id, m] of zoneMeshes) {
+    if (!zoneIds.has(id)) { scene.remove(m); disposeMesh(m); zoneMeshes.delete(id); }
+  }
+  // Objetos (minas só aparecem para o time de quem colocou)
+  const devIds = new Set();
+  for (const dv of round.devices) {
+    devIds.add(dv.id);
+    let m = deviceMeshes.get(dv.id);
+    if (!m) { m = makeDeviceMesh(dv); deviceMeshes.set(dv.id, m); scene.add(m); }
+    if (dv.kind === 'turret') {
+      m.position.set(dv.x, 0, dv.y);
+      m.rotation.y = Math.PI / 2 - dv.angle;
+      if (m.userData.animate) m.userData.animate(dt);
+    } else if (dv.kind === 'mine') {
+      m.position.set(dv.x, 0, dv.y);
+      m.visible = dv.team === myTeam;
+    }
+  }
+  for (const [id, m] of deviceMeshes) {
+    if (!devIds.has(id)) { scene.remove(m); if (!m.userData.sharedRoot) disposeMesh(m); deviceMeshes.delete(id); }
+  }
+  // Efeitos rápidos
+  for (const f of abilityFx) {
+    if (f.userData.life <= 0) { f.visible = false; continue; }
+    f.userData.life -= dt;
+    const k = 1 - Math.max(0, f.userData.life) / f.userData.max;
+    if (f.userData.kind === 'burst') f.scale.setScalar(f.userData.r * (0.3 + 0.7 * k));
+    f.material.opacity = 0.75 * (1 - k);
+  }
+  // Inimigos marcados (anel vermelho) e Sobrecarga (anel amarelo)
+  round.agents.forEach((a, i) => {
+    let ring = markRings[i];
+    if (!ring) {
+      ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 6), new THREE.MeshBasicMaterial({ color: 0xff4040, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2;
+      scene.add(ring);
+      markRings[i] = ring;
+    }
+    const marked = a.alive && a.team !== myTeam && a.markedUntil > t;
+    const boosted = a.alive && a.boostUntil > t;
+    ring.visible = marked || boosted;
+    if (ring.visible) {
+      ring.material.color.setHex(marked ? 0xff4040 : 0xffd24a);
+      ring.position.set(a.x, 0.05, a.y);
+      ring.rotation.z = t * 2;
+    }
+  });
+  // Clone de água: marca o ponto para onde o Arpão volta.
+  const cloned = round.agents.find((a) => a.alive && a.clone && (a.team === myTeam || a.isPlayer));
+  if (!cloneMarker) {
+    cloneMarker = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.2, 12), new THREE.MeshBasicMaterial({ color: 0x3fd0c9, transparent: true, opacity: 0.35, depthWrite: false }));
+    scene.add(cloneMarker);
+  }
+  cloneMarker.visible = !!cloned;
+  if (cloned) cloneMarker.position.set(cloned.clone.x, 0.6, cloned.clone.y);
 }
 
 function setScoreboard(open) {
@@ -1877,6 +2660,7 @@ function updateBarrier(dt) {
 function syncScene(dt) {
   updateCamera(Math.min(1, dt * 8));
   updateBarrier(dt);
+  syncAbilityScene(dt);
   for (const t of tracers) {
     if (t.userData.life <= 0) continue;
     t.userData.life -= dt;
@@ -1994,7 +2778,18 @@ function updateHud() {
 
   let center = '';
   let progress = -1;
+  const statuses = [];
+  if (player && player.alive && round.phase === 'live') {
+    const t = round.elapsed;
+    if (player.clone) statuses.push(labels.statusClone + ' ' + Math.ceil(player.clone.until - t) + 's');
+    if (player.boostUntil > t) statuses.push(labels.statusOvercharge + ' ' + Math.ceil(player.boostUntil - t) + 's');
+    if (player.blindUntil > t) statuses.push(labels.statusBlind);
+    if (player.confusedUntil > t) statuses.push(labels.statusConfused);
+    if (player.slowUntil > t) statuses.push(labels.statusSlow);
+    if (player.silencedUntil > t) statuses.push(labels.statusSilenced);
+  }
   if (round.phase === 'freeze') center = labels.freeze;
+  else if (statuses.length) center = statuses.join(' · ');
   else if (player && !player.alive && round.phase !== 'ended') {
     const f = focusAgent();
     center = f && f.alive ? format(labels.spectating, { name: f.name }) : '';
@@ -2007,6 +2802,9 @@ function updateHud() {
     progress = bomb.defuseProgress / CONFIG.defuseTime;
   }
   setText('center', hud['center-text'], center);
+  updateAbilityBar(player);
+  const blind = player && player.alive ? Math.max(0, Math.min(1, (player.blindUntil - round.elapsed) / 0.6)) : 0;
+  if (hudCache.blind !== blind) { hudCache.blind = blind; hud.blind.style.opacity = String(blind * 0.96); }
   hud.progress.style.display = progress >= 0 ? 'block' : 'none';
   if (progress >= 0) hud.progress.firstChild.style.width = Math.min(100, progress * 100) + '%';
 
@@ -2060,6 +2858,13 @@ function bindInput() {
   hold(hud.action, () => { input.action = true; }, () => { input.action = false; });
   hold(hud.reload, () => { input.reload = true; }, () => {});
   hold(hud.drop, () => { input.drop = true; }, () => {});
+  // Barra de habilidades: toque no botão usa na direção da mira.
+  hud.abilities.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.target && e.target.closest ? e.target.closest('[data-slot]') : null;
+    if (el) input.ability = el.dataset.slot;
+  });
   // Placar: toque no ícone abre/fecha; toque no painel fecha. Tab no teclado.
   hold(hud.scoreBtn, () => setScoreboard(!scoreOpen), () => {});
   hud.score.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); setScoreboard(false); });
@@ -2077,6 +2882,8 @@ function bindInput() {
     input.keys.add(e.code);
     if (e.code === 'KeyR') input.reload = true;
     if (e.code === 'KeyG') input.drop = true;
+    const slot = { KeyQ: 'q', KeyE: 'e', KeyC: 'c', KeyX: 'x' }[e.code];
+    if (slot && !e.repeat) input.ability = slot;
     if (e.code === 'Tab') { e.preventDefault(); setScoreboard(true); }
     if (e.code === 'KeyB' && !e.repeat) setShop(!shopOpen);
   });
@@ -2146,6 +2953,7 @@ function clearInput() {
   input.action = false;
   input.reload = false;
   input.drop = false;
+  input.ability = null;
   if (input.mouse) input.mouse.down = false;
   if (hud.stickMove) { hud.stickMove.style.display = 'none'; hud.stickAim.style.display = 'none'; }
 }
@@ -2183,7 +2991,8 @@ function readInput() {
   const move = screenToWorldVector(sx, sy);
   const mag = Math.hypot(move.x, move.y);
   if (mag > 1) { move.x /= mag; move.y /= mag; }
-  return { move, aim, fire, action: input.action || k.has('KeyE'), reload: input.reload, drop: input.drop };
+  // Teclado: Q/E/C/X habilidades; F planta/desarma.
+  return { move, aim, fire, action: input.action || k.has('KeyF'), reload: input.reload, drop: input.drop, ability: input.ability };
 }
 
 // ── Comandos Flutter → JS (validam tudo, ignoram o desconhecido) ────
@@ -2214,6 +3023,7 @@ function startRound(payload) {
   if (scoreOpen) renderScoreboard();
   for (const model of agentModels.values()) delete model.userData.prev;
   for (const t of tracers) { t.userData.life = 0; t.material.opacity = 0; }
+  for (const f of abilityFx) f.userData.life = 0;
   explosionMesh.userData.life = 0;
   explosionMesh.visible = false;
   hud.feed.textContent = '';

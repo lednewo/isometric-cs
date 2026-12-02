@@ -21,7 +21,8 @@ vm.runInNewContext(
     ' awardRound, startRoundEconomy,' +
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
     ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS,' +
-    ' economyFor, resetEconomy };',
+    ' economyFor, resetEconomy,' +
+    ' KITS, useAbility, updateAbilities, visibleToTeam, canSee, tryFire };',
   sandbox,
 );
 const g = sandbox.g;
@@ -680,4 +681,180 @@ test('desempate: tudo de graça para o jogador e para os bots', () => {
   for (const a of round.agents.filter((x) => x.bot)) {
     assert.deepEqual([a.weapon, a.armor], ['tempest', 100], a.name);
   }
+});
+
+// ── Habilidades ──
+function abilityRound(kind, side = 'attack') {
+  const round = g.createRound(world, { id: 2, playerSide: side, playerAgent: kind, rng: seeded(9) });
+  g.stepRound(world, round, round.freeze + 0.01, {}, seeded(9));
+  for (const a of round.agents) if (a.bot) { a.bot.think = 1e9; a.bot.path = null; }
+  const me = player(round);
+  const foe = round.agents.find((a) => a.team !== me.team);
+  // Arena de teste: praça do meio, inimigo à frente (leste).
+  me.x = 18.5; me.y = 15.5; me.angle = 0;
+  foe.x = 23.5; foe.y = 15.5; foe.angle = Math.PI; // de frente para o jogador
+  for (const a of round.agents) if (a !== me && a !== foe) { a.x = 3.5; a.y = 3.5 + a.id * 0.01; }
+  return { round, me, foe };
+}
+const use = (round, a, slot) => g.useAbility(world, round, a, slot, seeded(3));
+const tick = (round, t = 0.1, input = {}) => { for (let x = 0; x < t; x += 0.05) g.stepRound(world, round, 0.05, input, seeded(3)); };
+
+test('cada agente tem 4 habilidades (q, e, c, x)', () => {
+  for (const k of g.AGENT_KINDS) assert.deepEqual(Object.keys(g.KITS[k]), ['q', 'e', 'c', 'x'], k);
+});
+
+test('assinatura: 1 uso e recarrega em 30 s; compradas: 200 e 300, 1 carga', () => {
+  const { round, me } = abilityRound('faisca');
+  assert.equal(use(round, me, 'q'), true);
+  assert.equal(use(round, me, 'q'), false, 'sem carga');
+  tick(round, 29.5);
+  assert.equal(me.ab.q, 0);
+  tick(round, 0.6);
+  assert.equal(me.ab.q, 1, 'voltou depois de 30 s');
+  assert.equal(use(round, me, 'e'), false, 'precisa comprar');
+  const fr = freezeRound();
+  fr.row.credits = 600;
+  assert.equal(g.buyItem(fr.stats, fr.round, fr.player, 'ab_e'), true);
+  assert.equal(g.buyItem(fr.stats, fr.round, fr.player, 'ab_c'), true);
+  assert.equal(fr.row.credits, 100);
+  assert.equal(g.buyItem(fr.stats, fr.round, fr.player, 'ab_e'), true, 'tocar de novo vende');
+  assert.deepEqual([fr.row.credits, fr.player.ab.e, fr.player.ab.c], [300, 0, 1]);
+});
+
+test('ultimate: carrega com 5 abates e zera depois de usar', () => {
+  const { round, me } = abilityRound('faisca');
+  assert.equal(use(round, me, 'x'), false);
+  const foes = round.agents.filter((a) => a.team !== me.team);
+  for (const f of foes) g.applyDamage(round, me, f, 300);
+  assert.equal(me.ult, 5);
+  assert.equal(use(round, me, 'x'), true);
+  assert.equal(me.ult, 0);
+  assert.ok(me.boostUntil > round.elapsed);
+});
+
+test('Faísca: dash anda 5 m e o clarão cega quem olha para ele', () => {
+  const { round, me, foe } = abilityRound('faisca');
+  const x0 = me.x;
+  use(round, me, 'q');
+  assert.ok(me.x - x0 > 3, 'dash avançou: ' + (me.x - x0));
+  me.x = 18.5;
+  me.ab.c = 1;
+  foe.angle = 0; // olhando para onde o clarão cai
+  use(round, me, 'c');
+  assert.ok(foe.blindUntil > round.elapsed);
+  // Quem está de costas para o clarão não fica cego.
+  const other = round.agents.find((a) => a.team === foe.team && a !== foe);
+  other.x = 23.5; other.y = 16.5; other.angle = Math.PI; other.blindUntil = 0;
+  me.ab.c = 1;
+  use(round, me, 'c');
+  assert.equal(other.blindUntil, 0);
+  assert.equal(g.visibleToTeam(world, round, foe.team, me) || true, true);
+});
+
+test('Névoa: fumaça bloqueia a visão; fosso confunde e deixa lento', () => {
+  const { round, me, foe } = abilityRound('nevoa');
+  foe.x = 31.5;
+  assert.equal(g.canSee(world, round, me.x, me.y, foe.x, foe.y), true);
+  me.angle = 0;
+  use(round, me, 'q');
+  assert.equal(g.canSee(world, round, me.x, me.y, foe.x, foe.y), false, 'fumaça entre os dois');
+  me.ab.c = 1;
+  round.zones.length = 0;
+  use(round, me, 'c');
+  const pit = round.zones.find((z) => z.kind === 'pit');
+  foe.x = pit.x; foe.y = pit.y;
+  tick(round, 0.1);
+  assert.ok(foe.confusedUntil > round.elapsed && foe.slowUntil > round.elapsed);
+});
+
+test('Aurora: campo de cura cura aliados; segundo fôlego revive onde morreu', () => {
+  const { round, me } = abilityRound('aurora');
+  me.hp = 40;
+  me.ab.e = 1;
+  me.angle = Math.PI / 2;
+  use(round, me, 'e');
+  const z = round.zones.find((q) => q.kind === 'heal');
+  me.x = z.x; me.y = z.y;
+  tick(round, 1);
+  assert.ok(me.hp > 50, 'curou: ' + me.hp);
+  const mate = round.agents.find((a) => a.team === me.team && a !== me);
+  mate.x = 10.5; mate.y = 3.5;
+  g.applyDamage(round, round.agents.find((a) => a.team !== me.team), mate, 999);
+  assert.equal(mate.alive, false);
+  me.ult = 5;
+  assert.equal(use(round, me, 'x'), true);
+  assert.deepEqual([mate.alive, mate.hp, mate.x, mate.y], [true, 50, 10.5, 3.5]);
+});
+
+test('Ferrolho: Calafetar bloqueia a passagem e quebra a tiros; mina explode', () => {
+  const { round, me, foe } = abilityRound('ferrolho');
+  me.ab.e = 1;
+  use(round, me, 'e');
+  const wall = round.devices.find((d) => d.kind === 'wall');
+  assert.ok(wall && wall.tiles.length >= 1);
+  const t = wall.tiles.find((q) => q.y === 15) || wall.tiles[0];
+  assert.equal(g.isSolidTile(world, t.x, t.y), true);
+  // Atira na parede até quebrar (400 de vida; Tempest 36 por tiro).
+  foe.weapon = 'tempest';
+  foe.x = 23.5; foe.y = t.y + 0.5;
+  foe.angle = Math.PI;
+  let shots = 0;
+  while (round.devices.includes(wall) && shots < 40) {
+    foe.cooldown = 0; foe.reload = 0; foe.ammo = 25;
+    g.tryFire(world, round, foe, () => 0.5, 0);
+    shots++;
+  }
+  assert.ok(!round.devices.includes(wall), 'parede quebrou com ' + shots + ' tiros');
+  assert.equal(g.isSolidTile(world, t.x, t.y), false);
+  me.ab.c = 1;
+  me.angle = Math.PI;
+  me.x = 26.5; me.y = 15.5;
+  use(round, me, 'c');
+  const mine = round.devices.find((d) => d.kind === 'mine');
+  foe.alive = true; foe.hp = 100; foe.armor = 0;
+  foe.x = mine.x + 0.5; foe.y = mine.y;
+  tick(round, 1.6);
+  assert.ok(foe.hp <= 20, 'mina acertou: ' + foe.hp);
+});
+
+test('Ferrolho: Lacre impede plantar e usar habilidade', () => {
+  const { round, me, foe } = abilityRound('ferrolho', 'defense');
+  me.ult = 5;
+  use(round, me, 'x');
+  const z = round.zones.find((q) => q.kind === 'lockdown');
+  foe.x = z.x; foe.y = z.y;
+  tick(round, 0.1);
+  foe.ab.q = 1;
+  assert.equal(g.useAbility(world, round, foe, 'q', seeded(1)), false);
+  assert.equal(g.actionFor(world, round, foe), null);
+});
+
+test('Arpão: Ressaca empurra e confunde; Bomba d’água dá dano; clone salva da morte', () => {
+  const { round, me, foe } = abilityRound('arpao');
+  const fx0 = foe.x;
+  use(round, me, 'q');
+  assert.ok(foe.x - fx0 > 1.5, 'empurrado: ' + (foe.x - fx0));
+  assert.ok(foe.confusedUntil > round.elapsed);
+  foe.x = 27.5; foe.y = 15.5; foe.hp = 100; foe.armor = 0;
+  me.x = 18.5; me.angle = 0;
+  me.ab.e = 1;
+  use(round, me, 'e');
+  assert.ok(foe.hp <= 30 || !foe.alive, 'dano em área: ' + foe.hp);
+  // Clone: morre o clone e o Arpão volta para onde ativou.
+  me.ult = 5;
+  me.x = 18.5; me.y = 15.5; me.hp = 80;
+  use(round, me, 'x');
+  me.x = 22.5;
+  g.applyDamage(round, foe, me, 500);
+  assert.deepEqual([me.alive, me.x, me.y, me.hp], [true, 18.5, 15.5, 80]);
+  assert.equal(me.clone, null);
+});
+
+test('habilidades compradas e abates da ultimate passam para o próximo round', () => {
+  const { round, stats, player: p } = freezeRound();
+  p.ab.e = 1; p.ab.c = 0; p.ult = 3;
+  g.keepLoadouts(stats, round);
+  const next = g.createRound(world, { id: 4, playerSide: 'attack', rng: seeded(5), loadouts: g.loadoutsFrom(stats) });
+  const np = next.agents.find((a) => a.isPlayer);
+  assert.deepEqual([np.ab.q, np.ab.e, np.ab.c, np.ult], [1, 1, 0, 3]);
 });

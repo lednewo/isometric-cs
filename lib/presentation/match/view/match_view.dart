@@ -168,6 +168,15 @@ class _MatchViewState extends State<MatchView> {
       'armor': l10n.hudArmor,
       'dropBomb': l10n.hudDropBomb,
       'bombPickup': l10n.hudBombPickup,
+      'shopAbilities': l10n.hudShopAbilities,
+      'abilityReady': l10n.hudAbilityReady,
+      'ultLabel': l10n.hudUltLabel,
+      'statusBlind': l10n.hudStatusBlind,
+      'statusConfused': l10n.hudStatusConfused,
+      'statusSlow': l10n.hudStatusSlow,
+      'statusSilenced': l10n.hudStatusSilenced,
+      'statusOvercharge': l10n.hudStatusOvercharge,
+      'statusClone': l10n.hudStatusClone,
     };
   }
 
