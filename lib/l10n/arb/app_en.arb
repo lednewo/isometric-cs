@@ -325,6 +325,22 @@
     "@menuModeOfflineBotsDescription": {
         "description": "Isometric CS game text"
     },
+    "menuModeTraining": "TRAINING RANGE",
+    "@menuModeTraining": {
+        "description": "Isometric CS game text"
+    },
+    "menuModeTrainingDescription": "Room with test dummies · infinite money and abilities",
+    "@menuModeTrainingDescription": {
+        "description": "Isometric CS game text"
+    },
+    "trainingQuitButton": "Leave training",
+    "@trainingQuitButton": {
+        "description": "Isometric CS game text"
+    },
+    "hudTrainingObjective": "Training Range · infinite money and abilities",
+    "@hudTrainingObjective": {
+        "description": "Isometric CS game text"
+    },
     "menuSelectModeHint": "Pick a game mode to continue",
     "@menuSelectModeHint": {
         "description": "Isometric CS game text"

@@ -13,6 +13,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// |--------------|--------------|--------------------------------------|
 /// | Flutter → JS | `startRound` | `{roundId, playerSide, matchRound?,` |
 /// |              |              | `playerAgent?}`                      |
+/// | Flutter → JS | `startTraining` | `{playerAgent?}` (Estande de Treino) |
 /// | Flutter → JS | `pause`      | —                                    |
 /// | Flutter → JS | `resume`     | —                                    |
 /// | Flutter → JS | `setLabels`  | `{chave: texto}` do HUD              |
@@ -43,6 +44,12 @@ class MatchWebGateway {
     if (matchRound != null) 'matchRound': matchRound,
     if (playerAgent != null) 'playerAgent': playerAgent.wireName,
   });
+
+  /// Estande de Treino: sala com bonecos, sem rounds (não há `roundEnded`).
+  Future<void> startTraining({AgentKind? playerAgent}) => _run(
+    'startTraining',
+    {if (playerAgent != null) 'playerAgent': playerAgent.wireName},
+  );
 
   Future<void> pause() => _run('pause');
 

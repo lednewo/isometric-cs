@@ -14,6 +14,7 @@ import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:isometric_cs/presentation/match/content/match_phase_overlay.dart';
 import 'package:isometric_cs/presentation/match/content/match_score_bar.dart';
+import 'package:isometric_cs/presentation/match/match_hud_labels.dart';
 import 'package:isometric_cs/presentation/match/match_web_gateway.dart';
 import 'package:isometric_cs/presentation/match/view_model/match_cubit.dart';
 import 'package:isometric_cs/presentation/match/view_model/match_state.dart';
@@ -108,7 +109,7 @@ class _MatchViewState extends State<MatchView> {
         // Página nova = cena sem round: zera os espelhos.
         _sentRoundId = null;
         _scenePaused = false;
-        unawaited(_guard(_gateway.setLabels(_hudLabels())));
+        unawaited(_guard(_gateway.setLabels(hudLabels(context.l10n))));
         _cubit.setWebReady();
       case 'roundEnded':
         _cubit.onRoundEnded(
@@ -119,66 +120,6 @@ class _MatchViewState extends State<MatchView> {
       case 'error':
         _cubit.reportWebFailure();
     }
-  }
-
-  Map<String, String> _hudLabels() {
-    final l10n = context.l10n;
-    return {
-      'you': l10n.hudYou,
-      'plant': l10n.hudPlant,
-      'defuse': l10n.hudDefuse,
-      'planting': l10n.hudPlanting,
-      'defusing': l10n.hudDefusing,
-      'freeze': l10n.hudFreeze,
-      'objectiveAttack': l10n.hudObjectiveAttack('{site}'),
-      'objectiveAttackSupport': l10n.hudObjectiveAttackSupport('{site}'),
-      'objectiveDefense': l10n.hudObjectiveDefense,
-      'objectiveDefuse': l10n.hudObjectiveDefuse('{site}'),
-      'objectiveProtect': l10n.hudObjectiveProtect('{site}'),
-      'bombDropped': l10n.hudBombDropped,
-      'spectating': l10n.hudSpectating('{name}'),
-      'reloading': l10n.hudReloading,
-      'bombPlanted': l10n.hudBombPlanted,
-      'roundOver': l10n.hudRoundOver,
-      'bombKill': l10n.hudBombKill,
-      'scoreTitle': l10n.hudScoreTitle,
-      'scoreAllies': l10n.hudScoreAllies,
-      'scoreEnemies': l10n.hudScoreEnemies,
-      'scorePlayer': l10n.hudScorePlayer,
-      'scoreCombat': l10n.hudScoreCombat,
-      'scoreKills': l10n.hudScoreKills,
-      'scoreDeaths': l10n.hudScoreDeaths,
-      'scoreAssists': l10n.hudScoreAssists,
-      'scoreButton': l10n.hudScoreButton,
-      'scoreCredits': l10n.hudScoreCredits,
-      'credits': l10n.hudCredits,
-      'shopTitle': l10n.hudShopTitle,
-      'shopButton': l10n.hudShopButton,
-      'shopFree': l10n.hudShopFree,
-      'shopOwned': l10n.hudShopOwned,
-      'shopHint': l10n.hudShopHint,
-      'catPistols': l10n.hudShopPistols,
-      'catSmgs': l10n.hudShopSmgs,
-      'catRifles': l10n.hudShopRifles,
-      'catShotguns': l10n.hudShopShotguns,
-      'catSnipers': l10n.hudShopSnipers,
-      'catArmor': l10n.hudShopArmor,
-      'armorLight': l10n.hudArmorLight,
-      'armorHeavy': l10n.hudArmorHeavy,
-      'armor': l10n.hudArmor,
-      'dropBomb': l10n.hudDropBomb,
-      'bombPickup': l10n.hudBombPickup,
-      'shopAbilities': l10n.hudShopAbilities,
-      'abilityReady': l10n.hudAbilityReady,
-      'abilityEquipped': l10n.hudAbilityEquipped('{name}'),
-      'ultLabel': l10n.hudUltLabel,
-      'statusBlind': l10n.hudStatusBlind,
-      'statusConfused': l10n.hudStatusConfused,
-      'statusSlow': l10n.hudStatusSlow,
-      'statusSilenced': l10n.hudStatusSilenced,
-      'statusOvercharge': l10n.hudStatusOvercharge,
-      'statusClone': l10n.hudStatusClone,
-    };
   }
 
   /// Sincroniza a cena com o estado do Cubit usando os espelhos.

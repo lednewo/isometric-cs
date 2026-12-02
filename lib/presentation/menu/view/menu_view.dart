@@ -30,12 +30,16 @@ class _MenuViewState extends State<MenuView> {
   final MenuCubit _cubit = AppInjector.inject.get<MenuCubit>();
 
   void _play(MenuState state) {
-    if (state.mode == null) return;
+    final mode = state.mode;
+    if (mode == null) return;
     unawaited(
       context.push(
         Uri(
           path: AppRoutes.agentSelect,
-          queryParameters: {'side': TeamSide.attack.wireName},
+          queryParameters: {
+            'side': TeamSide.attack.wireName,
+            'mode': mode.wireName,
+          },
         ).toString(),
       ),
     );
@@ -231,8 +235,17 @@ class _Options extends StatelessWidget {
         _ModeCard(
           title: l10n.menuModeOfflineBots,
           description: l10n.menuModeOfflineBotsDescription,
+          icon: Icons.smart_toy_outlined,
           selected: state.mode == GameMode.offlineBots,
           onTap: () => onSelectMode(GameMode.offlineBots),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _ModeCard(
+          title: l10n.menuModeTraining,
+          description: l10n.menuModeTrainingDescription,
+          icon: Icons.gps_fixed,
+          selected: state.mode == GameMode.trainingRange,
+          onTap: () => onSelectMode(GameMode.trainingRange),
         ),
         const SizedBox(height: AppSpacing.xl),
         _PlayButton(
@@ -285,12 +298,14 @@ class _ModeCard extends StatelessWidget {
   const _ModeCard({
     required this.title,
     required this.description,
+    required this.icon,
     required this.selected,
     required this.onTap,
   });
 
   final String title;
   final String description;
+  final IconData icon;
   final bool selected;
   final VoidCallback onTap;
 
@@ -317,10 +332,7 @@ class _ModeCard extends StatelessWidget {
                 height: 44,
                 color: GameColors.background,
                 alignment: Alignment.center,
-                child: const Icon(
-                  Icons.smart_toy_outlined,
-                  color: GameColors.teal,
-                ),
+                child: Icon(icon, color: GameColors.teal),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(

@@ -10,4 +10,16 @@ void main() {
     act: (cubit) => cubit.selectMode(GameMode.offlineBots),
     expect: () => [const MenuState(mode: GameMode.offlineBots)],
   );
+
+  blocTest<MenuCubit, MenuState>(
+    'selectMode troca para o Estande de Treino',
+    build: MenuCubit.new,
+    act: (cubit) => cubit
+      ..selectMode(GameMode.offlineBots)
+      ..selectMode(GameMode.trainingRange),
+    expect: () => [
+      const MenuState(mode: GameMode.offlineBots),
+      const MenuState(mode: GameMode.trainingRange),
+    ],
+  );
 }

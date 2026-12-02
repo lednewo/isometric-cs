@@ -104,7 +104,7 @@ function loadScene() {
 test('cena inicia, envia ready e expõe window.App', () => {
   const s = loadScene();
   assert.deepEqual(s.sent.map((m) => m.type), ['ready']);
-  assert.deepEqual(Object.keys(s.App).sort(), ['pause', 'resume', 'setLabels', 'startRound']);
+  assert.deepEqual(Object.keys(s.App).sort(), ['pause', 'resume', 'setLabels', 'startRound', 'startTraining']);
 });
 
 test('um round com bots termina com exatamente um roundEnded', () => {
@@ -377,5 +377,23 @@ test('barra de habilidades: mostra o kit, usa pela tecla e desenha zonas e efeit
   s.run('round.agents[0].blindUntil = round.elapsed + 1');
   s.pump(2);
   assert.ok(Number(s.run("document.getElementById('hud-blind').style.opacity")) > 0.5);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('Estande de Treino: troca de mapa, bonecos 3D, número de dano e volta para a partida', () => {
+  const s = loadScene();
+  s.App.startTraining({ playerAgent: 'faisca' });
+  s.pump(3);
+  assert.equal(s.run('world.training'), true);
+  assert.equal(s.run("round.mode"), 'training');
+  assert.equal(s.run("[...agentModels.keys()].filter((k) => k.startsWith('dummy:')).length"), 9);
+  assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'flex', 'loja a qualquer hora');
+  s.run('applyDamage(round, round.agents[0], round.agents[1], 26)');
+  s.pump(2);
+  assert.equal(s.run('damageTexts.length'), 1);
+  assert.equal(s.run('damageTexts[0].el.textContent'), '26');
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(2);
+  assert.equal(s.run('world.training'), false, 'voltou ao mapa da partida');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

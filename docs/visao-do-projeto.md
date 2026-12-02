@@ -26,6 +26,7 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 | Sentido | Mensagem | Payload |
 |---|---|---|
 | Flutter → JS | `startRound` | `{roundId, playerSide, matchRound?, playerAgent?}` |
+| Flutter → JS | `startTraining` | `{playerAgent?}` (Estande de Treino) |
 | Flutter → JS | `pause` / `resume` | — |
 | Flutter → JS | `setLabels` | `{chave: texto}` do HUD |
 | JS → Flutter | `ready` | — |
@@ -64,7 +65,7 @@ Números ficam em `CONFIG`; ajuste de balanceamento se faz ali, não espalhado p
 
 ## 4. Fluxo de telas
 
-`splash` → `menu` (tela principal: modo de jogo, lado inicial e PLAY) → `agent-select` (seleção de agentes; os bots ficam com os que sobram) → `match` (WebView + placar + overlays de fim de round, intervalo, pausa e fim de partida) → volta ao `menu`. A seleção é substituída pela partida (`pushReplacement`), então sair da partida volta direto ao menu. Opções futuras do menu principal (configurações, skins, loja, eventos) entram na `MenuView`.
+`splash` → `menu` (tela principal: modo de jogo e PLAY) → `agent-select` (seleção de agentes; os bots ficam com os que sobram) → `match` (WebView + placar + overlays de fim de round, intervalo, pausa e fim de partida) → volta ao `menu`. Modo **Estande de Treino**: `menu` → `agent-select?mode=training` → `training` (`TrainingView`, mesma cena com `startTraining {playerAgent}`): sala grande (`buildTrainingRows`) com 9 bonecos parados (`TRAINING_DUMMIES`) que mostram o dano em cima e voltam 1,5 s depois de cair; loja a qualquer hora, dinheiro e habilidades infinitos; sem rounds, placar nem bomba. Os textos do HUD vêm de `hudLabels` (`lib/presentation/match/match_hud_labels.dart`), usado pela partida e pelo treino. A seleção é substituída pela partida (`pushReplacement`), então sair da partida volta direto ao menu. Opções futuras do menu principal (configurações, skins, loja, eventos) entram na `MenuView`.
 
 As rotas `login`, `home` e `purchase` e os serviços de HTTP/compra vêm do template e **não fazem parte do jogo**. Não construa sobre eles sem pedido explícito.
 

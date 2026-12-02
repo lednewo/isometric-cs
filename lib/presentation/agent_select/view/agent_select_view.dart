@@ -10,6 +10,7 @@ import 'package:isometric_cs/common/widgets/feedback/app_loading_indicator.dart'
 import 'package:isometric_cs/config/inject/app_injector.dart';
 import 'package:isometric_cs/config/routes/app_routes.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
+import 'package:isometric_cs/domain/entities/game_mode.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_cubit.dart';
@@ -30,9 +31,16 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// `agent` é o `wireName` de [AgentKind]. Os bots ficam com os outros quatro
 /// agentes (decidido no `game.js`).
 class AgentSelectView extends StatefulWidget {
-  const AgentSelectView({required this.startingSide, super.key});
+  const AgentSelectView({
+    required this.startingSide,
+    this.mode = GameMode.offlineBots,
+    super.key,
+  });
 
   final TeamSide startingSide;
+
+  /// Para onde ir depois de travar: partida ou Estande de Treino.
+  final GameMode mode;
 
   @override
   State<AgentSelectView> createState() => _AgentSelectViewState();
@@ -99,20 +107,32 @@ class _AgentSelectViewState extends State<AgentSelectView> {
     if (payload is! Map<String, dynamic>) return;
     switch (payload['type']) {
       case 'ready':
+        unawaited(_applyMode());
         _cubit.setWebReady();
       case 'agentLocked':
         _cubit.lockAgent(payload['agent']);
     }
   }
 
+  /// Estande de Treino: outro cabeçalho e sem escalação de bots.
+  Future<void> _applyMode() async {
+    if (widget.mode != GameMode.trainingRange) return;
+    try {
+      await _web.runJavaScript("window.setMode?.('training');");
+    } on PlatformException {
+      // Sem o cabeçalho do treino a seleção continua funcionando.
+    }
+  }
+
   void _openMatch(AgentKind agent) {
     _openingMatch = true;
+    final training = widget.mode == GameMode.trainingRange;
     unawaited(
       context.pushReplacement(
         Uri(
-          path: AppRoutes.match,
+          path: training ? AppRoutes.training : AppRoutes.match,
           queryParameters: {
-            'side': widget.startingSide.wireName,
+            if (!training) 'side': widget.startingSide.wireName,
             'agent': agent.wireName,
           },
         ).toString(),

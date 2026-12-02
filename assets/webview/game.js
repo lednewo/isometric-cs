@@ -163,6 +163,91 @@ const DEFENSE_BARRIER = Object.freeze([
   { x1: 38, x2: 40, y: 12 },
 ]);
 
+// ── Estande de Treino ──────────────────────────────────────────────
+// Sala grande aberta com algumas coberturas; bonecos parados a várias
+// distâncias do ponto de partida (para testar alcance e habilidades).
+function buildTrainingRows() {
+  const g = Array.from({ length: MAP_H }, () => Array(MAP_W).fill('#'));
+  for (let y = 3; y <= 28; y++) for (let x = 3; x <= 44; x++) g[y][x] = '.';
+  for (let x = 21; x <= 26; x++) g[27][x] = 'T';
+  // Coberturas: caixas e um muro baixo para testar paredes e linha de visão.
+  [[10, 20], [11, 20], [37, 14], [37, 15], [16, 10], [31, 10]].forEach(([x, y]) => { g[y][x] = 'x'; });
+  for (let x = 6; x <= 11; x++) g[13][x] = '#';
+  return g.map((row) => row.join(''));
+}
+
+// Bonecos: distâncias de 5 a 20 m na frente, um grupo junto (área), um
+// atrás do muro e um longe (precisão).
+const TRAINING_DUMMIES = Object.freeze([
+  { x: 24, y: 22 }, { x: 18, y: 17 }, { x: 30, y: 17 }, { x: 24, y: 12 },
+  { x: 36, y: 21 }, { x: 37.2, y: 22 }, { x: 35.8, y: 22.8 },
+  { x: 8.5, y: 11 }, { x: 24, y: 5 },
+]);
+
+/** Round do Estande de Treino: só o jogador e os bonecos, sem bomba nem tempo. */
+function createTrainingRound(world, options) {
+  if (world.dynSolid) world.dynSolid.fill(0);
+  else world.dynSolid = new Uint8Array(world.width * world.height);
+  const kind = AGENT_KINDS.includes(options.playerAgent) ? options.playerAgent : AGENT_KINDS[0];
+  const spawn = { x: 23, y: 27 };
+  const agents = [createAgent(0, 'attack', spawn, true, options.playerName || 'Você', kind, 'ally', 0)];
+  agents[0].angle = -Math.PI / 2;
+  TRAINING_DUMMIES.forEach((p, i) => {
+    const d = createAgent(agents.length, 'defense', { x: p.x - 0.5, y: p.y - 0.5 }, false, 'Boneco ' + (i + 1), 'dummy', 'enemy', i);
+    d.bot = null;
+    d.dummy = true;
+    d.home = { x: p.x, y: p.y };
+    agents.push(d);
+  });
+  // Habilidades infinitas: todas prontas sempre.
+  Object.assign(agents[0].ab, { q: 1, e: 1, c: 1 });
+  agents[0].ult = CONFIG.ultKills;
+  return {
+    id: options.id || 1,
+    mode: 'training',
+    playerSide: 'attack',
+    phase: 'live',
+    freeze: 0,
+    time: Infinity,
+    elapsed: 0,
+    plan: 'A',
+    agents,
+    bomb: { state: 'none', carrierId: null, x: -10, y: -10, site: null, timer: 0, plantProgress: 0, defuseProgress: 0, defuserId: null, fresh: false, blockId: null, blockUntil: 0 },
+    intel: { attack: null, defense: null },
+    winner: null,
+    reason: null,
+    reported: true,
+    events: [],
+    infiniteCredits: true,
+    zones: [],
+    devices: [],
+    nextObjId: 1,
+  };
+}
+
+/** Bonecos: ficam parados virados para o jogador; morrem e voltam em 1,5 s. */
+function updateDummies(round) {
+  const p = round.agents.find((a) => a.isPlayer);
+  for (const d of round.agents) {
+    if (!d.dummy) continue;
+    if (p) d.angle = Math.atan2(p.y - d.y, p.x - d.x);
+    if (d.alive) continue;
+    if (!d.respawnAt) d.respawnAt = round.elapsed + 1.5;
+    if (round.elapsed >= d.respawnAt) {
+      Object.assign(d, {
+        alive: true, hp: CONFIG.hp, armor: 0, x: d.home.x, y: d.home.y, respawnAt: 0, hitBy: [],
+        blindUntil: 0, confusedUntil: 0, slowUntil: 0, markedUntil: 0, silencedUntil: 0,
+      });
+      round.events.push({ type: 'dummyReset', agentId: d.id });
+    }
+  }
+  // Habilidades infinitas no treino: tudo volta a ficar pronto.
+  if (p) {
+    Object.assign(p.ab, { q: 1, qCd: 0, e: 1, c: 1 });
+    p.ult = CONFIG.ultKills;
+  }
+}
+
 function createWorld(rows) {
   const height = rows.length;
   const width = rows[0].length;
@@ -545,6 +630,8 @@ function applyDamage(round, shooter, target, amount) {
     endClone(round, target, true);
     return;
   }
+  // Número de dano em cima do alvo (mostrado no Estande de Treino).
+  round.events.push({ type: 'damage', targetId: target.id, amount: dmg });
   // O colete absorve primeiro.
   const absorbed = Math.min(target.armor || 0, dmg);
   target.armor -= absorbed;
@@ -1138,7 +1225,8 @@ function economyFor(matchRound) {
  * Retorna true se algo mudou.
  */
 function buyItem(stats, round, a, itemId) {
-  if (!round || round.phase !== 'freeze' || !a.alive) return false;
+  // No Estande de Treino dá para comprar a qualquer hora.
+  if (!round || !a.alive || (round.phase !== 'freeze' && round.mode !== 'training')) return false;
   const row = stats[statKey(a)];
   if (!row) return false;
   // Desempate: dinheiro infinito (nada custa, nada é devolvido).
@@ -1675,7 +1763,7 @@ function updateBomb(world, round, dt) {
 }
 
 function checkRoundEnd(round) {
-  if (round.phase === 'ended') return;
+  if (round.phase === 'ended' || round.mode === 'training') return;
   const planted = round.bomb.state === 'planted';
   const aliveA = aliveCount(round, 'attack');
   const aliveD = aliveCount(round, 'defense');
@@ -1742,10 +1830,11 @@ function stepRound(world, round, dt, input, rng) {
   for (const a of round.agents) {
     if (!a.alive) continue;
     if (a.isPlayer) applyPlayer(world, round, a, input, dt, rng);
-    else updateBot(world, round, a, dt, rng);
+    else if (a.bot) updateBot(world, round, a, dt, rng);
   }
   separateAgents(world, round);
   updateAbilities(world, round, dt, rng);
+  if (round.mode === 'training') updateDummies(round);
   updateBomb(world, round, dt);
   checkRoundEnd(round);
 }
@@ -1834,6 +1923,7 @@ const labels = {
   armorLight: 'Colete leve',
   armorHeavy: 'Colete pesado',
   armor: 'Colete',
+  trainingObjective: 'Estande de Treino · dinheiro e habilidades infinitos',
   shopAbilities: 'HABILIDADES',
   abilityReady: 'PRONTA',
   abilityEquipped: '{name} preparada: atire para usar',
@@ -1894,8 +1984,24 @@ function buildFloorTexture() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffcc6633';
+  if (world.training) {
+    // Estande de Treino: linhas de distância a partir do ponto de partida.
+    ctx.strokeStyle = '#ffffff22';
+    ctx.lineWidth = 2;
+    ctx.fillStyle = '#ffffff55';
+    ctx.font = `bold ${px * 1.2}px sans-serif`;
+    for (const m of [5, 10, 15, 20]) {
+      const y = (27.5 - m) * px;
+      ctx.beginPath();
+      ctx.moveTo(3 * px, y);
+      ctx.lineTo(45 * px, y);
+      ctx.stroke();
+      ctx.fillText(m + ' m', 4.5 * px, y - px * 0.6);
+    }
+  }
   for (const site of ['A', 'B']) {
     const tiles = world.sites[site];
+    if (!tiles.length) continue;
     const cx = tiles.reduce((s, t) => s + t.x, 0) / tiles.length + 0.5;
     const cy = tiles.reduce((s, t) => s + t.y, 0) / tiles.length + 0.5;
     ctx.fillText(site, cx * px, cy * px);
@@ -1905,14 +2011,33 @@ function buildFloorTexture() {
   return texture;
 }
 
+let mapGroup = null;
+
+/** Troca o mapa (partida ↔ Estande de Treino): refaz a malha do chão e das paredes. */
+function setWorld(rows, training) {
+  world = createWorld(rows);
+  world.training = !!training;
+  if (mapGroup) {
+    scene.remove(mapGroup);
+    mapGroup.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+    });
+  }
+  buildMap();
+}
+
 function buildMap() {
+  mapGroup = new THREE.Group();
+  scene.add(mapGroup);
+  const addToMap = (o) => mapGroup.add(o);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(world.width, world.height),
     new THREE.MeshLambertMaterial({ map: buildFloorTexture() }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(world.width / 2, 0, world.height / 2);
-  scene.add(floor);
+  addToMap(floor);
 
   const walls = [];
   const crates = [];
@@ -1941,7 +2066,7 @@ function buildMap() {
     matrix.makeTranslation(x + 0.5, 0.55, y + 0.5);
     wallMesh.setMatrixAt(i, matrix);
   });
-  scene.add(wallMesh);
+  addToMap(wallMesh);
 
   const crateMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.92, 0.8, 0.92),
@@ -1952,7 +2077,7 @@ function buildMap() {
     matrix.makeTranslation(x + 0.5, 0.4, y + 0.5);
     crateMesh.setMatrixAt(i, matrix);
   });
-  scene.add(crateMesh);
+  addToMap(crateMesh);
 
   // Teto escuro sobre a massa sólida para o mapa "recortado" se destacar.
   const roof = new THREE.Mesh(
@@ -1961,7 +2086,7 @@ function buildMap() {
   );
   roof.rotation.x = -Math.PI / 2;
   roof.position.set(world.width / 2, -0.01, world.height / 2);
-  scene.add(roof);
+  addToMap(roof);
 }
 
 function createAgentMesh() {
@@ -2110,6 +2235,7 @@ function initializeScene() {
   hud.drop = document.getElementById('btn-drop');
   hud.abilities = document.getElementById('hud-abilities');
   hud.blind = document.getElementById('hud-blind');
+  hud.dmg = document.getElementById('hud-dmg');
   hud.shop = document.getElementById('hud-shop');
   for (const team of TEAMS) {
     hud['alive-' + team].innerHTML = '<span></span>'.repeat(5);
@@ -2205,6 +2331,10 @@ function drainEvents() {
       spawnBarrierFx(ev);
     } else if (ev.type === 'fx') {
       spawnAbilityFx(ev);
+    } else if (ev.type === 'damage' && round.mode === 'training') {
+      showDamage(ev);
+      const dm = agentModels.get('dummy:' + ev.targetId);
+      if (dm && dm.userData.hit) dm.userData.hit();
     } else if (ev.type === 'kill') {
       recordKill(matchStats, round, ev);
       if (scoreOpen) renderScoreboard();
@@ -2236,7 +2366,7 @@ const SHOP_CATS = [
 
 function setShop(open) {
   const player = round && round.agents.find((a) => a.isPlayer);
-  shopOpen = !!open && !!player && player.alive && round.phase === 'freeze';
+  shopOpen = !!open && !!player && player.alive && (round.phase === 'freeze' || round.mode === 'training');
   hud.shop.style.display = shopOpen ? 'flex' : 'none';
   hud.shopBtn.setAttribute('aria-expanded', String(shopOpen));
   if (shopOpen) renderShop();
@@ -2502,6 +2632,46 @@ function syncAbilityScene(dt) {
   if (cloned) cloneMarker.position.set(cloned.clone.x, 0.6, cloned.clone.y);
 }
 
+// ── Números de dano (Estande de Treino) ───────────────────────────
+// Danos seguidos no mesmo alvo somam num número só (como o tiro de escopeta).
+const damageTexts = [];
+let dmgVec = null;
+function showDamage(ev) {
+  const t = round.elapsed;
+  let item = damageTexts.find((d) => d.targetId === ev.targetId && t - d.last < 0.45 && d.age < 0.6);
+  if (!item) {
+    if (damageTexts.length >= 24) damageTexts.shift().el.remove();
+    const el = document.createElement('div');
+    el.className = 'dmg';
+    hud.dmg.append(el);
+    item = { targetId: ev.targetId, total: 0, last: t, age: 0, el, x: 0, y: 0 };
+    damageTexts.push(item);
+  }
+  item.total += ev.amount;
+  item.last = t;
+  item.age = 0;
+  const a = round.agents[ev.targetId];
+  if (a) { item.x = a.x; item.y = a.y; }
+  item.el.textContent = String(Math.max(1, Math.round(item.total)));
+  item.el.className = item.total >= 50 ? 'dmg big' : 'dmg';
+}
+
+function updateDamageTexts(dt) {
+  if (!damageTexts.length) return;
+  if (!dmgVec) dmgVec = new THREE.Vector3();
+  const rect = container.getBoundingClientRect();
+  for (let i = damageTexts.length - 1; i >= 0; i--) {
+    const d = damageTexts[i];
+    d.age += dt;
+    if (d.age > 1.1) { d.el.remove(); damageTexts.splice(i, 1); continue; }
+    dmgVec.set(d.x, 1.6 + d.age * 0.8, d.y).project(camera);
+    const sx = (dmgVec.x * 0.5 + 0.5) * rect.width;
+    const sy = (-dmgVec.y * 0.5 + 0.5) * rect.height;
+    d.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+    d.el.style.opacity = String(Math.min(1, (1.1 - d.age) / 0.4));
+  }
+}
+
 function setScoreboard(open) {
   scoreOpen = open;
   hud.score.style.display = open ? 'flex' : 'none';
@@ -2686,6 +2856,7 @@ function syncScene(dt) {
   updateCamera(Math.min(1, dt * 8));
   updateBarrier(dt);
   syncAbilityScene(dt);
+  updateDamageTexts(dt);
   for (const t of tracers) {
     if (t.userData.life <= 0) continue;
     t.userData.life -= dt;
@@ -2703,12 +2874,18 @@ function syncScene(dt) {
   for (const model of agentModels.values()) model.visible = false;
   round.agents.forEach((a, i) => {
     let m = agentMeshes[i];
-    const model = agentModels.get(a.team + ':' + a.kind);
+    let model = agentModels.get(a.dummy ? 'dummy:' + a.id : a.team + ':' + a.kind);
+    if (!model && a.dummy && typeof AgentModels !== 'undefined' && AgentModels.dummy) {
+      model = AgentModels.dummy();
+      model.visible = false;
+      scene.add(model);
+      agentModels.set('dummy:' + a.id, model);
+    }
     if (model) {
       m.visible = false;
       m = model;
       // Arma comprada na mão do boneco (uma ou duas mãos conforme o tipo).
-      if (model.userData.weaponId !== a.weapon && AgentModels.equip) AgentModels.equip(model, a.weapon);
+      if (!a.dummy && model.userData.weaponId !== a.weapon && AgentModels.equip) AgentModels.equip(model, a.weapon);
     }
     const visible = a.team === myTeam || !a.alive || visibleToTeam(world, round, myTeam, a);
     m.visible = visible;
@@ -2722,7 +2899,7 @@ function syncScene(dt) {
     m.position.set(a.x, a.alive ? 0 : 0.15, a.y);
     m.rotation.set(a.alive ? 0 : Math.PI / 2, Math.PI / 2 - a.angle, 0, 'YXZ');
     if (m.userData.bodyMat) m.userData.bodyMat.color.setHex(a.alive ? COLORS[a.team] : 0x4a4a4a);
-    m.userData.pack.visible = a.alive && a.hasBomb;
+    if (m.userData.pack) m.userData.pack.visible = a.alive && a.hasBomb;
     if (m.userData.animate) {
       // Velocidade medida pelo deslocamento: anima a caminhada sem tocar na simulação.
       const prev = m.userData.prev || (m.userData.prev = { x: a.x, y: a.y });
@@ -2776,9 +2953,17 @@ function updateHud() {
     }
   }
 
+  const training = round.mode === 'training';
+  if (hudCache.training !== training) {
+    hudCache.training = training;
+    hud.top.style.display = training ? 'none' : '';
+    hud.scoreBtn.style.display = training ? 'none' : '';
+  }
   let objective;
   const siteName = bomb.site || round.plan;
-  if (round.playerSide === 'attack') {
+  if (training) {
+    objective = labels.trainingObjective;
+  } else if (round.playerSide === 'attack') {
     if (planted) objective = format(labels.objectiveProtect, { site: siteName });
     else if (bomb.state === 'dropped') objective = bomb.fresh ? labels.bombPickup : labels.bombDropped;
     else if (player && player.hasBomb) objective = format(labels.objectiveAttack, { site: round.plan });
@@ -2794,7 +2979,7 @@ function updateHud() {
     hud.drop.style.display = carrying ? 'flex' : 'none';
   }
   // Botão da loja só na fase de compra; a loja fecha quando o round começa.
-  const buying = round.phase === 'freeze' && !!player && player.alive;
+  const buying = (round.phase === 'freeze' || training) && !!player && player.alive;
   if (hudCache.shopBtn !== buying) {
     hudCache.shopBtn = buying;
     hud.shopBtn.style.display = buying ? 'flex' : 'none';
@@ -3031,6 +3216,7 @@ function startRound(payload) {
   // Opcional: agente do jogador. Fica valendo para os próximos rounds.
   if (AGENT_KINDS.includes(payload.playerAgent)) chosenAgent = payload.playerAgent;
   clearTimeout(standaloneTimer);
+  if (world.training) setWorld(buildMapRows(), false);
   // Partida nova (round 1 da partida, ou id 1 fora do app): zera placar,
   // créditos e equipamento; o primeiro round tem fase de compra mais longa.
   const matchRound = payload.matchRound;
@@ -3057,6 +3243,32 @@ function startRound(payload) {
   hud.feed.textContent = '';
   hud.banner.textContent = '';
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);
+  clearInput();
+  const focus = focusAgent();
+  if (focus) cameraTarget.set(focus.x, 0, focus.y);
+  paused = false;
+  startLoop();
+}
+
+/**
+ * Estande de Treino: sala com bonecos parados, sem rounds nem bomba; loja
+ * a qualquer hora, dinheiro e habilidades infinitos. `payload`: { playerAgent }.
+ */
+function startTraining(payload) {
+  if (AGENT_KINDS.includes(payload?.playerAgent)) chosenAgent = payload.playerAgent;
+  clearTimeout(standaloneTimer);
+  if (!world.training) setWorld(buildTrainingRows(), true);
+  round = createTrainingRound(world, { playerAgent: chosenAgent, playerName: labels.you });
+  matchStats = {};
+  ensureStats(matchStats, round);
+  for (const model of agentModels.values()) delete model.userData.prev;
+  for (const t of tracers) { t.userData.life = 0; t.material.opacity = 0; }
+  for (const f of abilityFx) f.userData.life = 0;
+  for (const d of damageTexts.splice(0)) d.el.remove();
+  hud.feed.textContent = '';
+  hud.banner.textContent = '';
+  Object.keys(hudCache).forEach((k) => delete hudCache[k]);
+  setShop(false);
   clearInput();
   const focus = focusAgent();
   if (focus) cameraTarget.set(focus.x, 0, focus.y);
@@ -3092,7 +3304,7 @@ function setLabels(payload) {
 // ── Fim do arquivo: mantenha SEMPRE nesta forma (ver guia, seção 10) ──
 try {
   initializeScene();
-  window.App = Object.freeze({ startRound, pause, resume, setLabels });
+  window.App = Object.freeze({ startRound, startTraining, pause, resume, setLabels });
   postMessage('ready');
 } catch (error) {
   postMessage('error', { message: String(error) });

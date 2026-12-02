@@ -1,5 +1,22 @@
 /// Modos de jogo do menu principal.
 enum GameMode {
   /// 5x5 offline: o jogador escolhe o agente e os bots ficam com os outros.
-  offlineBots,
+  offlineBots('offline-bots'),
+
+  /// Estande de Treino: sala com bonecos parados, dinheiro e habilidades
+  /// infinitos.
+  trainingRange('training');
+
+  GameMode(this.wireName);
+
+  /// Nome usado na rota (`?mode=`).
+  final String wireName;
+
+  /// `null` para valor desconhecido.
+  static GameMode? fromWire(Object? value) {
+    for (final mode in values) {
+      if (mode.wireName == value) return mode;
+    }
+    return null;
+  }
 }

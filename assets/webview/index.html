@@ -72,6 +72,11 @@
       #hud-abilities i { font-style: normal; font-size: 9px; color: #9aa3af; font-variant-numeric: tabular-nums; }
       #hud-abilities .ab.on i { color: #eef1f4; }
       #hud-blind { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; }
+      /* Números de dano (Estande de Treino) */
+      #hud-dmg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+      #hud-dmg .dmg { position: absolute; left: 0; top: 0; font-size: 18px; font-weight: 800; color: #ffd24a;
+                      text-shadow: 0 2px 0 #000, 0 0 6px #000; font-variant-numeric: tabular-nums; will-change: transform; }
+      #hud-dmg .dmg.big { font-size: 24px; color: #ff6a3a; }
       #hud-shop .it.ab .th { display: flex; align-items: center; justify-content: center; }
       #hud-shop .it.ab .key { font-size: 18px; font-weight: 800; color: #3fd0c9; }
       @media (max-width: 620px) { #hud-shop .cats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -160,6 +165,7 @@
       <div class="btn" id="btn-reload">R</div>
       <div class="btn" id="btn-drop" role="button">SOLTAR BOMBA</div>
       <div id="hud-abilities" aria-label="Habilidades"></div>
+      <div id="hud-dmg"></div>
       <div id="hud-blind"></div>
       <div class="btn" id="btn-score" role="button" aria-label="Placar" aria-expanded="false">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true">

@@ -22,7 +22,8 @@ vm.runInNewContext(
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
     ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS,' +
     ' economyFor, resetEconomy,' +
-    ' KITS, useAbility, updateAbilities, visibleToTeam, canSee, tryFire };',
+    ' KITS, useAbility, updateAbilities, visibleToTeam, canSee, tryFire,' +
+    ' buildTrainingRows, createTrainingRound };',
   sandbox,
 );
 const g = sandbox.g;
@@ -881,4 +882,37 @@ test('habilidade: tocar prepara, atirar usa sem gastar munição; tocar de novo 
   // Sem carga não prepara.
   tick(round, 0.05, { ability: 'e' });
   assert.equal(me.equipped, null);
+});
+
+test('Estande de Treino: bonecos parados, dano mostrado, voltam depois de cair; tudo infinito', () => {
+  const tw = g.createWorld(g.buildTrainingRows());
+  const round = g.createTrainingRound(tw, { playerAgent: 'arpao' });
+  const me = round.agents[0];
+  const dummies = round.agents.filter((a) => a.dummy);
+  assert.equal(round.phase, 'live');
+  assert.equal(dummies.length, 9);
+  const d = dummies[0];
+  const pos = [d.x, d.y];
+  for (let t = 0; t < 2; t += 0.05) g.stepRound(tw, round, 0.05, {}, seeded(1));
+  assert.deepEqual([d.x, d.y], pos, 'boneco não anda');
+  g.applyDamage(round, me, d, 40);
+  assert.ok(round.events.some((e) => e.type === 'damage' && e.targetId === d.id && e.amount === 40));
+  g.applyDamage(round, me, d, 100);
+  assert.equal(d.alive, false);
+  for (let t = 0; t < 1.7; t += 0.05) g.stepRound(tw, round, 0.05, {}, seeded(1));
+  assert.deepEqual([d.alive, d.hp, d.x, d.y], [true, 100, ...pos], 'voltou ao lugar com a vida cheia');
+  assert.equal(round.phase, 'live', 'o treino não acaba');
+  // Habilidades infinitas e compra a qualquer hora, de graça.
+  me.angle = -Math.PI / 2;
+  for (let i = 0; i < 3; i++) {
+    g.stepRound(tw, round, 0.05, { ability: 'e' }, seeded(1));
+    g.stepRound(tw, round, 0.05, { fire: true, aim: -Math.PI / 2 }, seeded(1));
+    g.stepRound(tw, round, 0.05, {}, seeded(1));
+  }
+  assert.equal(me.ab.e, 1);
+  assert.equal(me.ult, g.CONFIG.ultKills);
+  const stats = g.ensureStats({}, round);
+  stats['ally:0'].credits = 0;
+  assert.equal(g.buyItem(stats, round, me, 'leviathan'), true);
+  assert.equal(me.weapon, 'leviathan');
 });

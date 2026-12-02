@@ -276,7 +276,7 @@ button:focus-visible{outline:2px solid #3FD0C9;outline-offset:3px}
 
   <div class="top">
     <p>SELEÇÃO DE AGENTE</p>
-    <p>OFFLINE BOTS · 5 × 5</p>
+    <p id="modeLabel">OFFLINE BOTS · 5 × 5</p>
   </div>
   <div class="team" id="team" aria-live="polite"><p>SEU TIME</p><ol id="teamList"></ol></div>
   <div class="timer" id="timer"><b id="time">0:30</b><i><span id="bar"></span></i></div>
@@ -557,7 +557,14 @@ function lockIn(){
   notifyApp({ type: 'agentLocked', agent: current.id }, 2300);
 }
 // Você + os 4 agentes que sobraram, que ficam com os bots.
+let gameMode = 'offline-bots';
+// Estande de Treino: outro cabeçalho e sem escalação de bots.
+window.setMode = function (mode) {
+  gameMode = mode === 'training' ? 'training' : 'offline-bots';
+  $('modeLabel').textContent = gameMode === 'training' ? 'ESTANDE DE TREINO' : 'OFFLINE BOTS · 5 × 5';
+};
 function showTeam(){
+  if (gameMode === 'training') return;
   const minis = MINI();
   const team = [current, ...AGENTS.filter(a => a !== current)];
   $('teamList').innerHTML = team.map((a, i) =>

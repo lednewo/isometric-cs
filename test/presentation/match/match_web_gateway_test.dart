@@ -42,6 +42,19 @@ void main() {
     ).called(1);
   });
 
+  test('startTraining envia o agente', () async {
+    await gateway.startTraining(playerAgent: AgentKind.nevoa);
+    await gateway.startTraining();
+    verify(
+      () => controller.runJavaScript(
+        'window.App?.startTraining({"playerAgent":"nevoa"});',
+      ),
+    ).called(1);
+    verify(
+      () => controller.runJavaScript('window.App?.startTraining({});'),
+    ).called(1);
+  });
+
   test('pause e resume sem payload', () async {
     await gateway.pause();
     await gateway.resume();

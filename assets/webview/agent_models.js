@@ -1119,5 +1119,41 @@ const AgentModels = (() => {
     return true;
   }
 
-  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, equip, weaponIds: Object.keys(GUN_BUILD) });
+  // ── Boneco de treino (Estande de Treino) ───────────────────────────
+  // Saco de pancada num poste com alvo laranja no peito; balança quando apanha.
+  function dummy() {
+    const C = {
+      base: toon(0x353c47), post: toon(0x5d6673), bag: toon(0xc9b48a), bagD: toon(0x9c8763),
+      white: toon(0xeef1f4), orange: toon(0xf26a21), dark: toon(0x1e2229),
+    };
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.scale.setScalar(UNIT);
+    root.add(body);
+    solid(new THREE.CylinderGeometry(20, 22, 6, 10), C.base, 0, 3, 0, [44, 6, 44], body);
+    solid(new THREE.CylinderGeometry(3, 3, 30, 8), C.post, 0, 20, 0, [6, 30, 6], body);
+    const sway = pivot(body, 0, 34, 0);
+    solid(chamferBox(30, 40, 22), C.bag, 0, 22, 0, [30, 40, 22], sway);
+    decal(chamferBox(31, 3, 23), C.bagD, 0, 10, 0, sway);
+    decal(chamferBox(31, 3, 23), C.bagD, 0, 34, 0, sway);
+    // Alvo no peito (frente = +z)
+    decal(new THREE.CircleGeometry(9, 20), C.white, 0, 24, 11.3, sway);
+    decal(new THREE.CircleGeometry(6.5, 20), C.orange, 0, 24, 11.5, sway);
+    decal(new THREE.CircleGeometry(3.5, 16), C.white, 0, 24, 11.7, sway);
+    decal(new THREE.CircleGeometry(1.6, 12), C.orange, 0, 24, 11.9, sway);
+    solid(new THREE.SphereGeometry(10, 12, 8), C.bag, 0, 51, 0, [20, 20, 20], sway);
+    decal(box(10, 2, 1), C.dark, 0, 52, 9.6, sway);
+    let hit = 0;
+    let t = 0;
+    function animate(dt, speed, alive) {
+      t += dt;
+      hit = Math.max(0, hit - dt * 2.5);
+      sway.rotation.x = -0.35 * hit * Math.cos(t * 18);
+      sway.rotation.z = 0.04 * Math.sin(t * 1.3);
+    }
+    root.userData = { kind: 'dummy', animate, hit: () => { hit = 1; } };
+    return root;
+  }
+
+  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, dummy, equip, weaponIds: Object.keys(GUN_BUILD) });
 })();
