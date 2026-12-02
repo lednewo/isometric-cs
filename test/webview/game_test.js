@@ -16,7 +16,8 @@ vm.runInNewContext(
   src.slice(0, cut) +
     '\n;this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
-    ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS };',
+    ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
+    ' canSee, visibleToTeam, visionShape, hearsSound, fovOf, wallCorners, SOLID_TILES, FLOOR_TILES };',
   sandbox,
 );
 const g = sandbox.g;
@@ -332,4 +333,102 @@ test('cada equipe tem os 5 agentes e o jogador fica com o escolhido', () => {
     const player = round.agents.find((a) => a.isPlayer);
     assert.equal(player.kind, pick || 'faisca');
   }
+});
+
+// ── Visão (névoa de guerra) e som ───────────────────────────────────
+
+test('visão: cone do jogador, percepção de perto e parede', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  me.x = 23.5; me.y = 25.5; me.angle = -Math.PI / 2; // olhando para o norte do corredor
+  assert.equal(g.canSee(world, me, 23.5, 18.5, g.fovOf(me)), true, 'à frente, no corredor');
+  me.angle = Math.PI / 2; // de costas
+  assert.equal(g.canSee(world, me, 23.5, 18.5, g.fovOf(me)), false, 'atrás, longe');
+  assert.equal(g.canSee(world, me, 23.5, 23.5, g.fovOf(me)), true, 'atrás, mas colado (nearSense)');
+  assert.equal(g.canSee(world, me, 23.5, 18.5, null), true, 'sem cone = 360°');
+  assert.equal(g.canSee(world, me, 30.5, 25.5, null), false, 'parede bloqueia');
+});
+
+test('visão: equipe compartilha o que cada um vê no seu cone', () => {
+  const round = liveRound('attack');
+  const team = round.agents.filter((x) => x.team === 'attack');
+  const enemy = round.agents.find((x) => x.team === 'defense');
+  for (const a of team) { a.x = 3.5; a.y = 28.5; a.angle = Math.PI; } // longe, fora de vista
+  enemy.x = 23.5; enemy.y = 18.5;
+  assert.equal(g.visibleToTeam(world, round, 'attack', enemy), false);
+  const scout = team[1];
+  scout.x = 23.5; scout.y = 25.5; scout.angle = Math.PI / 2; // de costas para o inimigo
+  assert.equal(g.visibleToTeam(world, round, 'attack', enemy), false);
+  scout.angle = -Math.PI / 2;
+  assert.equal(g.visibleToTeam(world, round, 'attack', enemy), true);
+});
+
+test('visão: contorno exato, rente às quinas das paredes', () => {
+  const pts = g.visionShape(world, 23.5, 20.5, 0, Math.PI, 16);
+  assert.ok(pts.length > 150, 'pontos: ' + pts.length);
+  // Todo ponto termina no alcance ou numa face de parede (coordenada inteira).
+  for (const p of pts) {
+    const atRange = Math.abs(Math.hypot(p.x - 23.5, p.y - 20.5) - 16) < 1e-6;
+    const onWall = Math.abs(p.x - Math.round(p.x)) < 1e-6 || Math.abs(p.y - Math.round(p.y)) < 1e-6;
+    assert.ok(atRange || onWall, 'ponto solto: ' + p.x + ',' + p.y);
+  }
+  // Ordenado pelo ângulo e passando rente a alguma quina.
+  const ang = pts.map((p) => Math.atan2(p.y - 20.5, p.x - 23.5)).filter((a) => Math.abs(a) < Math.PI - 1e-3);
+  for (let i = 1; i < ang.length; i++) assert.ok(ang[i] >= ang[i - 1] - 1e-9, 'fora de ordem em ' + i);
+  const corners = g.wallCorners(world);
+  assert.ok(pts.some((p) => corners.some((c) => Math.hypot(p.x - c.x, p.y - c.y) < 0.01)));
+  // Corredor estreito: para o norte a visão vai longe.
+  const north = g.visionShape(world, 23.5, 25.5, -Math.PI / 2, 0.01, 16);
+  assert.ok(north.some((p) => 25.5 - p.y > 6));
+});
+
+test('som: andar gera passos, parado não', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  me.x = 23.5; me.y = 25.5;
+  const mine = () => round.events.filter((e) => e.type === 'step' && e.id === me.id);
+  round.events.length = 0;
+  for (let i = 0; i < 20; i++) g.stepRound(world, round, 0.05, {}, seeded(1));
+  assert.equal(mine().length, 0);
+  assert.ok(round.events.some((e) => e.type === 'step'), 'os bots andando fazem barulho');
+  // 1 s andando para o norte a 3,4 tiles/s ≈ 2 passos.
+  for (let i = 0; i < 20; i++) g.stepRound(world, round, 0.05, { move: { x: 0, y: -1 } }, seeded(1));
+  assert.equal(round.phase, 'live');
+  const steps = mine();
+  assert.ok(steps.length >= 2 && steps.length <= 3, 'passos: ' + steps.length);
+  assert.equal(steps[0].id, me.id);
+  assert.equal(steps[0].team, 'attack');
+});
+
+test('som: ouve inimigo fora da visão, através da parede, dentro do alcance', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  for (const a of round.agents) if (a.team === 'attack' && !a.isPlayer) { a.x = 3.5; a.y = 28.5; a.angle = Math.PI; }
+  const enemy = round.agents.find((x) => x.team === 'defense');
+  for (const a of round.agents) if (a.team === 'defense' && a !== enemy) { a.x = 44.5; a.y = 3.5; }
+  me.x = 23.5; me.y = 20.5; me.angle = Math.PI / 2;
+  enemy.x = 28.5; enemy.y = 20.5; // atrás da parede leste do corredor
+  const step = { type: 'step', id: enemy.id, team: 'defense', x: enemy.x, y: enemy.y };
+  assert.equal(g.hearsSound(world, round, me, step), true);
+  assert.equal(g.hearsSound(world, round, me, { ...step, team: 'attack' }), false, 'aliado não conta');
+  const far = { ...step, x: 23.5 + g.CONFIG.stepHearRange + 1 };
+  assert.equal(g.hearsSound(world, round, me, far), false, 'passo longe demais');
+  const shot = { type: 'shot', id: enemy.id, team: 'defense', x0: far.x, y0: far.y };
+  assert.equal(g.hearsSound(world, round, me, shot), true, 'tiro se ouve mais longe');
+  // Inimigo à vista: não vira som (a cena desenha o traçante).
+  enemy.x = 23.5; enemy.y = 18.5; me.angle = -Math.PI / 2;
+  assert.equal(g.hearsSound(world, round, me, { ...step, x: enemy.x, y: enemy.y }), false);
+});
+
+test('mapa: só tiles conhecidos; sólidos bloqueiam e chão não', () => {
+  for (let y = 0; y < world.height; y++) {
+    for (let x = 0; x < world.width; x++) {
+      const c = world.rows[y][x];
+      const solid = g.SOLID_TILES.includes(c);
+      assert.ok(solid || g.FLOOR_TILES.includes(c), `tile desconhecido '${c}' em ${x},${y}`);
+      assert.equal(g.isSolidTile(world, x, y), solid, `${x},${y}`);
+    }
+  }
+  // Cada tipo de cobertura aparece no mapa.
+  for (const c of 'xon') assert.ok(world.rows.some((r) => r.includes(c)), 'falta ' + c);
 });

@@ -31,6 +31,14 @@ const CONFIG = Object.freeze({
   range: 18,
   viewRange: 16,
   botFov: 1.9,
+  // Visão (névoa de guerra): meio-ângulo do cone do jogador e raio em que
+  // qualquer agente percebe o que está colado nele, mesmo de costas.
+  playerFov: 1.05,
+  nearSense: 2.5,
+  // Som: atravessa paredes. Um passo a cada `stepDistance` andados.
+  stepDistance: 1.4,
+  stepHearRange: 9,
+  shotHearRange: 15,
   botReaction: 0.45,
   botTurnRate: 7,
   botSpread: 0.075,
@@ -50,8 +58,13 @@ const BOT_NAMES = {
 
 // ── Mapa ───────────────────────────────────────────────────────────
 // Uma grade de tiles é a única fonte da verdade: gera a malha, a colisão,
-// o A* e a linha de visão. '#' parede, 'x' caixa (bloqueia), '.' chão,
+// o A* e a linha de visão. Tema: porto industrial.
+// Sólidos (bloqueiam passagem, tiro e visão): '#' prédio, 'x' caixa,
+// 'o' barril, 'n' contêiner.
+// Chão: '.' concreto, ',' asfalto, '=' chapa de aço, '~' terra,
 // 'A'/'B' bomb sites, 'T' spawn do ataque, 'C' spawn da defesa.
+const SOLID_TILES = '#xon';
+const FLOOR_TILES = '.,=~ABTC';
 const MAP_W = 48;
 const MAP_H = 32;
 
@@ -66,38 +79,41 @@ function buildMapRows() {
   const rect = (x, y, w, h, c = '.') => {
     for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) g[yy][xx] = c;
   };
-  // Spawn da defesa + corredor que liga A ↔ spawn ↔ B.
+  const put = (c, list) => list.forEach(([x, y]) => { g[y][x] = c; });
+  // Portaria (spawn da defesa) e cais norte, que liga A ↔ portaria ↔ B.
   rect(20, 2, 8, 4);
   rect(21, 2, 6, 2, 'C');
   rect(13, 3, 22, 2);
-  // Bomb site A (noroeste) e B (nordeste).
-  rect(3, 3, 11, 9);
+  // Site A: pátio de contêineres (asfalto). Site B: armazém (chapa de aço).
+  rect(3, 3, 11, 9, ',');
   rect(4, 4, 8, 6, 'A');
-  rect(34, 3, 11, 9);
+  rect(34, 3, 11, 9, '=');
   rect(36, 4, 8, 6, 'B');
-  // Spawn do ataque (sul).
-  rect(20, 25, 8, 5);
+  // Garagem (spawn do ataque).
+  rect(20, 25, 8, 5, ',');
   rect(21, 27, 6, 2, 'T');
-  // "Long" do A: sai do spawn para oeste e sobe até o site.
-  rect(4, 27, 17, 2);
-  rect(4, 11, 3, 18);
-  // Meio: corredor, praça e janela para o spawn da defesa.
+  // Rota oeste: beco de terra da garagem até o pátio A.
+  rect(4, 27, 17, 2, '~');
+  rect(4, 11, 3, 18, '~');
+  // Centro: corredor, praça e passagem para a portaria.
   rect(22, 16, 4, 10);
-  rect(17, 12, 14, 5);
+  rect(17, 12, 14, 5, ',');
   rect(18, 5, 2, 7);
-  // "Short" do A: da praça até a lateral leste do site.
-  rect(14, 13, 4, 2);
-  rect(14, 10, 2, 5);
-  // Túneis do B: do spawn para leste, sobem, sala e entrada do site.
-  rect(27, 27, 16, 2);
-  rect(40, 18, 3, 11);
-  rect(35, 17, 9, 5);
-  rect(38, 11, 3, 7);
-  // Meio → túneis do B.
-  rect(30, 15, 6, 3);
-  // Caixas de cobertura.
-  [[7, 6], [8, 6], [7, 7], [5, 4], [11, 9], [38, 6], [39, 6], [42, 8], [42, 9],
-   [20, 14], [27, 13], [5, 22], [37, 19]].forEach(([x, y]) => { g[y][x] = 'x'; });
+  // Atalho da praça para a lateral leste do pátio A.
+  rect(14, 13, 4, 2, ',');
+  rect(14, 10, 2, 5, ',');
+  // Galpões do B: da garagem para leste, sobem, sala e entrada do armazém.
+  rect(27, 27, 16, 2, '=');
+  rect(40, 18, 3, 11, '=');
+  rect(35, 17, 9, 5, '=');
+  rect(38, 11, 3, 7, '=');
+  // Praça → galpões.
+  rect(30, 15, 6, 3, ',');
+  // Cobertura: caixas, contêineres e barris.
+  put('x', [[5, 4], [11, 9], [42, 8], [42, 9], [20, 14], [27, 13], [5, 22], [37, 19], [20, 25]]);
+  put('n', [[7, 6], [8, 6], [7, 7], [38, 6], [39, 6]]);
+  put('o', [[12, 4], [16, 3], [31, 4], [27, 5], [6, 18], [4, 14], [12, 27], [34, 28], [29, 15],
+    [25, 13], [36, 21], [43, 21], [27, 25], [25, 23], [41, 25]]);
   return g.map((row) => row.join(''));
 }
 
@@ -110,7 +126,7 @@ function createWorld(rows) {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const c = rows[y][x];
-      if (c === '#' || c === 'x') solid[y * width + x] = 1;
+      if (SOLID_TILES.includes(c)) solid[y * width + x] = 1;
       if (c === 'A' || c === 'B') sites[c].push({ x, y });
       if (c === 'T') spawns.attack.push({ x, y });
       if (c === 'C') spawns.defense.push({ x, y });
@@ -122,6 +138,14 @@ function createWorld(rows) {
 function isSolidTile(world, tx, ty) {
   if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) return true;
   return world.solid[ty * world.width + tx] === 1;
+}
+
+/** Caractere do piso em (x, y) — define o som do passo — ou null fora do mapa. */
+function floorAt(world, x, y) {
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) return null;
+  return world.rows[ty][tx];
 }
 
 function siteAt(world, x, y) {
@@ -302,6 +326,7 @@ function createAgent(id, team, tile, isPlayer, name, kind) {
     hasBomb: false,
     moving: false,
     wantsAction: false,
+    stepAcc: 0,
     bot: isPlayer ? null : {
       role: null, hold: null, siteGoal: null, guardGoal: null,
       goalKey: null, path: null, pathIdx: 0,
@@ -462,7 +487,7 @@ function tryFire(world, round, a, rng, spread) {
   a.cooldown = CONFIG.fireInterval;
   const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * spread);
   round.events.push({
-    type: 'shot', team: a.team, x0: a.x, y0: a.y,
+    type: 'shot', id: a.id, team: a.team, x0: a.x, y0: a.y,
     x1: a.x + shot.dx * shot.dist, y1: a.y + shot.dy * shot.dist,
   });
   if (shot.target) applyDamage(round, a, shot.target);
@@ -470,27 +495,109 @@ function tryFire(world, round, a, rng, spread) {
   return true;
 }
 
+/** Meio-ângulo do cone de visão do agente (o jogador enxerga mais estreito que os bots). */
+function fovOf(a) {
+  return a.isPlayer ? CONFIG.playerFov : CONFIG.botFov;
+}
+
+/**
+ * `viewer` enxerga o ponto (x, y)? Dentro do alcance, sem parede no meio e
+ * dentro do cone de visão — ou colado nele (`nearSense`), mesmo de costas.
+ * `halfFov` null ignora o cone (visão 360°).
+ */
+function canSee(world, viewer, x, y, halfFov) {
+  const d = Math.hypot(x - viewer.x, y - viewer.y);
+  if (d > CONFIG.viewRange) return false;
+  if (halfFov != null && d > CONFIG.nearSense &&
+      Math.abs(angleDiff(viewer.angle, Math.atan2(y - viewer.y, x - viewer.x))) > halfFov) return false;
+  return lineOfSight(world, viewer.x, viewer.y, x, y);
+}
+
 function visibleEnemies(world, round, a, useFov) {
   const out = [];
   for (const e of round.agents) {
     if (!e.alive || e.team === a.team) continue;
-    const d = Math.hypot(e.x - a.x, e.y - a.y);
-    if (d > CONFIG.viewRange) continue;
-    if (useFov && d > 2.5 && Math.abs(angleDiff(a.angle, Math.atan2(e.y - a.y, e.x - a.x))) > CONFIG.botFov) continue;
-    if (lineOfSight(world, a.x, a.y, e.x, e.y)) out.push({ e, d });
+    if (canSee(world, a, e.x, e.y, useFov ? CONFIG.botFov : null)) out.push({ e, d: Math.hypot(e.x - a.x, e.y - a.y) });
   }
   out.sort((p, q) => p.d - q.d);
   return out.map((p) => p.e);
 }
 
-/** Algum agente vivo de `team` enxerga `target`? (usado para esconder inimigos). */
+/**
+ * Algum agente vivo de `team` enxerga `target`? Visão compartilhada pela
+ * equipe, cada um com o seu cone (usado pela névoa de guerra da cena).
+ */
 function visibleToTeam(world, round, team, target) {
   for (const a of round.agents) {
     if (!a.alive || a.team !== team) continue;
-    if (Math.hypot(target.x - a.x, target.y - a.y) > CONFIG.viewRange) continue;
-    if (lineOfSight(world, a.x, a.y, target.x, target.y)) return true;
+    if (canSee(world, a, target.x, target.y, fovOf(a))) return true;
   }
   return false;
+}
+
+/**
+ * Quinas da grade onde o contorno das paredes muda de direção (vértice com
+ * 1 ou 3 tiles sólidos em volta, ou 2 na diagonal). Calculado uma vez por mundo.
+ */
+function wallCorners(world) {
+  if (world.corners) return world.corners;
+  const out = [];
+  for (let vy = 1; vy < world.height; vy++) {
+    for (let vx = 1; vx < world.width; vx++) {
+      const a = isSolidTile(world, vx - 1, vy - 1);
+      const b = isSolidTile(world, vx, vy - 1);
+      const c = isSolidTile(world, vx - 1, vy);
+      const d = isSolidTile(world, vx, vy);
+      const n = a + b + c + d;
+      if (n === 1 || n === 3 || (n === 2 && a === d)) out.push({ x: vx, y: vy });
+    }
+  }
+  world.corners = out;
+  return out;
+}
+
+/**
+ * Contorno exato da área que o agente enxerga, ordenado pelo ângulo: raios
+ * uniformes no arco (a cada `arcStep` rad) mais dois raios rentes a cada
+ * quina de parede ao alcance, para a sombra sair reta e sem serrilhado.
+ * halfFov = π dá o círculo inteiro. Não inclui a origem.
+ */
+function visionShape(world, x, y, angle, halfFov, range, arcStep = 0.04) {
+  const rel = [];
+  const n = Math.max(2, Math.ceil((2 * halfFov) / arcStep));
+  for (let i = 0; i <= n; i++) rel.push(-halfFov + (2 * halfFov * i) / n);
+  const eps = 1e-4;
+  for (const c of wallCorners(world)) {
+    const dx = c.x - x;
+    const dy = c.y - y;
+    if (Math.abs(dx) > range || Math.abs(dy) > range || dx * dx + dy * dy > range * range) continue;
+    const r = angleDiff(angle, Math.atan2(dy, dx));
+    if (r - eps >= -halfFov) rel.push(r - eps);
+    if (r + eps <= halfFov) rel.push(r + eps);
+  }
+  rel.sort((p, q) => p - q);
+  const pts = [];
+  for (const r of rel) {
+    const dx = Math.cos(angle + r);
+    const dy = Math.sin(angle + r);
+    const d = raycastWall(world, x, y, dx, dy, range);
+    pts.push({ x: x + dx * d, y: y + dy * d });
+  }
+  return pts;
+}
+
+/**
+ * `listener` ouve o evento de som (`shot` ou `step`) sem ver quem o fez?
+ * Som atravessa parede; só conta inimigo fora da visão da equipe.
+ */
+function hearsSound(world, round, listener, ev) {
+  if (!listener || ev.team === listener.team) return false;
+  const range = ev.type === 'shot' ? CONFIG.shotHearRange : ev.type === 'step' ? CONFIG.stepHearRange : 0;
+  const x = ev.type === 'shot' ? ev.x0 : ev.x;
+  const y = ev.type === 'shot' ? ev.y0 : ev.y;
+  if (Math.hypot(x - listener.x, y - listener.y) > range) return false;
+  const source = round.agents[ev.id];
+  return !(source && source.alive && visibleToTeam(world, round, listener.team, source));
 }
 
 /** Ajuda de mira: puxa levemente para o inimigo visível mais alinhado. */
@@ -784,8 +891,18 @@ function stepRound(world, round, dt, input, rng) {
   }
   for (const a of round.agents) {
     if (!a.alive) continue;
+    const px = a.x;
+    const py = a.y;
     if (a.isPlayer) applyPlayer(world, round, a, input, dt, rng);
     else updateBot(world, round, a, dt, rng);
+    // Passos: quem anda faz barulho (só o deslocamento próprio, não o empurrão).
+    if (a.moving) {
+      a.stepAcc += Math.hypot(a.x - px, a.y - py);
+      if (a.stepAcc >= CONFIG.stepDistance) {
+        a.stepAcc -= CONFIG.stepDistance;
+        round.events.push({ type: 'step', id: a.id, team: a.team, x: a.x, y: a.y });
+      }
+    }
   }
   separateAgents(world, round);
   updateBomb(world, round, dt);
@@ -817,6 +934,29 @@ const tracers = [];
 let bombMesh = null;
 let explosionMesh = null;
 let playerRing = null;
+// Névoa de guerra: canvas do tamanho do mapa, escuro onde a equipe não vê.
+// O canvas guarda só a máscara (branco = visível); a cor e a borda suave
+// saem de um shader, que desfoca a máscara na GPU (igual em Android e iOS).
+const FOG_PX = 10;
+const FOG_ALPHA = 0.72;
+const FOG_VERT = `varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const FOG_FRAG = `uniform sampler2D uMask;
+uniform vec2 uTexel;
+uniform vec3 uColor;
+uniform float uAlpha;
+varying vec2 vUv;
+float at(vec2 o) { return texture2D(uMask, vUv + o * uTexel).r; }
+void main() {
+  float m = at(vec2(0.0)) * 0.2;
+  m += (at(vec2(2.0, 0.0)) + at(vec2(-2.0, 0.0)) + at(vec2(0.0, 2.0)) + at(vec2(0.0, -2.0))) * 0.12;
+  m += (at(vec2(1.6, 1.6)) + at(vec2(-1.6, -1.6)) + at(vec2(1.6, -1.6)) + at(vec2(-1.6, 1.6))) * 0.08;
+  gl_FragColor = vec4(uColor, uAlpha * (1.0 - smoothstep(0.0, 1.0, m)));
+}`;
+let fog = null; // { canvas, ctx, texture, mesh }
+const soundPings = [];
+// Contorno de visão por agente: só recalcula quando ele anda ou gira.
+const visionCache = new Map();
 const agentModels = new Map(); // 'equipe:agente' → modelo 3D (agent_models.js)
 const teamRings = [];
 let chosenAgent = AGENT_KINDS[0]; // agente do jogador (startRound.playerAgent)
@@ -899,7 +1039,13 @@ function buildFloorTexture() {
   return texture;
 }
 
+let mapArt = null; // arte do mapa (map_art.js); sem ele, o visual simples abaixo
+
 function buildMap() {
+  if (typeof MapArt !== 'undefined') {
+    mapArt = MapArt.build(THREE, scene, world, { isSolidTile, pixelRatio: Math.min(window.devicePixelRatio || 1, 2) });
+    return;
+  }
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(world.width, world.height),
     new THREE.MeshLambertMaterial({ map: buildFloorTexture() }),
@@ -913,7 +1059,7 @@ function buildMap() {
   for (let y = 0; y < world.height; y++) {
     for (let x = 0; x < world.width; x++) {
       const c = world.rows[y][x];
-      if (c === 'x') crates.push([x, y]);
+      if (c !== '#' && SOLID_TILES.includes(c)) crates.push([x, y]);
       if (c !== '#') continue;
       // Só paredes que encostam em chão viram bloco; o miolo fica escuro.
       let edge = false;
@@ -1001,6 +1147,268 @@ function spawnTracer(ev) {
   line.userData.life = 0.07;
 }
 
+function buildFog() {
+  const canvas = document.createElement('canvas');
+  canvas.width = world.width * FOG_PX;
+  canvas.height = world.height * FOG_PX;
+  const texture = new THREE.CanvasTexture(canvas);
+  // Reenviada todo frame: sem mipmaps, para o upload ficar barato.
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(world.width, world.height),
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uMask: { value: texture },
+        uTexel: { value: new THREE.Vector2(1 / canvas.width, 1 / canvas.height) },
+        uColor: { value: new THREE.Color(0.02, 0.035, 0.06) },
+        uAlpha: { value: FOG_ALPHA },
+      },
+      vertexShader: FOG_VERT,
+      fragmentShader: FOG_FRAG,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  // Logo acima do chão: escurece o piso; paredes e caixas ficam por cima.
+  mesh.position.set(world.width / 2, 0.03, world.height / 2);
+  mesh.visible = false;
+  scene.add(mesh);
+  fog = { canvas, ctx: canvas.getContext('2d'), texture, mesh };
+}
+
+/**
+ * Pinta na máscara a área `pts` (com a origem, se `fromOrigin`), clara no
+ * centro e apagando em gradiente até `range`: o fim do alcance não é um corte seco.
+ */
+function fillShape(ctx, x, y, pts, fromOrigin, range, solid) {
+  if (pts.length < 2) return;
+  const cx = x * FOG_PX;
+  const cy = y * FOG_PX;
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, range * FOG_PX);
+  grad.addColorStop(0, '#fff');
+  grad.addColorStop(solid, '#fff');
+  grad.addColorStop(1, '#000');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  if (fromOrigin) ctx.moveTo(cx, cy);
+  else ctx.moveTo(pts[0].x * FOG_PX, pts[0].y * FOG_PX);
+  for (const p of pts) ctx.lineTo(p.x * FOG_PX, p.y * FOG_PX);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** Redesenha a máscara da névoa: o cone e o círculo de cada aliado vivo (união = máximo). */
+function updateFog(team) {
+  const viewers = round ? round.agents.filter((a) => a.alive && a.team === team) : [];
+  // Sem ninguém da equipe vivo (espectador do fim do round): sem névoa.
+  fog.mesh.visible = viewers.length > 0;
+  if (!fog.mesh.visible) return;
+  const { ctx, canvas } = fog;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = 'lighten';
+  for (const a of viewers) {
+    let v = visionCache.get(a.id);
+    if (!v || Math.abs(v.x - a.x) > 0.01 || Math.abs(v.y - a.y) > 0.01 || Math.abs(angleDiff(v.angle, a.angle)) > 0.004) {
+      v = {
+        x: a.x, y: a.y, angle: a.angle,
+        cone: visionShape(world, a.x, a.y, a.angle, fovOf(a), CONFIG.viewRange, a.isPlayer ? 0.025 : 0.05),
+        near: visionShape(world, a.x, a.y, 0, Math.PI, CONFIG.nearSense, 0.12),
+      };
+      visionCache.set(a.id, v);
+    }
+    fillShape(ctx, v.x, v.y, v.cone, true, CONFIG.viewRange, 0.7);
+    fillShape(ctx, v.x, v.y, v.near, false, CONFIG.nearSense, 0.55);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  fog.texture.needsUpdate = true;
+}
+
+/** Onda no chão onde um inimigo fora da visão atirou ou pisou (vista através da parede). */
+function spawnSoundPing(x, y, kind) {
+  let ping = soundPings.find((p) => p.userData.life <= 0);
+  if (!ping) {
+    if (soundPings.length >= 30) return;
+    ping = new THREE.Mesh(
+      new THREE.RingGeometry(0.78, 1, 28).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false }),
+    );
+    ping.renderOrder = 10;
+    scene.add(ping);
+    soundPings.push(ping);
+  }
+  const shot = kind === 'shot';
+  ping.position.set(x, 0.05, y);
+  ping.material.color.setHex(shot ? 0xff4a3a : 0xffe2b0);
+  ping.userData.life = ping.userData.max = shot ? 0.8 : 0.6;
+  ping.userData.size = shot ? 1.4 : 0.8;
+  ping.userData.alpha = shot ? 0.9 : 0.55;
+  ping.visible = true;
+}
+
+// ── Áudio (Web Audio) ──────────────────────────────────────────────
+// Os sons vêm de sounds.js (global GameSounds, data URL). O contexto só
+// toca depois de um gesto do usuário (regra de autoplay do iOS/Android),
+// por isso `unlockAudio` roda no primeiro toque/tecla. Sem Web Audio ou
+// sem sounds.js, o jogo segue mudo.
+const AUDIO = Object.freeze({
+  maxVoices: 24,
+  shotVolume: 0.5,
+  ownShotVolume: 0.42,
+  muffleHz: 900,
+  // Passos: inimigo bem audível, aliado discreto, o próprio bem baixinho.
+  // O volume cresce com a proximidade (curva `stepFalloff`, até stepHearRange).
+  stepVolume: 0.6,
+  allyStepVolume: 0.26,
+  ownStepVolume: 0.16,
+  stepFalloff: 1.2,
+  stepVariants: 4,
+});
+
+// Som do passo por piso: concreto/asfalto secos, chapa metálica, terra com cascalho.
+const STEP_SURFACE = Object.freeze({
+  '.': 'concrete', ',': 'concrete', A: 'concrete', T: 'concrete', C: 'concrete',
+  '=': 'metal', B: 'metal', '~': 'dirt',
+});
+
+/**
+ * Sintetiza um passo (mono, picos em ±0,9): duas batidas curtas
+ * (calcanhar e ponta), ruído filtrado com decaimento rápido e um baque
+ * grave. `kind`: concrete | metal | dirt; `seed` gera variações.
+ */
+function synthStep(kind, sampleRate, seed) {
+  let st = (seed * 2654435761) >>> 0 || 1;
+  const rnd = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
+  const len = Math.floor(sampleRate * (kind === 'metal' ? 0.3 : kind === 'dirt' ? 0.2 : 0.16));
+  const out = new Float32Array(len);
+  const hits = [[0, 1], [0.026 + rnd() * 0.014, 0.55 + rnd() * 0.25]];
+  const cutoff = kind === 'metal' ? 2600 : kind === 'dirt' ? 3200 : 1500 + rnd() * 400;
+  const a = 1 - Math.exp((-2 * Math.PI * cutoff) / sampleRate);
+  const aLow = 1 - Math.exp((-2 * Math.PI * 260) / sampleRate);
+  // Terra: grãos de cascalho espalhados nos primeiros ~120 ms.
+  const grains = [];
+  if (kind === 'dirt') for (let i = 0; i < 46; i++) grains.push([Math.pow(rnd(), 1.7) * 0.12, 0.3 + rnd() * 0.7]);
+  const partials = kind === 'metal'
+    ? [[430, 0.32], [1130, 0.22], [1870, 0.15], [2960, 0.09]].map(([f, g]) => [f * (0.96 + rnd() * 0.08), g, 0.08 + rnd() * 0.06])
+    : [];
+  const thumpF = (kind === 'dirt' ? 70 : 85) * (0.9 + rnd() * 0.2);
+  let lp = 0;
+  let low = 0;
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const n = rnd() * 2 - 1;
+    let env = 0;
+    for (const [t0, amp] of hits) if (t >= t0) env += amp * Math.exp(-(t - t0) / (kind === 'dirt' ? 0.03 : 0.018));
+    for (const [t0, amp] of grains) if (t >= t0 && t - t0 < 0.01) env += amp * Math.exp(-(t - t0) / 0.0018);
+    lp += a * (n * env - lp);
+    low += aLow * (lp - low);
+    let v = kind === 'dirt' ? lp - low * 0.8 : lp; // terra: tira o grave, sobra o "crec"
+    for (const [t0, amp] of hits) {
+      if (t < t0) continue;
+      const u = t - t0;
+      v += amp * 0.55 * Math.sin(2 * Math.PI * thumpF * u) * Math.exp(-u / 0.022);
+      for (const [f, g, dec] of partials) v += amp * g * Math.sin(2 * Math.PI * f * u) * Math.exp(-u / dec);
+    }
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  // Fim sem estalo + normalização.
+  const fade = Math.floor(sampleRate * 0.01);
+  for (let i = 0; i < len; i++) {
+    out[i] = (out[i] / peak) * 0.9 * (i > len - fade ? (len - i) / fade : 1);
+  }
+  return out;
+}
+const audio = { ctx: null, buffers: {}, voices: 0 };
+
+function initAudio() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx || typeof GameSounds === 'undefined') return;
+  try { audio.ctx = new Ctx(); } catch (_) { return; }
+  // Passos gerados aqui mesmo (sem arquivo): algumas variações por piso.
+  for (const kind of ['concrete', 'metal', 'dirt']) {
+    for (let v = 0; v < AUDIO.stepVariants; v++) {
+      const data = synthStep(kind, audio.ctx.sampleRate, v * 31 + kind.length);
+      const buf = audio.ctx.createBuffer(1, data.length, audio.ctx.sampleRate);
+      buf.getChannelData(0).set(data);
+      audio.buffers['step-' + kind + '-' + v] = buf;
+    }
+  }
+  for (const [name, url] of Object.entries(GameSounds)) {
+    const comma = url.indexOf(',');
+    if (comma < 0) continue;
+    const bin = atob(url.slice(comma + 1));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    // Forma com callbacks: funciona também nos Safari antigos.
+    audio.ctx.decodeAudioData(bytes.buffer, (buf) => { audio.buffers[name] = buf; }, () => {});
+  }
+}
+
+function unlockAudio() {
+  if (audio.ctx && audio.ctx.state === 'suspended' && !paused) audio.ctx.resume();
+}
+
+/**
+ * Toca um som do mundo em (x, y), ouvido por `listener`: volume cai com a
+ * distância até `range`, lado esquerdo/direito segue a tela isométrica e,
+ * com parede no meio, sai abafado.
+ */
+function playWorldSound(name, x, y, listener, range, volume, falloff = 1.6, maxVoices = AUDIO.maxVoices) {
+  const ctx = audio.ctx;
+  const buffer = audio.buffers[name];
+  if (!ctx || !buffer || ctx.state !== 'running' || audio.voices >= maxVoices || !listener) return;
+  const dx = x - listener.x;
+  const dy = y - listener.y;
+  const d = Math.hypot(dx, dy);
+  if (d > range) return;
+  const gain = volume * Math.pow(1 - d / range, falloff);
+  if (gain < 0.01) return;
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.playbackRate.value = 0.94 + Math.random() * 0.12; // variação: rajada não soa robótica
+  let node = src;
+  if (d > 0.5 && !lineOfSight(world, listener.x, listener.y, x, y)) {
+    const muffle = ctx.createBiquadFilter();
+    muffle.type = 'lowpass';
+    muffle.frequency.value = AUDIO.muffleHz;
+    node.connect(muffle);
+    node = muffle;
+  }
+  const g = ctx.createGain();
+  g.gain.value = gain;
+  node.connect(g);
+  node = g;
+  if (ctx.createStereoPanner) {
+    const pan = ctx.createStereoPanner();
+    // Mundo → tela: x da tela = (x − y)/√2 (inverso de screenToWorldVector).
+    pan.pan.value = Math.max(-1, Math.min(1, ((dx - dy) / Math.SQRT2) / 10));
+    node.connect(pan);
+    node = pan;
+  }
+  node.connect(ctx.destination);
+  audio.voices++;
+  src.onended = () => { audio.voices--; };
+  src.start();
+}
+
+/** Passo com som do piso; mais alto quanto mais perto de quem a câmera segue. */
+function playStep(ev, source) {
+  const listener = focusAgent();
+  if (!listener || !source) return;
+  const surface = STEP_SURFACE[floorAt(world, ev.x, ev.y)] || 'concrete';
+  const name = 'step-' + surface + '-' + Math.floor(Math.random() * AUDIO.stepVariants);
+  const volume = source === listener ? AUDIO.ownStepVolume
+    : source.team === listener.team ? AUDIO.allyStepVolume : AUDIO.stepVolume;
+  // Deixa folga de vozes para os tiros.
+  playWorldSound(name, ev.x, ev.y, listener, CONFIG.stepHearRange, volume, AUDIO.stepFalloff, AUDIO.maxVoices - 6);
+}
+
 function initializeScene() {
   container = document.getElementById('scene');
   world = createWorld(buildMapRows());
@@ -1012,12 +1420,14 @@ function initializeScene() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   container.prepend(renderer.domElement);
 
-  scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2f38, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.3);
+  scene.add(new THREE.HemisphereLight(0xe4ecff, 0x2f3540, 1.55));
+  const sun = new THREE.DirectionalLight(0xfff0da, 1.35); // sol de fim de tarde
   sun.position.set(-6, 12, 4);
   scene.add(sun);
 
   buildMap();
+  buildFog();
+  initAudio();
   for (let i = 0; i < 10; i++) agentMeshes.push(createAgentMesh());
   agentMeshes.forEach((m) => { m.visible = false; });
   // Cada equipe tem um de cada agente: 10 modelos montados uma vez só.
@@ -1086,8 +1496,10 @@ function initializeScene() {
   window.addEventListener('resize', resize);
   if (window.ResizeObserver) new ResizeObserver(resize).observe(container);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopLoop();
-    else { resize(); startLoop(); }
+    if (document.hidden) {
+      stopLoop();
+      if (audio.ctx && audio.ctx.state === 'running') audio.ctx.suspend();
+    } else { resize(); startLoop(); unlockAudio(); }
   });
   window.addEventListener('pageshow', resize);
   renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
@@ -1162,8 +1574,21 @@ function scheduleStandaloneRound() {
 
 function drainEvents() {
   for (const ev of round.events.splice(0)) {
-    if (ev.type === 'shot') {
-      spawnTracer(ev);
+    if (ev.type === 'shot' || ev.type === 'step') {
+      // Tiro de quem a equipe vê: traçante. De quem não vê: só o som.
+      const source = round.agents[ev.id];
+      const seen = !source || source.team === round.playerSide || visibleToTeam(world, round, round.playerSide, source);
+      if (ev.type === 'step') playStep(ev, source);
+      if (ev.type === 'shot') {
+        const listener = focusAgent();
+        const own = !!source && source.isPlayer;
+        playWorldSound('shot', ev.x0, ev.y0, listener, CONFIG.shotHearRange * 1.6,
+          own ? AUDIO.ownShotVolume : AUDIO.shotVolume);
+      }
+      if (ev.type === 'shot' && seen) spawnTracer(ev);
+      else if (hearsSound(world, round, focusAgent(), ev)) {
+        spawnSoundPing(ev.type === 'shot' ? ev.x0 : ev.x, ev.type === 'shot' ? ev.y0 : ev.y, ev.type);
+      }
     } else if (ev.type === 'kill') {
       const killer = round.agents[ev.killerId];
       const victim = round.agents[ev.victimId];
@@ -1224,6 +1649,7 @@ function updateCamera(lerp) {
 
 function syncScene(dt) {
   updateCamera(Math.min(1, dt * 8));
+  if (mapArt) mapArt.update(dt, performance.now() / 1000);
   for (const t of tracers) {
     if (t.userData.life <= 0) continue;
     t.userData.life -= dt;
@@ -1236,8 +1662,19 @@ function syncScene(dt) {
     explosionMesh.material.opacity = 0.85 * (1 - k);
     explosionMesh.visible = explosionMesh.userData.life > 0;
   }
+  for (const p of soundPings) {
+    if (p.userData.life <= 0) continue;
+    p.userData.life -= dt;
+    const k = 1 - Math.max(0, p.userData.life) / p.userData.max;
+    p.scale.setScalar(0.2 + k * p.userData.size);
+    p.material.opacity = p.userData.alpha * (1 - k);
+    p.visible = p.userData.life > 0;
+  }
   if (!round) return;
   const myTeam = round.playerSide;
+  updateFog(myTeam);
+  // Equipe toda morta: o espectador vê o mapa inteiro.
+  const teamBlind = aliveCount(round, myTeam) === 0;
   for (const model of agentModels.values()) model.visible = false;
   round.agents.forEach((a, i) => {
     let m = agentMeshes[i];
@@ -1246,13 +1683,13 @@ function syncScene(dt) {
       m.visible = false;
       m = model;
     }
-    const visible = a.team === myTeam || !a.alive || visibleToTeam(world, round, myTeam, a);
+    const visible = a.team === myTeam || !a.alive || teamBlind || visibleToTeam(world, round, myTeam, a);
     m.visible = visible;
     const ring = teamRings[i];
     ring.visible = visible && a.alive && !a.isPlayer;
     if (ring.visible) {
       ring.material = ring.userData.mats[a.team];
-      ring.position.set(a.x, 0.02, a.y);
+      ring.position.set(a.x, 0.04, a.y);
     }
     if (!visible) return;
     m.position.set(a.x, a.alive ? 0 : 0.15, a.y);
@@ -1270,7 +1707,7 @@ function syncScene(dt) {
   });
   const player = round.agents.find((a) => a.isPlayer);
   playerRing.visible = !!player && player.alive;
-  if (player) playerRing.position.set(player.x, 0.02, player.y);
+  if (player) playerRing.position.set(player.x, 0.04, player.y);
 
   const bomb = round.bomb;
   bombMesh.visible = bomb.state === 'dropped' || bomb.state === 'planted' || bomb.state === 'defused';
@@ -1368,7 +1805,7 @@ function bindInput() {
   container.addEventListener('contextmenu', (e) => e.preventDefault());
 
   const hold = (el, on, off) => {
-    el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId); on(); });
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); el.setPointerCapture(e.pointerId); on(); });
     el.addEventListener('pointerup', (e) => { e.stopPropagation(); off(); });
     el.addEventListener('pointercancel', (e) => { e.stopPropagation(); off(); });
   };
@@ -1376,6 +1813,7 @@ function bindInput() {
   hold(hud.reload, () => { input.reload = true; }, () => {});
 
   window.addEventListener('keydown', (e) => {
+    unlockAudio();
     input.keys.add(e.code);
     if (e.code === 'KeyR') input.reload = true;
   });
@@ -1385,6 +1823,7 @@ function bindInput() {
 
 function onPointerDown(e) {
   e.preventDefault();
+  unlockAudio();
   if (e.pointerType === 'mouse') {
     input.mouse = { x: e.clientX, y: e.clientY, down: e.button === 0 };
     return;
@@ -1486,6 +1925,8 @@ function startRound(payload) {
   round = createRound(world, { id, playerSide: side, playerAgent: chosenAgent, rng: Math.random, playerName: labels.you });
   for (const model of agentModels.values()) delete model.userData.prev;
   for (const t of tracers) { t.userData.life = 0; t.material.opacity = 0; }
+  for (const p of soundPings) { p.userData.life = 0; p.visible = false; }
+  visionCache.clear();
   explosionMesh.userData.life = 0;
   explosionMesh.visible = false;
   hud.feed.textContent = '';
@@ -1496,18 +1937,21 @@ function startRound(payload) {
   if (focus) cameraTarget.set(focus.x, 0, focus.y);
   paused = false;
   startLoop();
+  unlockAudio();
 }
 
 function pause() {
   paused = true;
   clearInput();
   stopLoop();
+  if (audio.ctx && audio.ctx.state === 'running') audio.ctx.suspend();
 }
 
 function resume() {
   if (!paused) return;
   paused = false;
   startLoop();
+  unlockAudio();
 }
 
 function setLabels(payload) {
