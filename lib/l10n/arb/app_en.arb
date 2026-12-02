@@ -582,5 +582,13 @@
     "hudScoreButton": "Scoreboard",
     "@hudScoreButton": {
         "description": "Isometric CS game text"
+    },
+    "hudScoreCredits": "CREDITS",
+    "@hudScoreCredits": {
+        "description": "Isometric CS game text"
+    },
+    "hudCredits": "CREDITS",
+    "@hudCredits": {
+        "description": "Isometric CS game text"
     }
 }

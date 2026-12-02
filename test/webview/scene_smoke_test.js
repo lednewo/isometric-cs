@@ -223,3 +223,19 @@ test('dedo no joystick quando o round vira continua andando no round seguinte', 
   s.run(`onPointerMove(${touch(10, 10, 0, 8)})`);
   assert.equal(s.run('input.pointers.size'), 1);
 });
+
+test('HUD mostra os créditos do jogador e o placar mostra os do seu time', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(3);
+  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 1000');
+  s.run("endRound(round, 'attack', 'elimination')");
+  s.pump(3);
+  s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 2 });
+  s.pump(3);
+  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 2200  +1200');
+  s.run('setScoreboard(true)');
+  const html = s.run("document.getElementById('hud-score').innerHTML");
+  assert.equal((html.match(/<td class="cr">2200<\/td>/g) || []).length, 5);
+  assert.equal((html.match(/<td class="cr">—<\/td>/g) || []).length, 5);
+});

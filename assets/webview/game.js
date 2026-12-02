@@ -45,6 +45,12 @@ const CONFIG = Object.freeze({
   killScore: 100,
   assistScore: 25,
   deathScore: -20,
+  // Economia (créditos de cada jogador; somam de um round para o outro).
+  startCredits: 1000,
+  winCredits: 1200,
+  lossCredits: 800,
+  killCredits: 200,
+  assistCredits: 50,
 });
 
 const TEAMS = ['attack', 'defense'];
@@ -471,7 +477,11 @@ function statKey(a) {
 function ensureStats(stats, round) {
   for (const a of round.agents) {
     const key = statKey(a);
-    const row = stats[key] || (stats[key] = { squad: a.squad, slot: a.slot, k: 0, d: 0, a: 0, score: 0 });
+    const row = stats[key] || (stats[key] = {
+      squad: a.squad, slot: a.slot, k: 0, d: 0, a: 0, score: 0,
+      credits: CONFIG.startCredits, lastGain: 0,
+    });
+    row.team = a.team;
     row.name = a.name;
     row.kind = a.kind;
     row.isPlayer = a.isPlayer;
@@ -479,7 +489,10 @@ function ensureStats(stats, round) {
   return stats;
 }
 
-/** Soma um evento `kill` do round: +100 abate, +25 assistência, -20 morte. */
+/**
+ * Soma um evento `kill` do round: +100 abate, +25 assistência, -20 morte nos
+ * pontos de combate, e +200 por abate, +50 por assistência nos créditos.
+ */
 function recordKill(stats, round, ev) {
   const row = (id) => stats[statKey(round.agents[id])];
   const victim = row(ev.victimId);
@@ -489,11 +502,40 @@ function recordKill(stats, round, ev) {
     const killer = row(ev.killerId);
     killer.k += 1;
     killer.score += CONFIG.killScore;
+    killer.credits += CONFIG.killCredits;
+    killer.lastGain += CONFIG.killCredits;
   }
   for (const id of ev.assistIds || []) {
     const helper = row(id);
     helper.a += 1;
     helper.score += CONFIG.assistScore;
+    helper.credits += CONFIG.assistCredits;
+    helper.lastGain += CONFIG.assistCredits;
+  }
+}
+
+/**
+ * Fim do round: +1200 para quem venceu, +800 para quem perdeu (vivo ou
+ * morto). Chamar uma vez por round. `lastGain` guarda o total ganho no round
+ * (abates + assistências + resultado) para o HUD mostrar no round seguinte.
+ */
+function awardRound(stats, round) {
+  if (!round.winner || round.economyDone) return;
+  round.economyDone = true;
+  for (const a of round.agents) {
+    const row = stats[statKey(a)];
+    if (!row) continue;
+    const gain = a.team === round.winner ? CONFIG.winCredits : CONFIG.lossCredits;
+    row.credits += gain;
+    row.lastGain += gain;
+  }
+}
+
+/** Começo de round: zera o ganho do round (o HUD já mostrou o anterior). */
+function startRoundEconomy(stats) {
+  for (const row of Object.values(stats)) {
+    row.shownGain = row.lastGain;
+    row.lastGain = 0;
   }
 }
 
@@ -929,6 +971,8 @@ const labels = {
   scoreDeaths: 'D',
   scoreAssists: 'A',
   scoreButton: 'Placar',
+  scoreCredits: 'CRÉDITOS',
+  credits: 'CRÉDITOS',
 };
 
 const input = {
@@ -1162,7 +1206,7 @@ function initializeScene() {
   scene.add(playerRing);
   cameraTarget = new THREE.Vector3(24, 0, 26);
 
-  ['top', 'timer', 'objective', 'feed', 'center-text', 'progress', 'banner', 'hp', 'ammo', 'alive-attack', 'alive-defense']
+  ['top', 'timer', 'objective', 'feed', 'center-text', 'progress', 'banner', 'hp', 'ammo', 'credits', 'alive-attack', 'alive-defense']
     .forEach((id) => { hud[id] = document.getElementById('hud-' + id); });
   hud.action = document.getElementById('btn-action');
   hud.reload = document.getElementById('btn-reload');
@@ -1235,6 +1279,8 @@ function frame(now) {
     drainEvents();
     if (round.phase === 'ended' && !round.reported) {
       round.reported = true;
+      awardRound(matchStats, round);
+      if (scoreOpen) renderScoreboard();
       postMessage('roundEnded', { roundId: round.id, winner: round.winner, reason: round.reason });
       if (!window.AppBridge) scheduleStandaloneRound();
     }
@@ -1294,11 +1340,13 @@ function renderScoreboard() {
         <td><span class="ag ag-${escapeHtml(r.kind)}">${escapeHtml(AGENT_NAMES[r.kind] || r.kind)}</span></td>
         <td class="nm">${escapeHtml(r.name)}</td>
         <td class="pc">${r.score}</td><td>${r.k}</td><td>${r.d}</td><td>${r.a}</td>
+        <td class="cr">${squad === 'ally' ? r.credits : '—'}</td>
       </tr>`).join('');
     return `<section><h3 style="color:${color(team)}">${escapeHtml(title)}</h3><table>
       <thead><tr><th></th><th></th><th class="nm">${escapeHtml(labels.scorePlayer)}</th>
       <th class="pc">${escapeHtml(labels.scoreCombat)}</th><th>${escapeHtml(labels.scoreKills)}</th>
-      <th>${escapeHtml(labels.scoreDeaths)}</th><th>${escapeHtml(labels.scoreAssists)}</th></tr></thead>
+      <th>${escapeHtml(labels.scoreDeaths)}</th><th>${escapeHtml(labels.scoreAssists)}</th>
+      <th class="cr">${escapeHtml(labels.scoreCredits)}</th></tr></thead>
       <tbody>${rows}</tbody></table></section>`;
   };
   hud.score.innerHTML = `<div class="panel"><h2>${escapeHtml(labels.scoreTitle)}</h2>` +
@@ -1469,6 +1517,12 @@ function updateHud() {
   hud.progress.style.display = progress >= 0 ? 'block' : 'none';
   if (progress >= 0) hud.progress.firstChild.style.width = Math.min(100, progress * 100) + '%';
 
+  const me = player ? matchStats[statKey(player)] : null;
+  if (me) {
+    // No tempo de preparação mostra quanto entrou no round anterior.
+    const gain = round.phase === 'freeze' && me.shownGain > 0 ? '  +' + me.shownGain : '';
+    setText('credits', hud.credits, labels.credits + ' ' + me.credits + gain);
+  }
   if (player) {
     setText('hp', hud.hp, player.alive ? '✚ ' + Math.max(0, Math.ceil(player.hp)) : '');
     setText('ammo', hud.ammo, !player.alive ? '' : player.reload > 0 ? labels.reloading : player.ammo + ' / ' + CONFIG.magSize);
@@ -1627,6 +1681,7 @@ function startRound(payload) {
   // Partida nova (round 1 da partida, ou id 1 fora do app): zera o placar.
   const matchRound = payload.matchRound;
   if (matchRound === 1 || (!Number.isInteger(matchRound) && id === 1)) matchStats = {};
+  startRoundEconomy(matchStats);
   ensureStats(matchStats, round);
   if (scoreOpen) renderScoreboard();
   for (const model of agentModels.values()) delete model.userData.prev;

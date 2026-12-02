@@ -203,5 +203,7 @@
     "hudScoreKills": "K",
     "hudScoreDeaths": "D",
     "hudScoreAssists": "A",
-    "hudScoreButton": "Placar"
+    "hudScoreButton": "Placar",
+    "hudScoreCredits": "CRÉDITOS",
+    "hudCredits": "CRÉDITOS"
 }

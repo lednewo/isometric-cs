@@ -150,6 +150,8 @@ class _MatchViewState extends State<MatchView> {
       'scoreDeaths': l10n.hudScoreDeaths,
       'scoreAssists': l10n.hudScoreAssists,
       'scoreButton': l10n.hudScoreButton,
+      'scoreCredits': l10n.hudScoreCredits,
+      'credits': l10n.hudCredits,
     };
   }
 

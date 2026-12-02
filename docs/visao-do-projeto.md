@@ -46,7 +46,8 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 - Freeze time 4 s, round 100 s, bomba 40 s depois de plantada, plantar 3 s, desarmar 5 s.
 - Ataque vence: elimina a defesa, ou a bomba explode. Defesa vence: elimina o ataque antes da bomba ser plantada, desarma, ou o tempo acaba sem bomba.
 - Bomba plantada + ataque todo morto → o round continua (defesa ainda precisa desarmar).
-- Uma arma única (pente 25, recarga 2 s), 100 de vida, sem economia/compra.
+- Uma arma única (pente 25, recarga 2 s), 100 de vida, ainda sem compra.
+- **Economia** (JS, junto do placar de abates): cada jogador começa a partida com 1000 créditos; no fim do round +1200 para quem venceu e +800 para quem perdeu; +200 por abate e +50 por assistência na hora. Os créditos somam de um round para o outro a partida inteira (sem teto e sem zerar na troca de lados). Valores em `CONFIG` (`startCredits`, `winCredits`, `lossCredits`, `killCredits`, `assistCredits`). O HUD mostra os créditos do jogador (e o ganho do round anterior no tempo de preparação); o placar mostra os créditos só do seu time.
 - A explosão da bomba (raio `bombRadius` = 8,25 m) mata todos dentro do raio, das duas equipes.
 - **Placar de abates** (JS, HUD do round): ícone no topo abre K/D/A e pontos de combate da partida (abate +100, assistência +25, morte −20; `killScore`/`assistScore`/`deathScore`). Seu time em cima, o adversário embaixo, cada um ordenado por pontos. Assistência = acertou o alvo na mesma vida sem dar o abate; morte pela bomba não dá abate nem assistência. Os números somam os rounds e zeram quando `startRound.matchRound` é 1.
 
@@ -81,4 +82,4 @@ Infos `directives_ordering` pré-existentes em arquivos do template não são re
 
 ## 7. Fora do escopo (por enquanto)
 
-Multiplayer online, economia/loja de armas, vários mapas, granadas/utilitários, progressão/contas, anúncios e compras. Se o usuário pedir algo disso, é uma decisão nova: registre aqui depois de implementada.
+Multiplayer online, loja de armas (os créditos já existem), vários mapas, granadas/utilitários, progressão/contas, anúncios e compras. Se o usuário pedir algo disso, é uma decisão nova: registre aqui depois de implementada.

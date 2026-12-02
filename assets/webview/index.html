@@ -29,6 +29,8 @@
                        transform: translateX(-50%); font-size: 13px; opacity: .9;
                        background: #0006; padding: 2px 10px; border-radius: 6px; white-space: nowrap; }
       #hud-hp { left: max(14px, env(safe-area-inset-left)); bottom: 12px; font-size: 20px; font-weight: 700; }
+      #hud-credits { left: max(14px, env(safe-area-inset-left)); bottom: 42px; font-size: 13px; font-weight: 700;
+                     letter-spacing: .08em; color: #7ee0a1; font-variant-numeric: tabular-nums; }
       #hud-ammo { right: max(14px, env(safe-area-inset-right)); bottom: 12px; font-size: 20px; font-weight: 700; }
       #hud-feed { top: 56px; right: max(10px, env(safe-area-inset-right)); font-size: 12px;
                   display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
@@ -72,6 +74,7 @@
       #hud-score th.nm, #hud-score td.nm { text-align: left; width: 40%; }
       #hud-score td.n { color: #6e7886; width: 18px; text-align: left; }
       #hud-score td.pc, #hud-score th.pc { color: #eef1f4; font-weight: 700; }
+      #hud-score td.cr { color: #7ee0a1; }
       #hud-score tr.me td { background: #ffe06622; }
       #hud-score tr.me td.nm { color: #ffe066; font-weight: 700; }
       #hud-score .ag { display: inline-block; min-width: 64px; padding: 2px 6px; font-size: 10px; font-weight: 700;
@@ -95,6 +98,7 @@
       <div class="hud" id="hud-center"><span id="hud-center-text"></span>
         <div id="hud-progress"><div></div></div></div>
       <div class="hud" id="hud-banner"></div>
+      <div class="hud" id="hud-credits"></div>
       <div class="hud" id="hud-hp"></div>
       <div class="hud" id="hud-ammo"></div>
       <div class="btn" id="btn-action"></div>

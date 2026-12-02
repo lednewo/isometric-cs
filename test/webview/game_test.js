@@ -17,7 +17,8 @@ vm.runInNewContext(
     '\n;this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
-    ' ensureStats, recordKill, rankSquad, killAgent };',
+    ' ensureStats, recordKill, rankSquad, killAgent,' +
+    ' awardRound, startRoundEconomy };',
   sandbox,
 );
 const g = sandbox.g;
@@ -398,4 +399,40 @@ test('escalação fixa na partida: mesmo nome e agente em todos os rounds e lado
   assert.deepEqual(pick('attack', 5), first);
   assert.deepEqual(pick('defense', 8), first);
   assert.equal(first['ally:0'].endsWith('/nevoa'), true);
+});
+
+test('economia: começa com 1000, +1200 vitória, +800 derrota, +200 abate, +50 assistência, acumula', () => {
+  const stats = {};
+  // Round 1: ataque vence; o jogador faz 1 abate e o a1 dá a assistência.
+  let round = liveRound('attack');
+  g.startRoundEconomy(stats);
+  g.ensureStats(stats, round);
+  const row = (a) => stats[a.squad + ':' + a.slot];
+  const [p, a1] = round.agents.filter((a) => a.team === 'attack');
+  const d1 = round.agents.find((a) => a.team === 'defense');
+  assert.equal(row(p).credits, 1000);
+  g.applyDamage(round, a1, d1);
+  d1.hp = 1;
+  g.applyDamage(round, p, d1);
+  for (const ev of round.events) if (ev.type === 'kill') g.recordKill(stats, round, ev);
+  g.endRound(round, 'attack', 'elimination');
+  g.awardRound(stats, round);
+  g.awardRound(stats, round); // segunda chamada não paga de novo
+  assert.equal(row(p).credits, 1000 + 200 + 1200);
+  assert.equal(row(a1).credits, 1000 + 50 + 1200);
+  assert.equal(row(d1).credits, 1000 + 800);
+  assert.equal(row(p).lastGain, 1400);
+
+  // Round 2 (mesma partida): acumula; agora o ataque perde.
+  g.startRoundEconomy(stats);
+  assert.equal(row(p).shownGain, 1400);
+  assert.equal(row(p).lastGain, 0);
+  round = g.createRound(world, { id: 8, playerSide: 'attack', rng: seeded(3) });
+  g.ensureStats(stats, round);
+  g.endRound(round, 'defense', 'time');
+  g.awardRound(stats, round);
+  const me = round.agents.find((a) => a.isPlayer);
+  assert.equal(stats[me.squad + ':' + me.slot].credits, 2400 + 800);
+  // Defensores do round 1 venceram este: 1800 + 1200.
+  assert.equal(stats['enemy:0'].credits, 1000 + 800 + 1200);
 });
