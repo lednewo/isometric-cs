@@ -1,0 +1,11 @@
+name: favorites_fixture
+description: Fixture de eval da skill flutter-testing.
+publish_to: none
+environment:
+  sdk: ^3.5.0
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

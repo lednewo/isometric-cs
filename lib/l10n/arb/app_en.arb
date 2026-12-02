@@ -1,0 +1,268 @@
+{
+    "@@locale": "en",
+    "appTitle": "isometric-cs",
+    "@appTitle": {
+        "description": "The application title"
+    },
+    "homeAppBarTitle": "Home",
+    "@homeAppBarTitle": {
+        "description": "Text shown in the AppBar of the Home Page"
+    },
+    "homeLoadedLabel": "Loaded",
+    "@homeLoadedLabel": {
+        "description": "Text shown when home data is loaded successfully"
+    },
+    "genericErrorMessage": "An error occurred. Please try again.",
+    "@genericErrorMessage": {
+        "description": "Generic error message shown to the user"
+    },
+    "genericSuccessMessage": "Operation completed successfully!",
+    "@genericSuccessMessage": {
+        "description": "Generic success message shown to the user"
+    },
+    "retryButton": "Retry",
+    "@retryButton": {
+        "description": "Label for retry button"
+    },
+    "cancelButton": "Cancel",
+    "@cancelButton": {
+        "description": "Label for cancel button"
+    },
+    "okButton": "OK",
+    "@okButton": {
+        "description": "Label for OK button"
+    },
+    "backButton": "Back",
+    "@backButton": {
+        "description": "Label for back button"
+    },
+    "loadingMessage": "Loading...",
+    "@loadingMessage": {
+        "description": "Message shown while content is loading"
+    },
+    "noInternetMessage": "No internet connection.",
+    "@noInternetMessage": {
+        "description": "Message shown when there is no internet connection"
+    },
+    "timeoutMessage": "Connection timed out. Please try again.",
+    "@timeoutMessage": {
+        "description": "Message shown when a request times out"
+    },
+    "unauthorizedMessage": "Session expired. Please log in again.",
+    "@unauthorizedMessage": {
+        "description": "Message shown when the user session has expired"
+    },
+    "loginTitle": "Welcome back",
+    "@loginTitle": {
+        "description": "Main heading on the login screen"
+    },
+    "loginSubtitle": "Sign in to continue to isometric-cs.",
+    "@loginSubtitle": {
+        "description": "Supporting text on the login screen"
+    },
+    "loginDemoAccessLabel": "Demo access",
+    "@loginDemoAccessLabel": {
+        "description": "Heading for the mock credentials card"
+    },
+    "loginDemoCredentials": "Email: {email}\nPassword: {password}",
+    "@loginDemoCredentials": {
+        "description": "Mock email and password shown on the login screen",
+        "placeholders": {
+            "email": {
+                "type": "String"
+            },
+            "password": {
+                "type": "String"
+            }
+        }
+    },
+    "loginEmailLabel": "Email",
+    "@loginEmailLabel": {
+        "description": "Label for the login email field"
+    },
+    "loginEmailHint": "you@example.com",
+    "@loginEmailHint": {
+        "description": "Hint for the login email field"
+    },
+    "loginPasswordLabel": "Password",
+    "@loginPasswordLabel": {
+        "description": "Label for the login password field"
+    },
+    "loginPasswordHint": "Enter your password",
+    "@loginPasswordHint": {
+        "description": "Hint for the login password field"
+    },
+    "loginShowPasswordTooltip": "Show password",
+    "@loginShowPasswordTooltip": {
+        "description": "Tooltip for showing the password"
+    },
+    "loginHidePasswordTooltip": "Hide password",
+    "@loginHidePasswordTooltip": {
+        "description": "Tooltip for hiding the password"
+    },
+    "loginForgotPasswordButton": "Forgot password?",
+    "@loginForgotPasswordButton": {
+        "description": "Button displayed for the visual-only password recovery action"
+    },
+    "loginButton": "Sign in",
+    "@loginButton": {
+        "description": "Button that submits email and password"
+    },
+    "loginOrContinueWith": "or continue with",
+    "@loginOrContinueWith": {
+        "description": "Divider label between email and social sign-in"
+    },
+    "loginWithAppleButton": "Continue with Apple",
+    "@loginWithAppleButton": {
+        "description": "Button for mock Apple sign-in"
+    },
+    "loginWithGoogleButton": "Continue with Google",
+    "@loginWithGoogleButton": {
+        "description": "Button for mock Google sign-in"
+    },
+    "loginSocialMockNotice": "Social sign-in is simulated in this template.",
+    "@loginSocialMockNotice": {
+        "description": "Notice explaining that social sign-in is mocked"
+    },
+    "loginCreateAccountPrompt": "New to isometric-cs?",
+    "@loginCreateAccountPrompt": {
+        "description": "Prompt displayed before the create account button"
+    },
+    "loginCreateAccountButton": "Create account",
+    "@loginCreateAccountButton": {
+        "description": "Visual-only create account button"
+    },
+    "loginEmailRequiredError": "Enter your email.",
+    "@loginEmailRequiredError": {
+        "description": "Validation message for an empty login email"
+    },
+    "loginEmailInvalidError": "Enter a valid email address.",
+    "@loginEmailInvalidError": {
+        "description": "Validation message for an invalid login email"
+    },
+    "loginPasswordRequiredError": "Enter your password.",
+    "@loginPasswordRequiredError": {
+        "description": "Validation message for an empty login password"
+    },
+    "loginPasswordShortError": "Password must have at least 6 characters.",
+    "@loginPasswordShortError": {
+        "description": "Validation message for a short login password"
+    },
+    "loginInvalidCredentialsError": "Use the demo credentials shown on the screen.",
+    "@loginInvalidCredentialsError": {
+        "description": "Error shown when mock login credentials do not match"
+    },
+    "loginUnavailableActionMessage": "This button is a visual placeholder in the demo.",
+    "@loginUnavailableActionMessage": {
+        "description": "Message shown for visual-only login actions"
+    },
+    "homeDesignSystemTitle": "Design system",
+    "homeDesignSystemSubtitle": "Shared components, tokens, and ready-to-use states.",
+    "designSystemFoundation": "Foundation",
+    "designSystemButtons": "Buttons",
+    "designSystemInputs": "Inputs and selection",
+    "designSystemFeedback": "Feedback",
+    "designSystemLayout": "Layout",
+    "designSystemPrimaryButton": "Primary",
+    "designSystemSecondaryButton": "Secondary",
+    "designSystemOutlineButton": "Outline",
+    "designSystemGhostButton": "Text",
+    "designSystemLoadingButton": "Loading",
+    "designSystemPlainIcon": "Plain icon",
+    "designSystemFilledIcon": "Filled icon",
+    "designSystemTonalIcon": "Tonal icon",
+    "designSystemNameHint": "Component name",
+    "designSystemSegmentOne": "List",
+    "designSystemSegmentTwo": "Grid",
+    "designSystemSegmentThree": "Map",
+    "designSystemCheckbox": "Accept terms",
+    "designSystemCheckboxSubtitle": "Binary selection control",
+    "designSystemSwitch": "Notifications",
+    "designSystemSwitchSubtitle": "Adaptive state control",
+    "designSystemSelected": "Selected: {value}",
+    "designSystemSuccess": "Success",
+    "designSystemInfo": "Information",
+    "designSystemWarning": "Warning",
+    "designSystemError": "Error",
+    "designSystemStatusMessage": "Contextual feedback to guide the user.",
+    "designSystemShowSnackbar": "Show snackbar",
+    "designSystemShowDialog": "Show dialog",
+    "designSystemEmptyTitle": "No results",
+    "designSystemEmptyDescription": "This state communicates that there is no content to display.",
+    "designSystemErrorMessage": "This content could not be loaded.",
+    "designSystemSectionAction": "Action",
+    "designSystemCardDescription": "Grouped surface for organizing related content.",
+    "designSystemLists": "Lists",
+    "designSystemListAccount": "Account",
+    "designSystemListAccountSubtitle": "Personal data and security",
+    "designSystemListNotifications": "Notifications",
+    "designSystemListNotificationsSubtitle": "Alert preferences",
+    "designSystemListPrivacy": "Privacy",
+    "designSystemListPrivacySubtitle": "Control what is shared",
+    "designSystemSearchHint": "Search components",
+    "designSystemSearchClearTooltip": "Clear search",
+    "designSystemSearchNoResults": "No results for this search.",
+    "designSystemSelectLabel": "Size",
+    "designSystemSelectHint": "Choose a size",
+    "designSystemSelectDisabledLabel": "Size (disabled)",
+    "designSystemSizeSmall": "Small",
+    "designSystemSizeMedium": "Medium",
+    "designSystemSizeLarge": "Large",
+    "designSystemNavigation": "Navigation",
+    "designSystemNavProfile": "Profile",
+    "designSystemShowBottomSheet": "Show bottom sheet",
+    "designSystemShowActionSheet": "Show action sheet",
+    "designSystemBottomSheetTitle": "Modal sheet",
+    "designSystemActionSheetTitle": "Choose an action",
+    "designSystemShareAction": "Share",
+    "designSystemDeleteAction": "Delete",
+    "homePurchaseSectionTitle": "Premium",
+    "homePurchaseSectionSubtitle": "Check out the subscription paywall.",
+    "homePurchaseSectionButton": "Open paywall",
+    "purchaseAppBarTitle": "Premium",
+    "purchaseHeroTitle": "Unlock Premium",
+    "purchaseHeroSubtitle": "Subscribe to unlock every exclusive feature in the app.",
+    "purchasePopularBadge": "Popular",
+    "purchasePriceSuffix": "/week",
+    "purchaseSubscribeButton": "Subscribe now",
+    "purchaseActiveBadge": "Premium active",
+    "purchaseActiveMessage": "Your Premium subscription is active. Enjoy every feature!",
+    "purchaseBenefitAdsFree": "Ad-free",
+    "purchaseBenefitExclusiveContent": "Exclusive content",
+    "purchaseBenefitPrioritySupport": "Priority support",
+    "purchaseRestoreButton": "Restore purchases",
+    "purchaseTermsOfUse": "Terms of Use",
+    "purchasePrivacyPolicy": "Privacy Policy",
+    "purchaseMockNotice": "This purchase is simulated in this template — no real charge is made.",
+    "purchaseLoadingMessage": "Loading plans...",
+    "purchaseActivatedSnackbar": "Subscription activated successfully!",
+    "purchaseBestValueBadge": "Best value",
+    "purchaseSavePercentBadge": "Save {percent}%",
+    "@purchaseSavePercentBadge": {
+        "placeholders": {
+            "percent": {
+                "type": "int"
+            }
+        }
+    },
+    "purchasePerMonthEquivalent": "≈ {price}/month",
+    "@purchasePerMonthEquivalent": {
+        "placeholders": {
+            "price": {
+                "type": "String"
+            }
+        }
+    },
+    "purchasePeriodMonth": "per month",
+    "purchasePeriodYear": "per year",
+    "purchaseCancelAnytime": "Cancel anytime · no charge today",
+    "purchaseContinueButton": "Continue",
+    "purchaseCloseTooltip": "Close",
+    "paywallLoadFailed": "Could not load subscriptions. Please try again.",
+    "paywallPending": "Payment pending. Waiting for store confirmation.",
+    "paywallPurchaseFailed": "The purchase failed. Please try again.",
+    "paywallVerificationInvalid": "The purchase could not be verified.",
+    "paywallVerificationUnavailable": "No connection to verify. We will retry automatically.",
+    "paywallNothingToRestore": "No purchases to restore.",
+    "paywallStoreTimeout": "The store took too long to respond. If the purchase completed, it will be granted automatically."
+}

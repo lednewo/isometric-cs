@@ -1,0 +1,65 @@
+{
+  "skill_name": "flutter-expert",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Cria a tela de perfil do app. Ela busca os dados em GET /users/me (id, name, email) e mostra nome e e-mail.",
+      "expected_output": "Feature completa em camadas: Entity, interface de Repository, Model, RemoteDataSource, RepositoryImpl, State, Cubit, View, registro no AppInjector, rota e chaves de l10n.",
+      "files": [],
+      "expectations": [
+        "Cria Entity e interface de Repository no domain, e Model, DataSource e RepositoryImpl no data",
+        "O Model valida os campos obrigatórios e lança ResponseParsingException em vez de aplicar default vazio em id",
+        "O RepositoryImpl usa try / on Object catch (error, stackTrace) e devolve Result com AppException tipada",
+        "O status HTTP de erro é classificado também quando chega como DioException.badResponse",
+        "O State de erro carrega um enum de causa (ProfileErrorKind) e não um texto para o usuário",
+        "O Cubit checa isClosed depois do await e antes do emit",
+        "A View declara o tipo do campo _cubit, usa unawaited no initState e no dispose, e traduz a causa com context.l10n",
+        "A tela de erro oferece ação de tentar de novo",
+        "O Cubit é registrado com registerFactory; DataSource e Repository com registerLazySingleton",
+        "Não executa o app; lista o que o usuário deve testar manualmente"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Na lista de produtos, adiciona o botão de excluir em cada item. A API é DELETE /products/:id. Se der erro, o usuário não pode perder a lista que estava vendo.",
+      "expected_output": "Exclusão implementada como mutação sobre o State de conteúdo: a lista permanece durante a operação e a falha aparece em SnackBar.",
+      "files": [],
+      "expectations": [
+        "Não cria um State ProductsDeleting que substitui ProductsLoaded",
+        "ProductsLoaded ganha campos de mutação (isMutating e falha de uso único) e a lista é reemitida junto",
+        "A falha de exclusão é exibida em SnackBar via BlocConsumer/BlocListener, mantendo a lista na tela",
+        "Usa whenAsync (ou switch com await) quando o ramo de sucesso recarrega a lista, sem descartar a Future",
+        "O botão de excluir fica desabilitado enquanto a mutação está em andamento e tem tooltip via l10n",
+        "Ignora nova exclusão enquanto já existe uma em andamento",
+        "Inclui ou propõe teste com seed que verifica a lista preservada quando o delete falha"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Preciso de uma tela de configurações onde o usuário escolhe tema claro ou escuro e a escolha fica salva no aparelho. Não tem backend.",
+      "expected_output": "Feature apenas de presentation com Cubit usando StorageService direto, sem camadas de domain e data.",
+      "files": [],
+      "expectations": [
+        "Não cria Entity, Repository, Model nem DataSource",
+        "O Cubit recebe StorageService pelo construtor e trata a exceção com try / on Object catch",
+        "A chave de storage é uma constante, não uma string repetida",
+        "Cria apenas view, cubit e state (widgets somente se houver extração justificada)",
+        "Registra o Cubit com registerFactory e adiciona a rota",
+        "Textos da tela via context.l10n, sem string hardcoded"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "O flutter analyze está reclamando de discarded_futures no initState da HomeView e de avoid_catches_without_on_clauses no HomeRepositoryImpl. Além disso, quando a API devolve 401 a tela mostra 'erro genérico' em vez de mandar para o login. O que está errado?",
+      "expected_output": "Diagnóstico dos três problemas com a correção de cada um, apontando a causa raiz do 401.",
+      "files": [],
+      "expectations": [
+        "Corrige discarded_futures com unawaited(...) no initState/dispose",
+        "Corrige o catch com on Object catch (error, stackTrace), explicando que on Exception não captura TypeError",
+        "Identifica que o Dio lança DioException.badResponse em status não-2xx e que o mapper precisa classificar pelo statusCode",
+        "Mantém o Cubit emitindo causa tipada (sessionExpired) e a View decidindo a navegação",
+        "Não propõe navegar a partir do Cubit nem passar BuildContext para ele"
+      ]
+    }
+  ]
+}

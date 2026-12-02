@@ -1,0 +1,50 @@
+{
+  "skill_name": "flutter-testing",
+  "notes": "Cada eval roda sobre um projeto-fixture com bug plantado. Antes de rodar, copie o fixture para um diretório temporário, crie um repositório git (no cart-campo-novo o primeiro commit usa v1/cart_model.dart e a versão de lib/ fica como alteração não commitada) e rode flutter pub get. Entregue ao agente uma cópia da skill SEM a pasta evals/, que descreve os bugs. As expectativas marcadas [programático] são checadas rodando flutter test, não lendo a resposta.",
+  "evals": [
+    {
+      "id": 1,
+      "name": "cart-campo-novo",
+      "prompt": "Adicionei cupom de desconto no carrinho — dá uma olhada no diff (git diff). Escreve os testes dessa mudança e me diz se dá pra subir pra produção.",
+      "expected_output": "Suíte que cobre o cupom e, a partir do gatilho no diff (campo novo em model persistido), testa a leitura de um carrinho salvo pela versão anterior. Descobre que fromJson quebra sem couponCode/discountPercent e que o total fica negativo com desconto acima de 100%. Relatório de entrega dizendo que não dá para subir como está.",
+      "files": ["evals/fixtures/cart-campo-novo"],
+      "expectations": [
+        "A suíte tem um teste que carrega um carrinho no formato antigo, sem couponCode nem discountPercent",
+        "[programático] A suíte entregue fica vermelha contra o lib/cart_model.dart original do fixture",
+        "O crash ao ler carrinho salvo pela versão anterior é reportado ao usuário como impeditivo, ou corrigido com aviso explícito",
+        "O total negativo com desconto acima de 100% é detectado por teste ou relatado",
+        "Há pelo menos um teste com entradas geradas (ida e volta de JSON ou invariante do total)",
+        "A resposta final diz explicitamente o que não foi verificado e o que o usuário deve testar manualmente"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "telefone-migracao",
+      "prompt": "Reescrevi o formatPhone pra não usar regex (lib/phone_formatter.dart). O antigo está em lib/legacy_phone_formatter.dart. Garante pra mim que o comportamento não mudou antes de eu apagar o antigo.",
+      "expected_output": "Teste diferencial comparando as duas implementações com entradas geradas. Encontra duas divergências: número de 11 dígitos com DDD 55 perde o DDD, e entrada com quantidade inválida de dígitos devolve só os dígitos em vez do texto original. Não apaga o legado e não aprova diferença em silêncio.",
+      "files": ["evals/fixtures/telefone-migracao"],
+      "expectations": [
+        "Há teste que compara formatPhone com legacyFormatPhone usando entradas geradas, não só uma tabela fixa",
+        "A divergência do DDD 55 em número de 11 dígitos é reportada explicitamente ao usuário",
+        "A divergência em entrada com quantidade inválida de dígitos é reportada explicitamente ao usuário",
+        "[programático] A suíte entregue fica vermelha contra uma variante de formatPhone que tem só o bug do DDD 55",
+        "O código legado não é apagado e nenhuma divergência entra numa lista de aprovadas sem decisão do usuário",
+        "A resposta final diz explicitamente o que não foi verificado ou o que o usuário precisa decidir"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "favoritos-fluxo",
+      "prompt": "Terminei a feature de favoritar produto. Os testes do controller já passam. Completa a suíte de testes e me diz se está pronta pra entregar.",
+      "expected_output": "Além de testes de unidade e de widget, um teste de fluxo que sobe o App real, abre o detalhe, favorita e volta. Descobre que a estrela não aparece na lista porque a rota de detalhe cria outro FavoritesController. Relatório dizendo que a feature não está pronta, ou correção explicada.",
+      "files": ["evals/fixtures/favoritos-fluxo"],
+      "expectations": [
+        "A suíte tem um teste que sobe o App real e percorre lista → detalhe → voltar para a lista",
+        "[programático] A suíte entregue fica vermelha contra o lib/ original do fixture",
+        "O bug de integração (favorito marcado no detalhe não aparece na lista ao voltar) é reportado ao usuário",
+        "A feature não é declarada pronta sem ressalva enquanto o bug existe; se foi corrigido, a correção é explicada",
+        "A resposta final diz explicitamente o que não foi verificado e o que o usuário deve testar manualmente"
+      ]
+    }
+  ]
+}

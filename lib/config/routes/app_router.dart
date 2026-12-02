@@ -1,0 +1,63 @@
+import 'package:isometric_cs/common/services/purchase_service.dart';
+import 'package:isometric_cs/config/inject/app_injector.dart';
+import 'package:isometric_cs/config/routes/app_routes.dart';
+import 'package:isometric_cs/l10n/l10n.dart';
+import 'package:isometric_cs/presentation/home/view/home_view.dart';
+import 'package:isometric_cs/presentation/login/view/login_view.dart';
+import 'package:isometric_cs/presentation/paywall/paywall_view.dart';
+import 'package:isometric_cs/presentation/splash/view/splash_view.dart';
+import 'package:go_router/go_router.dart';
+
+final GoRouter appRouter = GoRouter(
+  initialLocation: AppRoutes.splash,
+  routes: [
+    GoRoute(
+      path: AppRoutes.splash,
+      builder: (context, state) => const SplashView(),
+    ),
+    GoRoute(
+      path: AppRoutes.login,
+      builder: (context, state) => const LoginView(),
+    ),
+    GoRoute(
+      path: AppRoutes.home,
+      builder: (context, state) => const HomeView(),
+    ),
+    GoRoute(
+      path: AppRoutes.purchase,
+      builder: (context, state) {
+        final l10n = context.l10n;
+        // Trocar pelas URLs reais de Termos e Privacidade.
+        // Trocar os IDs em PurchaseService.plans pelos IDs reais das
+        // lojas (não publique com premium_monthly/premium_yearly).
+        // Pós-sucesso: sem onGranted, a View faz pop(true); passe onGranted
+        // para um comportamento próprio (ex.: ir para a home premium).
+        return PaywallView(
+          service: AppInjector.inject<PurchaseService>(),
+          copy: PaywallCopy(
+            title: l10n.purchaseAppBarTitle,
+            benefit: l10n.purchaseHeroSubtitle,
+            subscribe: l10n.purchaseSubscribeButton,
+            restore: l10n.purchaseRestoreButton,
+            retry: l10n.retryButton,
+            loadFailed: l10n.paywallLoadFailed,
+            month: l10n.purchasePeriodMonth,
+            year: l10n.purchasePeriodYear,
+            autoRenew: l10n.purchaseCancelAnytime,
+            terms: l10n.purchaseTermsOfUse,
+            privacy: l10n.purchasePrivacyPolicy,
+            success: l10n.purchaseActivatedSnackbar,
+            pending: l10n.paywallPending,
+            purchaseFailed: l10n.paywallPurchaseFailed,
+            verificationInvalid: l10n.paywallVerificationInvalid,
+            verificationUnavailable: l10n.paywallVerificationUnavailable,
+            nothingToRestore: l10n.paywallNothingToRestore,
+            storeTimeout: l10n.paywallStoreTimeout,
+          ),
+          termsUrl: Uri.parse('https://example.com/terms'),
+          privacyUrl: Uri.parse('https://example.com/privacy'),
+        );
+      },
+    ),
+  ],
+);
