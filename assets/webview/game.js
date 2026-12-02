@@ -1135,6 +1135,7 @@ const labels = {
   catArmor: 'COLETES',
   armorLight: 'Colete leve',
   armorHeavy: 'Colete pesado',
+  armor: 'Colete',
 };
 
 const input = {
@@ -1760,11 +1761,19 @@ function updateHud() {
     setText('credits', hud.credits, labels.credits + ' ' + me.credits + gain);
   }
   if (player) {
-    const armor = Math.ceil(player.armor);
-    setText('hp', hud.hp, player.alive ? '✚ ' + Math.max(0, Math.ceil(player.hp)) + (armor > 0 ? '   ◈ ' + armor : '') : '');
+    // Canto de baixo: vida, colete (sempre, mesmo zerado) e a arma equipada.
+    const hp = Math.max(0, Math.ceil(player.hp));
+    const armor = Math.max(0, Math.ceil(player.armor));
     const w = weaponOf(player);
-    setText('ammo', hud.ammo, !player.alive ? '' : w.name.toUpperCase() + '  ' +
-      (player.reload > 0 ? labels.reloading : player.ammo + ' / ' + w.mag));
+    const vitals = player.alive ? hp + '|' + armor + '|' + player.weapon + '|' + labels.armor : '';
+    if (hudCache.vitals !== vitals) {
+      hudCache.vitals = vitals;
+      hud.hp.innerHTML = !player.alive ? '' :
+        `<span class="v hp">✚ ${hp}</span>` +
+        `<span class="v ar${armor > 0 ? '' : ' off'}" aria-label="${escapeHtml(labels.armor)}">◈ ${armor}</span>` +
+        `<span class="v wp">${itemArt(player.weapon)}<b>${escapeHtml(w.name.toUpperCase())}</b></span>`;
+    }
+    setText('ammo', hud.ammo, !player.alive ? '' : player.reload > 0 ? labels.reloading : player.ammo + ' / ' + w.mag);
   }
   const action = player ? actionFor(world, round, player) : null;
   const showAction = !!action;

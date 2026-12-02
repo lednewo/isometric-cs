@@ -165,6 +165,7 @@ class _MatchViewState extends State<MatchView> {
       'catArmor': l10n.hudShopArmor,
       'armorLight': l10n.hudArmorLight,
       'armorHeavy': l10n.hudArmorHeavy,
+      'armor': l10n.hudArmor,
     };
   }
 

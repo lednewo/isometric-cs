@@ -218,5 +218,6 @@
     "hudShopSnipers": "PRECISÃO",
     "hudShopArmor": "COLETES",
     "hudArmorLight": "Colete leve",
-    "hudArmorHeavy": "Colete pesado"
+    "hudArmorHeavy": "Colete pesado",
+    "hudArmor": "Colete"
 }

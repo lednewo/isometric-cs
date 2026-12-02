@@ -263,7 +263,10 @@ test('loja: abre na fase de compra, compra, vende e fecha quando o round começa
   assert.equal(s.run("round.agents[0].weapon"), 'sparrow');
   assert.equal(s.run("matchStats['ally:0'].credits"), 500);
   s.pump(2);
-  assert.equal(s.run("document.getElementById('hud-hp').textContent"), '✚ 100   ◈ 50');
+  const vitals = s.run("document.getElementById('hud-hp').innerHTML");
+  assert.match(vitals, /✚ 100<\/span>/);
+  assert.match(vitals, /class="v ar" aria-label="Colete">◈ 50<\/span>/);
+  assert.match(vitals, /<b>SPARROW<\/b>/);
   // Rounds seguintes: 15 s de compra; a loja fecha quando o round começa.
   s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 2 });
   s.pump(2);

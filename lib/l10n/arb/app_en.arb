@@ -642,5 +642,9 @@
     "hudArmorHeavy": "Heavy armor",
     "@hudArmorHeavy": {
         "description": "Isometric CS game text"
+    },
+    "hudArmor": "Armor",
+    "@hudArmor": {
+        "description": "Isometric CS game text"
     }
 }
