@@ -493,8 +493,8 @@ function freezeRound(opts = {}) {
 }
 
 test('loja: preços do arsenal e coletes 500/50 e 1000/100', () => {
-  assert.deepEqual([g.WEAPONS.sparrow.damage, g.WEAPONS.sparrow.mag], [18, 15]);
-  assert.deepEqual([g.WEAPONS.wasp.damage, g.WEAPONS.wasp.mag], [26, 12]);
+  assert.deepEqual([g.WEAPONS.sparrow.damage, g.WEAPONS.sparrow.mag, g.WEAPONS.sparrow.reserve], [18, 8, 16]);
+  assert.deepEqual([g.WEAPONS.wasp.damage, g.WEAPONS.wasp.mag, g.WEAPONS.wasp.reserve], [26, 10, 20]);
   assert.equal(g.WEAPONS.falcon.damage, 50);
   assert.deepEqual(
     Object.fromEntries(Object.entries(g.WEAPONS).map(([k, w]) => [k, w.price])),
@@ -554,14 +554,37 @@ test('escopeta dispara vários bagos e cada arma usa o próprio pente', () => {
 test('equipamento: quem sobrevive leva para o próximo round, quem morre volta para a Sparrow', () => {
   const { round, stats } = freezeRound();
   const [p, a1] = round.agents.filter((a) => a.team === 'attack');
-  p.weapon = 'tempest'; p.armor = 37.4;
+  p.weapon = 'tempest'; p.armor = 37.4; p.ammo = 3; p.reserve = 0;
   a1.weapon = 'warden'; a1.armor = 50; a1.alive = false;
   g.keepLoadouts(stats, round);
   const next = g.createRound(world, { id: 4, playerSide: 'attack', rng: seeded(5), loadouts: g.loadoutsFrom(stats) });
   const np = next.agents.find((a) => a.isPlayer);
   const na1 = next.agents.find((a) => a.squad === a1.squad && a.slot === a1.slot);
-  assert.deepEqual([np.weapon, np.armor, np.ammo], ['tempest', 37, 25]);
+  // Quem sobreviveu recomeça com a arma cheia: 30 no tambor e 60 no pente.
+  assert.deepEqual([np.weapon, np.armor, np.ammo, np.reserve], ['tempest', 37, 30, 60]);
   assert.deepEqual([na1.weapon, na1.armor], ['sparrow', 0]);
+});
+
+test('munição: recarga tira do pente reserva; sem reserva a arma para', () => {
+  const round = liveRound('attack');
+  const p = round.agents.find((a) => a.isPlayer);
+  p.hp = 1e9; // ninguém derruba o jogador durante a recarga
+  p.weapon = 'leviathan'; p.ammo = 0; p.reserve = 5;
+  g.stepRound(world, round, 0.01, {}, seeded(1));
+  g.stepRound(world, round, 0.01, { reload: true }, seeded(1));
+  for (let i = 0; i < 400 && p.reload > 0; i++) g.stepRound(world, round, 0.01, {}, seeded(1));
+  assert.deepEqual([p.ammo, p.reserve], [1, 4]);
+  p.ammo = 0; p.reserve = 0; p.cooldown = 0;
+  g.stepRound(world, round, 0.01, { fire: true }, seeded(1));
+  assert.equal(round.events.filter((e) => e.type === 'shot' && e.shooterId === p.id).length, 0);
+  assert.equal(p.reload, 0);
+});
+
+test('IMP: andando o tiro abre; parado fica no desvio da arma', () => {
+  assert.equal(g.CONFIG.moveInaccuracy, 0.5);
+  for (const w of Object.values(g.WEAPONS)) {
+    assert.ok(w.mag > 0 && w.reserve > 0 && w.moveSpread === 1, w.name);
+  }
 });
 
 test('bots compram conforme os créditos e não trocam por arma pior', () => {

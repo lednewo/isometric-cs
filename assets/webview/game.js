@@ -40,7 +40,10 @@ const CONFIG = Object.freeze({
   botTurnRate: 7,
   botSpread: 0.075,
   playerSpread: 0, // o desvio da arma (WEAPONS.spread) soma em cima
-  moveSpreadBonus: 0.05,
+  // IMP: imprecisão por movimentação (0 a 1). Andando, o desvio ganha
+  // IMP × moveSpreadMax × multiplicador da arma (WEAPONS.moveSpread).
+  moveInaccuracy: 0.5,
+  moveSpreadMax: 0.12, // rad (~6,9°) com IMP 1 e multiplicador 1
   aimAssist: 0.16,
   intelTtl: 8,
   // Pontos de combate (placar de abates).
@@ -80,17 +83,17 @@ const AGENT_NAMES = { faisca: 'Faísca', arpao: 'Arpão', aurora: 'Aurora', nevo
 // interval = 1 / cadência; pellets > 1 = escopeta (dano por bago).
 const WEAPONS = Object.freeze({
   // Sparrow e Wasp trocaram os status: a Wasp é mais cara, então é a mais forte.
-  sparrow: { name: 'Sparrow', cat: 'pistol', price: 0, damage: 18, interval: 0.111, range: 8, mag: 15, reload: 1.5, spread: 0.06, moveSpread: 1, tier: 0 },
-  wasp: { name: 'Wasp', cat: 'pistol', price: 450, damage: 26, interval: 0.25, range: 10, mag: 12, reload: 1.5, spread: 0.03, moveSpread: 1, tier: 1 },
-  deadeye: { name: 'Deadeye', cat: 'pistol', price: 800, damage: 55, interval: 0.625, range: 16, mag: 6, reload: 2, spread: 0.02, moveSpread: 1, tier: 2 },
-  rattler: { name: 'Rattler', cat: 'smg', price: 950, damage: 22, interval: 0.083, range: 9, mag: 20, reload: 2, spread: 0.05, moveSpread: 1, tier: 3 },
-  hurricane: { name: 'Hurricane', cat: 'smg', price: 1600, damage: 25, interval: 0.077, range: 12, mag: 30, reload: 2.2, spread: 0.04, moveSpread: 1, tier: 4 },
-  warden: { name: 'Warden', cat: 'rifle', price: 2200, damage: 40, interval: 0.222, range: 20, mag: 20, reload: 2.2, spread: 0.02, moveSpread: 1, tier: 5 },
-  tempest: { name: 'Tempest', cat: 'rifle', price: 2900, damage: 36, interval: 0.111, range: 18, mag: 25, reload: 2.4, spread: 0.035, moveSpread: 1, tier: 6 },
-  mule: { name: 'Mule', cat: 'shotgun', price: 900, damage: 9, pellets: 12, interval: 0.91, range: 5, mag: 5, reload: 2.5, spread: 0.22, moveSpread: 1, tier: 2 },
-  thunder: { name: 'Thunder', cat: 'shotgun', price: 1850, damage: 7, pellets: 10, interval: 0.333, range: 6, mag: 7, reload: 2.5, spread: 0.2, moveSpread: 1, tier: 4 },
-  falcon: { name: 'Falcon', cat: 'sniper', price: 1100, damage: 50, interval: 1, range: 30, mag: 5, reload: 2.5, spread: 0.008, moveSpread: 1, tier: 3 },
-  leviathan: { name: 'Leviathan', cat: 'sniper', price: 4700, damage: 150, interval: 1.67, range: 60, mag: 5, reload: 3, spread: 0.005, moveSpread: 1, tier: 6 },
+  sparrow: { name: 'Sparrow', cat: 'pistol', price: 0, damage: 18, interval: 0.111, range: 8, mag: 8, reserve: 16, reload: 1.5, spread: 0.06, moveSpread: 1, tier: 0 },
+  wasp: { name: 'Wasp', cat: 'pistol', price: 450, damage: 26, interval: 0.25, range: 10, mag: 10, reserve: 20, reload: 1.5, spread: 0.03, moveSpread: 1, tier: 1 },
+  deadeye: { name: 'Deadeye', cat: 'pistol', price: 800, damage: 55, interval: 0.625, range: 16, mag: 8, reserve: 8, reload: 2, spread: 0.02, moveSpread: 1, tier: 2 },
+  rattler: { name: 'Rattler', cat: 'smg', price: 950, damage: 22, interval: 0.083, range: 9, mag: 25, reserve: 50, reload: 2, spread: 0.05, moveSpread: 1, tier: 3 },
+  hurricane: { name: 'Hurricane', cat: 'smg', price: 1600, damage: 25, interval: 0.077, range: 12, mag: 25, reserve: 50, reload: 2.2, spread: 0.04, moveSpread: 1, tier: 4 },
+  warden: { name: 'Warden', cat: 'rifle', price: 2200, damage: 40, interval: 0.222, range: 20, mag: 30, reserve: 60, reload: 2.2, spread: 0.02, moveSpread: 1, tier: 5 },
+  tempest: { name: 'Tempest', cat: 'rifle', price: 2900, damage: 36, interval: 0.111, range: 18, mag: 30, reserve: 60, reload: 2.4, spread: 0.035, moveSpread: 1, tier: 6 },
+  mule: { name: 'Mule', cat: 'shotgun', price: 900, damage: 9, pellets: 12, interval: 0.91, range: 5, mag: 5, reserve: 10, reload: 2.5, spread: 0.22, moveSpread: 1, tier: 2 },
+  thunder: { name: 'Thunder', cat: 'shotgun', price: 1850, damage: 7, pellets: 10, interval: 0.333, range: 6, mag: 5, reserve: 10, reload: 2.5, spread: 0.2, moveSpread: 1, tier: 4 },
+  falcon: { name: 'Falcon', cat: 'sniper', price: 1100, damage: 50, interval: 1, range: 30, mag: 1, reserve: 10, reload: 2.5, spread: 0.008, moveSpread: 1, tier: 3 },
+  leviathan: { name: 'Leviathan', cat: 'sniper', price: 4700, damage: 150, interval: 1.67, range: 60, mag: 1, reserve: 5, reload: 3, spread: 0.005, moveSpread: 1, tier: 6 },
 });
 // Coletes: absorvem o dano antes da vida.
 const ARMORS = Object.freeze({
@@ -245,6 +248,7 @@ function updateDummies(round) {
   if (p) {
     Object.assign(p.ab, { q: 1, qCd: 0, e: 1, c: 1 });
     p.ult = CONFIG.ultKills;
+    p.reserve = weaponOf(p).reserve; // munição reserva sem fim no treino
   }
 }
 
@@ -488,6 +492,7 @@ function createAgent(id, team, tile, isPlayer, name, kind, squad, slot, loadout)
     equipped: null, fireLock: false,
     alive: true,
     ammo: WEAPONS[weapon].mag,
+    reserve: WEAPONS[weapon].reserve,
     reload: 0,
     cooldown: 0,
     hasBomb: false,
@@ -1268,6 +1273,7 @@ function buyItem(stats, round, a, itemId) {
       if (a.bought.weapon === itemId) a.bought.weapon = null;
     }
     a.ammo = weaponOf(a).mag;
+    a.reserve = weaponOf(a).reserve;
     a.reload = 0;
     row.weapon = a.weapon;
     return true;
@@ -1358,7 +1364,7 @@ function dropBomb(round, a, byChoice) {
 
 function startReload(a) {
   const w = weaponOf(a);
-  if (a.reload > 0 || a.ammo >= w.mag) return;
+  if (a.reload > 0 || a.ammo >= w.mag || a.reserve <= 0) return;
   a.reload = w.reload;
 }
 
@@ -1402,8 +1408,9 @@ function tryFire(world, round, a, rng, spread) {
   const w = weaponOf(a);
   a.ammo--;
   a.cooldown = w.interval;
-  // Desvio da arma × multiplicador de espalhamento quando o atirador anda.
-  const dev = spread + w.spread * (a.moving ? (w.moveSpread || 1) : 1);
+  // Desvio da arma; andando, soma a imprecisão por movimentação (IMP).
+  const dev = spread + w.spread
+    + (a.moving ? CONFIG.moveInaccuracy * CONFIG.moveSpreadMax * (w.moveSpread || 1) : 0);
   // Escopeta: vários bagos, cada um com o próprio desvio.
   for (let i = 0; i < (w.pellets || 1); i++) {
     const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * dev);
@@ -1509,7 +1516,7 @@ function applyPlayer(world, round, a, input, dt, rng) {
     a.equipped = null;
     a.fireLock = true; // a arma só volta a atirar depois de soltar o gatilho
   } else if (input.fire && !a.wantsAction && !a.fireLock && !a.equipped) {
-    tryFire(world, round, a, rng, CONFIG.playerSpread + (a.moving ? CONFIG.moveSpreadBonus : 0));
+    tryFire(world, round, a, rng, CONFIG.playerSpread);
   }
 }
 
@@ -1820,7 +1827,11 @@ function stepRound(world, round, dt, input, rng) {
     a.cooldown = Math.max(0, a.cooldown - dt);
     if (a.reload > 0) {
       a.reload -= dt;
-      if (a.reload <= 0) { a.reload = 0; a.ammo = weaponOf(a).mag; }
+      if (a.reload <= 0) {
+        // Recarga tira do pente reserva; sem reserva, a arma fica vazia.
+        const take = Math.min(weaponOf(a).mag - a.ammo, a.reserve);
+        a.reload = 0; a.ammo += take; a.reserve -= take;
+      }
     }
   }
   round.world = world;
@@ -3042,7 +3053,7 @@ function updateHud() {
         `<span class="v ar${armor > 0 ? '' : ' off'}" aria-label="${escapeHtml(labels.armor)}">◈ ${armor}</span>` +
         `<span class="v wp">${itemArt(player.weapon)}<b>${escapeHtml(w.name.toUpperCase())}</b></span>`;
     }
-    setText('ammo', hud.ammo, !player.alive ? '' : player.reload > 0 ? labels.reloading : player.ammo + ' / ' + w.mag);
+    setText('ammo', hud.ammo, !player.alive ? '' : player.reload > 0 ? labels.reloading : player.ammo + ' / ' + player.reserve);
   }
   const action = player ? actionFor(world, round, player) : null;
   const showAction = !!action;
