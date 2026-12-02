@@ -9,6 +9,7 @@ import 'package:isometric_cs/common/widgets/feedback/app_error_state.dart';
 import 'package:isometric_cs/common/widgets/feedback/app_loading_indicator.dart';
 import 'package:isometric_cs/config/inject/app_injector.dart';
 import 'package:isometric_cs/config/routes/app_routes.dart';
+import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:isometric_cs/presentation/match/content/match_phase_overlay.dart';
@@ -22,9 +23,16 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// Partida 5x5: a cena (Three.js) roda na WebView e o Flutter cuida do placar,
 /// das trocas de lado e das telas entre rounds.
 class MatchView extends StatefulWidget {
-  const MatchView({required this.startingSide, super.key});
+  const MatchView({
+    required this.startingSide,
+    this.playerAgent,
+    super.key,
+  });
 
   final TeamSide startingSide;
+
+  /// Agente travado na seleção; `null` = padrão do JS (Faísca).
+  final AgentKind? playerAgent;
 
   @override
   State<MatchView> createState() => _MatchViewState();
@@ -146,6 +154,7 @@ class _MatchViewState extends State<MatchView> {
           _gateway.startRound(
             roundId: state.roundId,
             playerSide: state.playerSide,
+            playerAgent: widget.playerAgent,
           ),
         ),
       );

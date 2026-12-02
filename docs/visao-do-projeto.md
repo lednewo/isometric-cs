@@ -15,7 +15,8 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 **App Flutter que hospeda uma cena Three.js numa WebView**, seguindo a receita de [`docs/guia-flutter-threejs-webview.md`](guia-flutter-threejs-webview.md):
 
 - **JS = mecanismo do round.** `assets/webview/game.js` é dono de tudo dentro de um round: mapa, movimento, colisão, tiro, vida, bots (A*, visão, reação), bomba, cronômetros, HUD do round e controles de toque. O loop quente nunca cruza a ponte.
-- **Modelos 3D dos agentes** ficam em `assets/webview/agent_models.js` (script clássico carregado antes do `game.js`, expõe `AgentModels`): **Faísca, Arpão, Aurora, Névoa e Ferrolho** (low-poly com sombreamento em 3 tons, contorno e animação de caminhada/respiração). Cada equipe tem um de cada; o agente do jogador vem em `startRound.playerAgent` (`faisca`, `arpao`, `aurora`, `nevoa`, `ferrolho`; padrão `faisca`, e no navegador também `?agente=`), e os bots ficam com os outros quatro, que giram a cada round. A cor da equipe aparece num anel no chão. A animação é só visual: o `game.js` mede a velocidade pelo deslocamento do agente, sem mexer na simulação.
+- **Modelos 3D dos agentes** ficam em `assets/webview/agent_models.js` (script clássico carregado antes do `game.js`, expõe `AgentModels`): **Faísca, Arpão, Aurora, Névoa e Ferrolho** (low-poly com sombreamento em 3 tons, contorno e animação de caminhada/respiração). Cada equipe tem um de cada; o agente do jogador vem em `startRound.playerAgent` (`faisca`, `arpao`, `aurora`, `nevoa`, `ferrolho`; padrão `faisca`, e no navegador também `?agente=`), e os bots ficam com os outros quatro, que giram a cada round. No Flutter, os ids ficam em `AgentKind` (`lib/domain/entities/`). A cor da equipe aparece num anel no chão. A animação é só visual: o `game.js` mede a velocidade pelo deslocamento do agente, sem mexer na simulação.
+- **Seleção de agentes** fica em `assets/webview/selecao.html` (página própria, aberta pelo Flutter numa WebView). Ela só escolhe: avisa o Flutter por `AppBridge` com `ready` e `agentLocked {agent}`; quem decide a navegação é a `AgentSelectView`. A fonte Chakra Petch (SIL OFL) está embutida em `assets/webview/` e é usada também pelo menu Flutter (`pubspec.yaml`). Os textos da seleção (nomes, bios, habilidades) ainda são só em português.
 - **Flutter = política da partida.** Placar, troca de lados, prorrogação, menus, pausa, textos localizados e navegação. Entidade `MatchProgress` (`lib/domain/entities/`) + `MatchCubit` (`lib/presentation/match/view_model/`).
 
 ### Ponte (contrato)
@@ -24,7 +25,7 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 
 | Sentido | Mensagem | Payload |
 |---|---|---|
-| Flutter → JS | `startRound` | `{roundId, playerSide}` |
+| Flutter → JS | `startRound` | `{roundId, playerSide, playerAgent?}` |
 | Flutter → JS | `pause` / `resume` | — |
 | Flutter → JS | `setLabels` | `{chave: texto}` do HUD |
 | JS → Flutter | `ready` | — |
@@ -39,7 +40,7 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 - 6 rounds por metade; depois do round 6 as equipes trocam de função.
 - Vence quem fizer 7 rounds. A partir de 6x6, é preciso abrir 2 de vantagem.
 - Na prorrogação as funções alternam a cada round.
-- O jogador escolhe no menu se começa atacando ou defendendo.
+- O jogador escolhe no menu o modo (por enquanto só **OFFLINE BOTS**) e se começa atacando ou defendendo; depois escolhe o agente na seleção.
 
 **Round (JS, `CONFIG` em `game.js`):**
 - Freeze time 4 s, round 100 s, bomba 40 s depois de plantada, plantar 3 s, desarmar 5 s.
@@ -51,7 +52,7 @@ Números ficam em `CONFIG`; ajuste de balanceamento se faz ali, não espalhado p
 
 ## 4. Fluxo de telas
 
-`splash` → `menu` (escolha de lado) → `match` (WebView + placar + overlays de fim de round, intervalo, pausa e fim de partida) → volta ao `menu`.
+`splash` → `menu` (tela principal: modo de jogo, lado inicial e PLAY) → `agent-select` (seleção de agentes; os bots ficam com os que sobram) → `match` (WebView + placar + overlays de fim de round, intervalo, pausa e fim de partida) → volta ao `menu`. A seleção é substituída pela partida (`pushReplacement`), então sair da partida volta direto ao menu. Opções futuras do menu principal (configurações, skins, loja, eventos) entram na `MenuView`.
 
 As rotas `login`, `home` e `purchase` e os serviços de HTTP/compra vêm do template e **não fazem parte do jogo**. Não construa sobre eles sem pedido explícito.
 

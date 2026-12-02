@@ -7,6 +7,7 @@ import 'package:isometric_cs/config/network/dio_client.dart';
 import 'package:isometric_cs/data/datasources/home_remote_datasource.dart';
 import 'package:isometric_cs/data/repositories/home_repository_impl.dart';
 import 'package:isometric_cs/domain/interfaces/home_repository.dart';
+import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_cubit.dart';
 import 'package:isometric_cs/presentation/home/view_model/home_cubit.dart';
 import 'package:isometric_cs/presentation/login/view_model/login_cubit.dart';
 import 'package:isometric_cs/presentation/match/view_model/match_cubit.dart';
@@ -71,6 +72,7 @@ class AppInjector {
       )
       ..registerFactory<SplashCubit>(SplashCubit.new)
       ..registerFactory<MenuCubit>(MenuCubit.new)
+      ..registerFactory<AgentSelectCubit>(AgentSelectCubit.new)
       ..registerFactory<MatchCubit>(MatchCubit.new);
   }
 

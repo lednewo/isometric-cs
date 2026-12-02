@@ -309,8 +309,40 @@
     "@menuSideDefense": {
         "description": "Isometric CS game text"
     },
-    "menuPlayButton": "Play",
+    "menuPlayButton": "PLAY",
     "@menuPlayButton": {
+        "description": "Isometric CS game text"
+    },
+    "menuModeLabel": "Game mode",
+    "@menuModeLabel": {
+        "description": "Isometric CS game text"
+    },
+    "menuModeOfflineBots": "OFFLINE BOTS",
+    "@menuModeOfflineBots": {
+        "description": "Isometric CS game text"
+    },
+    "menuModeOfflineBotsDescription": "5v5 against bots · plant and defuse the bomb",
+    "@menuModeOfflineBotsDescription": {
+        "description": "Isometric CS game text"
+    },
+    "menuSelectModeHint": "Pick a game mode to continue",
+    "@menuSelectModeHint": {
+        "description": "Isometric CS game text"
+    },
+    "menuHowToPlay": "How to play",
+    "@menuHowToPlay": {
+        "description": "Isometric CS game text"
+    },
+    "menuRulesClose": "Got it",
+    "@menuRulesClose": {
+        "description": "Isometric CS game text"
+    },
+    "agentSelectBackTooltip": "Back to menu",
+    "@agentSelectBackTooltip": {
+        "description": "Isometric CS game text"
+    },
+    "agentSelectLoadFailed": "Could not open agent select.",
+    "@agentSelectLoadFailed": {
         "description": "Isometric CS game text"
     },
     "matchScoreYou": "YOU",
