@@ -277,3 +277,33 @@ test('loja: abre na fase de compra, compra, vende e fecha quando o round começa
   assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'none');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
+
+test('bonecos seguram a arma comprada e o tiro sai da ponta do cano', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(2);
+  s.run("buyItem(matchStats, round, round.agents[0], 'leviathan')");
+  s.run("matchStats['ally:0'].credits = 9000; buyItem(matchStats, round, round.agents[0], 'leviathan')");
+  s.pump(2);
+  const info = s.run(`(() => {
+    const a = round.agents[0];
+    const model = agentModels.get(a.team + ':' + a.kind);
+    return { id: model.userData.weaponId, two: model.userData.twoHanded };
+  })()`);
+  assert.deepEqual({ ...info }, { id: 'leviathan', two: true });
+  // Tiro do jogador: a linha começa na boca do cano, à frente do corpo.
+  const t = s.run(`(() => {
+    const a = round.agents[0];
+    spawnTracer({ shooterId: a.id, team: a.team, x0: a.x, y0: a.y, x1: a.x + 5, y1: a.y });
+    const line = tracers.find((l) => l.userData.life > 0);
+    const p = line.geometry.attributes.position;
+    return { d: Math.hypot(p.getX(0) - a.x, p.getZ(0) - a.y), h: p.getY(0) };
+  })()`);
+  assert.ok(t.d > 0.6, 'boca do cano longe do centro do boneco: ' + t.d);
+  assert.ok(t.h > 0.1 && t.h < 1.2, 'altura da arma: ' + t.h);
+  // Pistola: uma mão só.
+  s.run("buyItem(matchStats, round, round.agents[0], 'deadeye')");
+  s.pump(2);
+  assert.equal(s.run("agentModels.get(round.agents[0].team + ':' + round.agents[0].kind).userData.twoHanded"), false);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});

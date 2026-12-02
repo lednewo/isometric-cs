@@ -24,6 +24,11 @@ const CONFIG = Object.freeze({
   bombRadius: 8.25,
   defuseRange: 1.3,
   pickupRange: 0.8,
+  // Com o jogador no ataque, os bots esperam este tempo antes de buscar a
+  // bomba no começo do round (dá a chance de o jogador pegar).
+  bombGrabDelay: 4,
+  // Quem soltou a bomba não pega de volta logo em seguida.
+  bombDropBlock: 1.5,
   agentRadius: 0.32,
   hitRadius: 0.42,
   playerSpeed: 3.4,
@@ -379,9 +384,13 @@ function teamKinds(first, squadIndex) {
 function createRound(world, options) {
   const rng = options.rng || Math.random;
   const agents = [];
+  let bombTile = null;
   const playerAgent = AGENT_KINDS.includes(options.playerAgent) ? options.playerAgent : AGENT_KINDS[0];
   TEAMS.forEach((team) => {
-    const tiles = shuffle(world.spawns[team], rng).slice(0, 5);
+    const shuffled = shuffle(world.spawns[team], rng);
+    const tiles = shuffled.slice(0, 5);
+    // A bomba começa no chão, num tile livre do spawn do ataque.
+    if (team === 'attack') bombTile = shuffled[5] || shuffled[0];
     // Esquadrão do jogador = o lado dele; playerSide null (testes) = ataque.
     const squad = team === (options.playerSide || 'attack') ? 'ally' : 'enemy';
     const names = SQUAD_NAMES[squad];
@@ -396,8 +405,7 @@ function createRound(world, options) {
   });
   const plan = rng() < 0.5 ? 'A' : 'B';
   const attackers = agents.filter((a) => a.team === 'attack');
-  const carrier = attackers.find((a) => a.isPlayer) || pick(attackers, rng);
-  carrier.hasBomb = true;
+  pick(attackers, rng); // mantém a sequência do rng (antes sorteava o portador)
 
   const roles = shuffle(['A', 'A', 'B', 'B', 'mid'], rng);
   const holdsTaken = { A: 0, B: 0, mid: 0 };
@@ -423,8 +431,10 @@ function createRound(world, options) {
     plan,
     agents,
     bomb: {
-      state: 'carried', carrierId: carrier.id, x: carrier.x, y: carrier.y, site: null,
+      // Começa no chão perto do ataque: quem passar por cima pega.
+      state: 'dropped', carrierId: null, x: bombTile.x + 0.5, y: bombTile.y + 0.5, site: null,
       timer: 0, plantProgress: 0, defuseProgress: 0, defuserId: null,
+      fresh: true, blockId: null, blockUntil: 0,
     },
     intel: { attack: null, defense: null },
     winner: null,
@@ -482,15 +492,7 @@ function killAgent(round, target, killerId) {
   target.alive = false;
   target.wantsAction = false;
   target.moving = false;
-  if (target.hasBomb) {
-    target.hasBomb = false;
-    const bomb = round.bomb;
-    bomb.state = 'dropped';
-    bomb.carrierId = null;
-    bomb.x = target.x;
-    bomb.y = target.y;
-    bomb.plantProgress = 0;
-  }
+  if (target.hasBomb) dropBomb(round, target, false);
   // Assistência: quem acertou o alvo nesta vida, sem ser quem matou nem aliado dele.
   // Morte pela bomba não dá assistência.
   const assistIds = killerId == null ? []
@@ -681,6 +683,24 @@ function rankSquad(stats, squad) {
     .sort((x, y) => y.score - x.score || y.k - x.k || x.d - y.d || x.slot - y.slot);
 }
 
+/** Solta a bomba no chão onde o agente está (morte ou botão SOLTAR BOMBA). */
+function dropBomb(round, a, byChoice) {
+  if (!a.hasBomb) return false;
+  const bomb = round.bomb;
+  a.hasBomb = false;
+  a.wantsAction = false;
+  bomb.state = 'dropped';
+  bomb.carrierId = null;
+  bomb.x = a.x;
+  bomb.y = a.y;
+  bomb.plantProgress = 0;
+  // Quem soltou de propósito não pega de volta na hora (é para entregar).
+  bomb.blockId = byChoice ? a.id : null;
+  bomb.blockUntil = round.elapsed + CONFIG.bombDropBlock;
+  if (byChoice) round.events.push({ type: 'bombDropped', agentId: a.id });
+  return true;
+}
+
 function startReload(a) {
   const w = weaponOf(a);
   if (a.reload > 0 || a.ammo >= w.mag) return;
@@ -718,7 +738,7 @@ function tryFire(world, round, a, rng, spread) {
     const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * (spread + w.spread));
     if (i < 3) {
       round.events.push({
-        type: 'shot', team: a.team, x0: a.x, y0: a.y,
+        type: 'shot', team: a.team, shooterId: a.id, x0: a.x, y0: a.y,
         x1: a.x + shot.dx * shot.dist, y1: a.y + shot.dy * shot.dist,
       });
     }
@@ -766,6 +786,7 @@ function applyPlayer(world, round, a, input, dt, rng) {
   if (typeof input.aim === 'number' && Number.isFinite(input.aim)) {
     a.angle = input.fire ? assistAim(world, round, a, input.aim) : input.aim;
   }
+  if (input.drop) dropBomb(round, a, true);
   a.wantsAction = !!input.action && actionFor(world, round, a) !== null;
   if (input.reload) startReload(a);
   const mx = input.move ? input.move.x : 0;
@@ -822,7 +843,10 @@ function chooseBotGoal(world, round, a, rng) {
   const b = a.bot;
   const bomb = round.bomb;
   if (a.team === 'attack') {
-    if (bomb.state === 'dropped' && nearestBotTo(round, 'attack', bomb) === a) return { x: bomb.x, y: bomb.y };
+    // Bomba no chão: o bot mais perto vai buscar. No começo do round, se o
+    // jogador ataca, os bots esperam um pouco para ele poder pegar primeiro.
+    const waitPlayer = bomb.fresh && round.playerSide === 'attack' && round.elapsed < CONFIG.bombGrabDelay;
+    if (bomb.state === 'dropped' && !waitPlayer && nearestBotTo(round, 'attack', bomb) === a) return { x: bomb.x, y: bomb.y };
     if (bomb.state === 'planted') {
       if (!b.guardGoal) b.guardGoal = guardSpot(world, bomb, rng);
       return b.guardGoal;
@@ -955,10 +979,14 @@ function updateBomb(world, round, dt) {
   const bomb = round.bomb;
   if (bomb.state === 'dropped') {
     for (const a of round.agents) {
-      if (a.alive && a.team === 'attack' && Math.hypot(a.x - bomb.x, a.y - bomb.y) <= CONFIG.pickupRange) {
+      if (!a.alive || a.team !== 'attack') continue;
+      if (a.id === bomb.blockId && round.elapsed < bomb.blockUntil) continue;
+      if (Math.hypot(a.x - bomb.x, a.y - bomb.y) <= CONFIG.pickupRange) {
         a.hasBomb = true;
         bomb.state = 'carried';
         bomb.carrierId = a.id;
+        bomb.fresh = false;
+        bomb.blockId = null;
         break;
       }
     }
@@ -1112,6 +1140,8 @@ const labels = {
   bombPlanted: 'Bomba plantada!',
   roundOver: 'Fim do round',
   bombKill: 'BOMBA',
+  dropBomb: 'SOLTAR BOMBA',
+  bombPickup: 'Passe por cima da bomba para pegar',
   scoreTitle: 'PLACAR',
   scoreAllies: 'SEU TIME',
   scoreEnemies: 'INIMIGOS',
@@ -1145,6 +1175,7 @@ const input = {
   fire: false,
   action: false,
   reload: false,
+  drop: false,
   keys: new Set(),
   mouse: null,
   pointers: new Map(),
@@ -1283,6 +1314,17 @@ function createTracer() {
   return line;
 }
 
+let muzzleTmp = null;
+/** Boca do cano da arma do atirador (modelo 3D visível), ou null. */
+function muzzleOf(id) {
+  if (!muzzleTmp) muzzleTmp = new THREE.Vector3();
+  const a = round && round.agents[id];
+  const model = a && agentModels.get(a.team + ':' + a.kind);
+  if (!model || !model.visible || !model.userData.muzzle) return null;
+  model.updateMatrixWorld(true);
+  return model.userData.muzzle.getWorldPosition(muzzleTmp);
+}
+
 function spawnTracer(ev) {
   let line = tracers.find((t) => t.userData.life <= 0);
   if (!line) {
@@ -1291,8 +1333,15 @@ function spawnTracer(ev) {
     tracers.push(line);
   }
   const pos = line.geometry.attributes.position;
-  pos.setXYZ(0, ev.x0, 0.72, ev.y0);
-  pos.setXYZ(1, ev.x1, 0.72, ev.y1);
+  // O tiro sai da ponta da arma (não do peito do boneco).
+  const m = ev.shooterId != null ? muzzleOf(ev.shooterId) : null;
+  if (m) {
+    pos.setXYZ(0, m.x, m.y, m.z);
+    pos.setXYZ(1, ev.x1, m.y, ev.y1);
+  } else {
+    pos.setXYZ(0, ev.x0, 0.72, ev.y0);
+    pos.setXYZ(1, ev.x1, 0.72, ev.y1);
+  }
   pos.needsUpdate = true;
   line.material.color.setHex(ev.team === 'attack' ? 0xffd08a : 0xa8dcff);
   line.userData.life = 0.07;
@@ -1379,6 +1428,7 @@ function initializeScene() {
   hud.scoreBtn = document.getElementById('btn-score');
   hud.score = document.getElementById('hud-score');
   hud.shopBtn = document.getElementById('btn-shop');
+  hud.drop = document.getElementById('btn-drop');
   hud.shop = document.getElementById('hud-shop');
   for (const team of TEAMS) {
     hud['alive-' + team].innerHTML = '<span></span>'.repeat(5);
@@ -1442,6 +1492,7 @@ function frame(now) {
   if (round) {
     stepRound(world, round, dt, readInput(), Math.random);
     input.reload = false;
+    input.drop = false;
     drainEvents();
     if (round.phase === 'ended' && !round.reported) {
       round.reported = true;
@@ -1651,6 +1702,8 @@ function syncScene(dt) {
     if (model) {
       m.visible = false;
       m = model;
+      // Arma comprada na mão do boneco (uma ou duas mãos conforme o tipo).
+      if (model.userData.weaponId !== a.weapon && AgentModels.equip) AgentModels.equip(model, a.weapon);
     }
     const visible = a.team === myTeam || !a.alive || visibleToTeam(world, round, myTeam, a);
     m.visible = visible;
@@ -1722,13 +1775,19 @@ function updateHud() {
   const siteName = bomb.site || round.plan;
   if (round.playerSide === 'attack') {
     if (planted) objective = format(labels.objectiveProtect, { site: siteName });
-    else if (bomb.state === 'dropped') objective = labels.bombDropped;
+    else if (bomb.state === 'dropped') objective = bomb.fresh ? labels.bombPickup : labels.bombDropped;
     else if (player && player.hasBomb) objective = format(labels.objectiveAttack, { site: round.plan });
     else objective = format(labels.objectiveAttackSupport, { site: round.plan });
   } else {
     objective = planted ? format(labels.objectiveDefuse, { site: siteName }) : labels.objectiveDefense;
   }
   setText('objective', hud.objective, objective);
+  // Botão de soltar a bomba: só para quem está com ela.
+  const carrying = !!player && player.alive && player.hasBomb && round.phase === 'live';
+  if (hudCache.drop !== carrying) {
+    hudCache.drop = carrying;
+    hud.drop.style.display = carrying ? 'flex' : 'none';
+  }
   // Botão da loja só na fase de compra; a loja fecha quando o round começa.
   const buying = round.phase === 'freeze' && !!player && player.alive;
   if (hudCache.shopBtn !== buying) {
@@ -1804,6 +1863,7 @@ function bindInput() {
   };
   hold(hud.action, () => { input.action = true; }, () => { input.action = false; });
   hold(hud.reload, () => { input.reload = true; }, () => {});
+  hold(hud.drop, () => { input.drop = true; }, () => {});
   // Placar: toque no ícone abre/fecha; toque no painel fecha. Tab no teclado.
   hold(hud.scoreBtn, () => setScoreboard(!scoreOpen), () => {});
   hud.score.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); setScoreboard(false); });
@@ -1820,6 +1880,7 @@ function bindInput() {
   window.addEventListener('keydown', (e) => {
     input.keys.add(e.code);
     if (e.code === 'KeyR') input.reload = true;
+    if (e.code === 'KeyG') input.drop = true;
     if (e.code === 'Tab') { e.preventDefault(); setScoreboard(true); }
     if (e.code === 'KeyB' && !e.repeat) setShop(!shopOpen);
   });
@@ -1888,6 +1949,7 @@ function clearInput() {
   input.keys.clear();
   input.action = false;
   input.reload = false;
+  input.drop = false;
   if (input.mouse) input.mouse.down = false;
   if (hud.stickMove) { hud.stickMove.style.display = 'none'; hud.stickAim.style.display = 'none'; }
 }
@@ -1925,7 +1987,7 @@ function readInput() {
   const move = screenToWorldVector(sx, sy);
   const mag = Math.hypot(move.x, move.y);
   if (mag > 1) { move.x /= mag; move.y /= mag; }
-  return { move, aim, fire, action: input.action || k.has('KeyE'), reload: input.reload };
+  return { move, aim, fire, action: input.action || k.has('KeyE'), reload: input.reload, drop: input.drop };
 }
 
 // ── Comandos Flutter → JS (validam tudo, ignoram o desconhecido) ────
@@ -1984,6 +2046,7 @@ function setLabels(payload) {
   }
   if (hud.scoreBtn) hud.scoreBtn.setAttribute('aria-label', labels.scoreButton);
   if (hud.shopBtn) hud.shopBtn.setAttribute('aria-label', labels.shopButton);
+  if (hud.drop) hud.drop.textContent = labels.dropBomb;
   if (scoreOpen) renderScoreboard();
   if (shopOpen) renderShop();
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);

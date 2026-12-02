@@ -153,9 +153,11 @@ const AgentModels = (() => {
     const freeArm = arm(1);
     gunArm.rotation.x = -1.35;
     // Pistola (Sparrow): ao longo do braço, que aponta para a frente.
-    solid(box(5, 20, 6), C.gear, 0, -36, 1, [5, 20, 6], gunArm);
-    solid(box(5, 6, 9), C.gear, 0, -29, -5, [5, 6, 9], gunArm);
-    decal(box(5.4, 6, 1), C.orange, 0, -31, 4.2, gunArm);
+    // (arma padrão do modelo; some quando a arma comprada é equipada)
+    const stock = pivot(gunArm, 0, 0, 0);
+    solid(box(5, 20, 6), C.gear, 0, -36, 1, [5, 20, 6], stock);
+    solid(box(5, 6, 9), C.gear, 0, -29, -5, [5, 6, 9], stock);
+    decal(box(5.4, 6, 1), C.orange, 0, -31, 4.2, stock);
 
     // Cabeça / capuz
     const head = pivot(torso, 0, 32, 0);
@@ -192,6 +194,7 @@ const AgentModels = (() => {
     }
 
     root.userData = { kind: 'faisca', pack, legs, animate };
+    rigWeapon(root, { gunArm, freeArm, stock, gripY: -29 });
     animate(0, 0, true);
     return root;
   }
@@ -262,7 +265,8 @@ const AgentModels = (() => {
     }
     const gunArm = sleeve(-1);
     solid(chamferBox(8.5, 7, 8.5), C.skin, 0, -24, 0.5, [8.5, 7, 8.5], gunArm);
-    pistol(gunArm, C);
+    const stock = pivot(gunArm, 0, 0, 0);
+    pistol(stock, C);
     gunArm.rotation.x = -1.35;
     const orbArm = sleeve(1);
     decal(chamferBox(10.8, 4, 10.8), C.orange, 0, -4, 0, orbArm);
@@ -371,6 +375,7 @@ const AgentModels = (() => {
       }
     }
     root.userData = { kind: 'aurora', pack, legs, drone, orb, animate };
+    rigWeapon(root, { gunArm, freeArm: orbArm, stock, gripY: -29 });
     animate(0, 0, true);
     return root;
   }
@@ -426,7 +431,8 @@ const AgentModels = (() => {
     }
     const gunArm = sleeve(-1);
     solid(chamferBox(8, 7, 8), C.skin, 0, -24, 0.5, [8, 7, 8], gunArm);
-    pistol(gunArm, { gear: C.gear, orange: C.orange });
+    const stock = pivot(gunArm, 0, 0, 0);
+    pistol(stock, { gear: C.gear, orange: C.orange });
     gunArm.rotation.x = -1.35;
     const frostArm = sleeve(1);
     solid(box(9, 5, 10), C.skin, 0, -23, 1, [9, 5, 10], frostArm);
@@ -526,6 +532,7 @@ const AgentModels = (() => {
       });
     }
     root.userData = { kind: 'nevoa', pack, legs, animate };
+    rigWeapon(root, { gunArm, freeArm: frostArm, stock, gripY: -29 });
     animate(0, 0, true);
     return root;
   }
@@ -594,9 +601,10 @@ const AgentModels = (() => {
     solid(chamferBox(12, 13, 12), C.skin, 0, -21, 0, [12, 13, 12], gunArm);
     decal(chamferBox(12.8, 2.5, 12.8), C.gear, 0, -27, 0, gunArm);
     solid(chamferBox(11, 9, 11), C.skin, 0, -32, 0.5, [11, 9, 11], gunArm);
-    solid(box(7, 22, 8), C.gear, 0, -42, 2, [7, 22, 8], gunArm);
-    solid(box(8, 9, 10), C.dmetal, 0, -40, -4, [8, 9, 10], gunArm);
-    decal(box(7.4, 4, 1), C.orange, 0, -40, 6.2, gunArm);
+    const stock = pivot(gunArm, 0, 0, 0);
+    solid(box(7, 22, 8), C.gear, 0, -42, 2, [7, 22, 8], stock);
+    solid(box(8, 9, 10), C.dmetal, 0, -40, -4, [8, 9, 10], stock);
+    decal(box(7.4, 4, 1), C.orange, 0, -40, 6.2, stock);
     gunArm.rotation.x = -1.35;
     const clawArm = pivot(torso, 28, 24, 0);
     clawArm.rotation.z = -0.12;
@@ -661,6 +669,7 @@ const AgentModels = (() => {
       });
     }
     root.userData = { kind: 'ferrolho', pack, legs, animate };
+    rigWeapon(root, { gunArm, freeArm: clawArm, stock, gripY: -37 });
     animate(0, 0, true);
     return root;
   }
@@ -808,9 +817,10 @@ const AgentModels = (() => {
     const freeArm = arm(1);
     const armMark = decal(box(6, 1.2, 0.8), C.teal, 2, -3, 6.9, freeArm, 0.2);
     gunArm.rotation.x = -1.35;
-    solid(box(5, 20, 6), C.gear, 0, -42, 1, [5, 20, 6], gunArm);
-    solid(box(5, 6, 9), C.gear, 0, -35, -5, [5, 6, 9], gunArm);
-    decal(box(5.4, 6, 1), C.orange, 0, -37, 4.2, gunArm);
+    const stock = pivot(gunArm, 0, 0, 0);
+    solid(box(5, 20, 6), C.gear, 0, -42, 1, [5, 20, 6], stock);
+    solid(box(5, 6, 9), C.gear, 0, -35, -5, [5, 6, 9], stock);
+    decal(box(5.4, 6, 1), C.orange, 0, -37, 4.2, stock);
 
     // Cabeça: cabelo escuro penteado para trás, barba curta, olhos teal.
     const head = pivot(torso, 0, 38, 0);
@@ -860,9 +870,254 @@ const AgentModels = (() => {
       });
     }
     root.userData = { kind: 'arpao', pack, legs, trident, animate };
+    rigWeapon(root, { gunArm, freeArm, stock, gripY: -35 });
     animate(0, 0, true);
     return root;
   }
 
-  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao });
+  // ── Armas 3D (loja) ──────────────────────────────────────────────
+  // Cada arma é montada no "punho" da mão da arma. Referencial da arma:
+  // frente = -y (ao longo do braço esticado), cima = +z, lado = x.
+  // f = distância para a frente a partir da mão; u = altura.
+  const GUN = {
+    steel: () => toon(0x3a414c), dark: () => toon(0x262b33), poly: () => toon(0x1e2229),
+    light: () => toon(0x5d6673), orange: () => toon(0xf26a21), teal: () => glow(0x3fd0c9),
+  };
+  // Peça com contorno mais fino que o do corpo (arma é fina).
+  function gpart(geometry, material, x, y, z, size, parent) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    const [w, h, d] = size;
+    const hull = new THREE.Mesh(geometry, outline());
+    const t = 1.5;
+    hull.scale.set(1 + t / w, 1 + t / h, 1 + t / d);
+    mesh.add(hull);
+    parent.add(mesh);
+    return mesh;
+  }
+  // Bloco de f1 a f2 (para a frente) e de u1 a u2 (altura), largura w.
+  function seg(g, mat, f1, f2, u1, u2, w = 5, x = 0) {
+    const len = f2 - f1;
+    const h = u2 - u1;
+    return gpart(box(w, len, h), mat, x, -(f1 + f2) / 2, (u1 + u2) / 2, [w, len, h], g);
+  }
+  // Cilindro ao longo da arma (cano, luneta).
+  function tube(g, mat, f1, f2, u, r, x = 0) {
+    const len = f2 - f1;
+    return gpart(new THREE.CylinderGeometry(r, r, len, 8), mat, x, -(f1 + f2) / 2, u, [r * 2, len, r * 2], g);
+  }
+  // Cilindro atravessado (tambor, cilindro do revólver visto de lado).
+  function drum(g, mat, f, u, r, w) {
+    const geo = new THREE.CylinderGeometry(r, r, w, 10);
+    geo.rotateZ(Math.PI / 2);
+    return gpart(geo, mat, 0, -f, u, [w, r * 2, r * 2], g);
+  }
+  function grip(g, f = 0, mat = GUN.poly()) {
+    const m = seg(g, mat, f - 3, f + 2.5, -9, -0.5, 4.4);
+    m.rotation.x = -0.18;
+    return m;
+  }
+  function stockPart(g, back, u1, u2) {
+    return seg(g, GUN.poly(), -back, -5, u1, u2, 4.4);
+  }
+  function mag(g, f1, f2, depth, mat = GUN.poly(), tilt = 0.12) {
+    const m = seg(g, mat, f1, f2, -depth, -0.5, 4);
+    m.rotation.x = tilt;
+    return m;
+  }
+
+  // Cada função devolve { tip: distância da boca do cano, u: altura do cano }.
+  const GUN_BUILD = {
+    sparrow(g) {
+      seg(g, GUN.steel(), -3, 15, 0.5, 5);
+      seg(g, GUN.dark(), -2, 11, -1.5, 0.5, 4.4);
+      grip(g, 0, GUN.orange());
+      return { tip: 15, u: 3 };
+    },
+    wasp(g) {
+      seg(g, GUN.steel(), -3, 16, 0.5, 5);
+      seg(g, GUN.dark(), 16, 22, 1, 4.5, 4.4);
+      seg(g, GUN.dark(), -2, 11, -1.5, 0.5, 4.4);
+      grip(g);
+      seg(g, GUN.orange(), -3, 2.5, -11, -9, 4.6).rotation.x = -0.18;
+      return { tip: 22, u: 2.8 };
+    },
+    deadeye(g) {
+      seg(g, GUN.dark(), -3, 7, -1, 5, 5);
+      drum(g, GUN.steel(), 4, 2, 3.4, 5.6);
+      seg(g, GUN.steel(), 7, 22, 1.5, 4.5, 3.6);
+      seg(g, GUN.dark(), 7, 21, 4.5, 5.5, 2);
+      grip(g, -1, GUN.orange());
+      return { tip: 22, u: 3 };
+    },
+    rattler(g) {
+      seg(g, GUN.steel(), -4, 18, -0.5, 6);
+      seg(g, GUN.dark(), 18, 24, 1.5, 4.5, 3.6);
+      seg(g, GUN.dark(), -16, -4, 3.5, 5, 2.2);
+      seg(g, GUN.dark(), -17, -15, -3, 5, 4);
+      mag(g, 7, 11, 14);
+      grip(g);
+      seg(g, GUN.orange(), 2, 8, 2, 4.5, 5.4);
+      return { tip: 24, u: 3 };
+    },
+    hurricane(g) {
+      seg(g, GUN.steel(), -6, 20, -0.5, 6);
+      seg(g, GUN.poly(), 20, 30, -1.5, 4.5, 5.4);
+      seg(g, GUN.dark(), 18, 34, 4.5, 7, 3.4);
+      seg(g, GUN.dark(), 31, 35, 4, 10, 4.6);
+      seg(g, GUN.dark(), 30, 38, 1, 4, 3);
+      stockPart(g, 18, -4, 5);
+      // Carregador curvo (dois blocos inclinados para a frente).
+      mag(g, 9, 13, 8, GUN.poly(), 0.15);
+      seg(g, GUN.poly(), 11, 15, -15, -7, 4).rotation.x = 0.45;
+      grip(g);
+      seg(g, GUN.orange(), 26, 29, 7, 8.5, 3);
+      return { tip: 38, u: 2.5 };
+    },
+    warden(g) {
+      seg(g, GUN.steel(), -6, 20, -0.5, 7);
+      // Alça de transporte com a mira de ferro traseira.
+      seg(g, GUN.dark(), -3, 14, 9, 11, 3);
+      seg(g, GUN.dark(), -3, -1, 7, 9, 3);
+      seg(g, GUN.dark(), 12, 14, 7, 9, 3);
+      seg(g, GUN.dark(), -3, 0, 11, 13.5, 3);
+      seg(g, GUN.dark(), 20, 36, 0, 6.5, 5.4);
+      // Massa de mira dianteira (triângulo) e cano com quebra-chamas.
+      seg(g, GUN.dark(), 34, 37, 6.5, 12, 2.4);
+      tube(g, GUN.dark(), 36, 50, 3, 1.2);
+      tube(g, GUN.dark(), 49, 53, 3, 1.8);
+      stockPart(g, 24, -5, 5);
+      seg(g, GUN.orange(), -22, -8, 1, 3, 4.8);
+      mag(g, 8, 13, 15, GUN.poly(), 0.18);
+      grip(g);
+      return { tip: 53, u: 3 };
+    },
+    tempest(g) {
+      seg(g, GUN.steel(), -8, 30, 1, 9);
+      seg(g, GUN.poly(), -6, 16, -2, 1, 4.8);
+      seg(g, GUN.dark(), -6, 28, 9, 10.5, 3.4);
+      seg(g, GUN.dark(), 25, 28, 10.5, 14, 2.4);
+      seg(g, GUN.dark(), -5, -2, 10.5, 13, 2.4);
+      tube(g, GUN.dark(), 30, 42, 4, 1.3);
+      tube(g, GUN.dark(), 41, 46, 4, 2);
+      seg(g, GUN.poly(), -24, -8, -3, 8, 4.4);
+      seg(g, GUN.poly(), -26, -22, -5, 8, 4.8);
+      mag(g, 6, 11, 16, GUN.poly(), 0.08);
+      grip(g);
+      seg(g, GUN.orange(), 16, 20, 4, 7, 1.5, 3.2);
+      return { tip: 46, u: 4 };
+    },
+    mule(g) {
+      seg(g, GUN.steel(), -6, 12, -1, 6);
+      tube(g, GUN.steel(), 12, 44, 4.2, 1.7);
+      tube(g, GUN.dark(), 12, 40, 0.8, 1.5);
+      seg(g, GUN.orange(), 18, 30, -1.5, 3.2, 5.6);
+      stockPart(g, 24, -5, 5);
+      grip(g);
+      return { tip: 44, u: 4.2 };
+    },
+    thunder(g) {
+      seg(g, GUN.steel(), -6, 18, -1, 8);
+      seg(g, GUN.dark(), 18, 34, 1, 6.5, 5.6);
+      seg(g, GUN.dark(), 34, 40, 2, 5.5, 4);
+      drum(g, GUN.poly(), 8, -8, 7, 6);
+      drum(g, GUN.orange(), 8, -8, 2.6, 6.6);
+      stockPart(g, 22, -5, 6);
+      grip(g, 0);
+      return { tip: 40, u: 3.8 };
+    },
+    falcon(g) {
+      seg(g, GUN.steel(), -6, 16, -1, 6);
+      tube(g, GUN.dark(), 16, 46, 3, 1.3);
+      seg(g, GUN.poly(), -26, -5, -4, 5, 4.4);
+      tube(g, GUN.dark(), -2, 14, 10, 2.4);
+      seg(g, GUN.dark(), 1, 4, 6, 8, 2.4);
+      seg(g, GUN.dark(), 9, 12, 6, 8, 2.4);
+      seg(g, GUN.teal(), 14, 15, 8.2, 11.8, 3.6);
+      mag(g, 6, 10, 6);
+      grip(g);
+      seg(g, GUN.orange(), -3, 0, 1, 3.5, 2.4, 3.6);
+      return { tip: 46, u: 3 };
+    },
+    leviathan(g) {
+      seg(g, GUN.steel(), -8, 18, -1, 7.5);
+      tube(g, GUN.steel(), 18, 64, 3.5, 1.9);
+      seg(g, GUN.dark(), 63, 69, 1, 6, 5);
+      seg(g, GUN.poly(), -32, -6, -6, 6, 4.8);
+      tube(g, GUN.dark(), -4, 18, 12, 3);
+      seg(g, GUN.dark(), 0, 3, 7.5, 9.5, 2.6);
+      seg(g, GUN.dark(), 12, 15, 7.5, 9.5, 2.6);
+      seg(g, GUN.teal(), 18, 19.2, 9.5, 14.5, 5);
+      mag(g, 6, 12, 7);
+      grip(g);
+      // Ferrolho à mostra: corpo do ferrolho e a alavanca com a bola laranja.
+      seg(g, GUN.dark(), -6, 6, 3, 6, 2, 3.4);
+      seg(g, GUN.dark(), -5, -3, -1, 3.5, 1.6, 5.2);
+      gpart(new THREE.SphereGeometry(1.9, 8, 6), GUN.orange(), 5.6, 4, -1.5, [3.8, 3.8, 3.8], g);
+      return { tip: 69, u: 3.5 };
+    },
+  };
+  const GUN_SCALE = { w: 1.4, l: 1.1, h: 1.4 };
+  const TWO_HANDED = new Set(['rattler', 'hurricane', 'warden', 'tempest', 'mule', 'thunder', 'falcon', 'leviathan']);
+
+  function disposeTree(obj) {
+    obj.traverse((o) => { if (o.geometry && o.material !== outline()) o.geometry.dispose(); });
+  }
+
+  /**
+   * Liga o sistema de armas a um boneco: ponto de encaixe na mão da arma,
+   * pose de duas mãos para armas longas e a boca do cano para os tiros.
+   */
+  function rigWeapon(root, { gunArm, freeArm, stock, gripY }) {
+    const anchor = pivot(gunArm, 0, gripY, 0);
+    const base = { gunZ: gunArm.rotation.z, freeZ: freeArm.rotation.z };
+    const muzzle = new THREE.Object3D();
+    anchor.add(muzzle);
+    const ud = root.userData;
+    ud.weaponRig = { anchor, stock, gun: null };
+    ud.muzzle = muzzle;
+    ud.twoHanded = false;
+    ud.weaponId = null;
+    const inner = ud.animate;
+    ud.animate = (dt, speed, alive) => {
+      inner(dt, speed, alive);
+      if (!alive) return;
+      if (ud.twoHanded) {
+        // Duas mãos: arma mais ao centro, a outra mão segura a parte da frente.
+        gunArm.rotation.z = 0.42;
+        freeArm.rotation.x = gunArm.rotation.x + 0.12;
+        freeArm.rotation.z = -0.78;
+      } else {
+        gunArm.rotation.z = base.gunZ;
+        freeArm.rotation.z = base.freeZ;
+      }
+      // A arma aponta sempre para a frente, mesmo com o braço inclinado.
+      anchor.rotation.z = -gunArm.rotation.z;
+    };
+  }
+
+  /** Troca a arma na mão do boneco (`id` = chave de WEAPONS no game.js). */
+  function equip(root, id) {
+    const ud = root.userData;
+    const rig = ud.weaponRig;
+    if (!rig || ud.weaponId === id || !GUN_BUILD[id]) return false;
+    if (rig.gun) {
+      rig.anchor.remove(rig.gun);
+      disposeTree(rig.gun);
+    }
+    const g = new THREE.Group();
+    const { tip, u } = GUN_BUILD[id](g);
+    // Mais grossa que a escala real: precisa ser lida de cima, num celular.
+    g.scale.set(GUN_SCALE.w, GUN_SCALE.l, GUN_SCALE.h);
+    rig.anchor.add(g);
+    rig.gun = g;
+    if (rig.stock) rig.stock.visible = false;
+    ud.muzzle.position.set(0, -tip * GUN_SCALE.l, u * GUN_SCALE.h);
+    ud.weaponId = id;
+    ud.twoHanded = TWO_HANDED.has(id);
+    ud.animate(0, 0, true);
+    return true;
+  }
+
+  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, equip, weaponIds: Object.keys(GUN_BUILD) });
 })();

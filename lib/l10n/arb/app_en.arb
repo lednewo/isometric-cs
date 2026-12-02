@@ -646,5 +646,13 @@
     "hudArmor": "Armor",
     "@hudArmor": {
         "description": "Isometric CS game text"
+    },
+    "hudDropBomb": "DROP BOMB",
+    "@hudDropBomb": {
+        "description": "Isometric CS game text"
+    },
+    "hudBombPickup": "Walk over the bomb to pick it up",
+    "@hudBombPickup": {
+        "description": "Isometric CS game text"
     }
 }

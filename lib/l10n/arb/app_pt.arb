@@ -219,5 +219,7 @@
     "hudShopArmor": "COLETES",
     "hudArmorLight": "Colete leve",
     "hudArmorHeavy": "Colete pesado",
-    "hudArmor": "Colete"
+    "hudArmor": "Colete",
+    "hudDropBomb": "SOLTAR BOMBA",
+    "hudBombPickup": "Passe por cima da bomba para pegar"
 }

@@ -33,10 +33,19 @@ function seeded(seed) {
   };
 }
 
+function giveBomb(round, a) {
+  for (const x of round.agents) x.hasBomb = false;
+  a.hasBomb = true;
+  Object.assign(round.bomb, { state: 'carried', carrierId: a.id, x: a.x, y: a.y, fresh: false });
+}
+
+// Round já em andamento; a bomba vai para o jogador (se ataca) ou para um
+// bot do ataque, como se ele já tivesse pegado no chão.
 function liveRound(playerSide, seed = 1) {
   const round = g.createRound(world, { id: 7, playerSide, rng: seeded(seed) });
   g.stepRound(world, round, g.CONFIG.freezeTime + 0.01, {}, seeded(seed));
   assert.equal(round.phase, 'live');
+  giveBomb(round, round.agents.find((a) => a.team === 'attack' && (a.isPlayer || playerSide !== 'attack')));
   return round;
 }
 
@@ -115,20 +124,54 @@ test('isométrico: empurrar o stick para cima anda para o "norte da tela"', () =
   assert.ok(Math.abs(Math.hypot(v.x, v.y) - 1) < 1e-9);
 });
 
-test('round: começa em freeze, 5x5, bomba com um atacante', () => {
+test('round: começa em freeze, 5x5, bomba no chão perto do ataque', () => {
   const round = g.createRound(world, { id: 1, playerSide: 'defense', rng: seeded(3) });
   assert.equal(round.phase, 'freeze');
   assert.equal(g.aliveCount(round, 'attack'), 5);
   assert.equal(g.aliveCount(round, 'defense'), 5);
-  const carriers = round.agents.filter((a) => a.hasBomb);
-  assert.equal(carriers.length, 1);
-  assert.equal(carriers[0].team, 'attack');
+  assert.equal(round.agents.filter((a) => a.hasBomb).length, 0);
+  assert.equal(round.bomb.state, 'dropped');
+  const near = Math.min(...round.agents.filter((a) => a.team === 'attack').map((a) => Math.hypot(a.x - round.bomb.x, a.y - round.bomb.y)));
+  assert.ok(near < 6, 'bomba perto do spawn do ataque: ' + near);
+  assert.ok(world.spawns.attack.some((t) => t.x + 0.5 === round.bomb.x && t.y + 0.5 === round.bomb.y));
   assert.equal(player(round).team, 'defense');
 });
 
-test('round: jogador atacante começa com a bomba', () => {
+test('bomba: o jogador pega passando por cima; os bots esperam antes de buscar', () => {
   const round = g.createRound(world, { id: 1, playerSide: 'attack', rng: seeded(4) });
-  assert.equal(player(round).hasBomb, true);
+  g.stepRound(world, round, g.CONFIG.freezeTime + 0.01, {}, seeded(4));
+  const p = player(round);
+  for (let t = 0; t < 2; t += 0.05) g.stepRound(world, round, 0.05, {}, seeded(4));
+  assert.equal(round.bomb.state, 'dropped', 'nos primeiros segundos ninguém busca a bomba pelo jogador');
+  p.x = round.bomb.x;
+  p.y = round.bomb.y;
+  g.stepRound(world, round, 0.016, {}, seeded(4));
+  assert.equal(p.hasBomb, true);
+});
+
+test('bomba: sem o jogador pegar, um bot do ataque busca', () => {
+  const round = g.createRound(world, { id: 1, playerSide: 'defense', rng: seeded(6) });
+  g.stepRound(world, round, g.CONFIG.freezeTime + 0.01, {}, seeded(6));
+  for (let t = 0; t < 12 && round.bomb.state === 'dropped'; t += 0.05) g.stepRound(world, round, 0.05, {}, seeded(6));
+  assert.equal(round.bomb.state, 'carried');
+  assert.equal(round.agents[round.bomb.carrierId].team, 'attack');
+});
+
+test('bomba: soltar entrega para outro atacante e quem soltou não pega de volta na hora', () => {
+  const round = liveRound('attack');
+  for (const a of round.agents) if (a.bot) a.bot.think = 1e9;
+  const p = player(round);
+  g.stepRound(world, round, 0.016, { drop: true }, seeded(1));
+  assert.equal(p.hasBomb, false);
+  assert.equal(round.bomb.state, 'dropped');
+  assert.ok(round.events.some((e) => e.type === 'bombDropped'));
+  g.stepRound(world, round, 0.1, {}, seeded(1));
+  assert.equal(round.bomb.state, 'dropped', 'quem soltou não pega de volta logo');
+  const mate = round.agents.find((a) => a.team === 'attack' && !a.isPlayer);
+  mate.x = round.bomb.x;
+  mate.y = round.bomb.y;
+  g.stepRound(world, round, 0.016, {}, seeded(1));
+  assert.equal(mate.hasBomb, true);
 });
 
 test('freeze: ninguém se move', () => {
