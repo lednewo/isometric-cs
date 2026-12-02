@@ -190,7 +190,7 @@
     "hudFreeze": "Fase de compra",
     "hudObjectiveAttack": "Leve a bomba ao site {site} e plante",
     "hudObjectiveAttackSupport": "Apoie o plant no site {site}",
-    "hudObjectiveDefense": "Defenda os sites A e B",
+    "hudObjectiveDefense": "Defenda os sites {sites}",
     "hudObjectiveDefuse": "Bomba no site {site}: desarme!",
     "hudObjectiveProtect": "Proteja a bomba no site {site}",
     "hudBombDropped": "A bomba caiu! Recupere-a",

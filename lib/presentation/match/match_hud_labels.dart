@@ -2,7 +2,7 @@ import 'package:isometric_cs/l10n/l10n.dart';
 
 /// Textos do HUD da cena (`assets/webview/game.js`, `setLabels`), já
 /// localizados. Usado pela partida e pelo Estande de Treino.
-/// `{site}` e `{name}` são preenchidos no JS.
+/// `{site}`, `{sites}` (ex.: "A / B / C") e `{name}` são preenchidos no JS.
 Map<String, String> hudLabels(AppLocalizations l10n) => {
   'you': l10n.hudYou,
   'plant': l10n.hudPlant,
@@ -12,7 +12,7 @@ Map<String, String> hudLabels(AppLocalizations l10n) => {
   'freeze': l10n.hudFreeze,
   'objectiveAttack': l10n.hudObjectiveAttack('{site}'),
   'objectiveAttackSupport': l10n.hudObjectiveAttackSupport('{site}'),
-  'objectiveDefense': l10n.hudObjectiveDefense,
+  'objectiveDefense': l10n.hudObjectiveDefense('{sites}'),
   'objectiveDefuse': l10n.hudObjectiveDefuse('{site}'),
   'objectiveProtect': l10n.hudObjectiveProtect('{site}'),
   'bombDropped': l10n.hudBombDropped,

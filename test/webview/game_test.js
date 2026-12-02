@@ -24,7 +24,7 @@ vm.runInNewContext(
     ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS,' +
     ' economyFor, resetEconomy,' +
     ' KITS, useAbility, updateAbilities, tryFire,' +
-    ' buildTrainingRows, createTrainingRound };',
+    ' buildTrainingRows, createTrainingRound, MAPS, MAP_IDS, SITE_TILES, usePortals };',
   sandbox,
 );
 const g = sandbox.g;
@@ -1037,4 +1037,123 @@ test('Estande de Treino: bonecos parados, dano mostrado, voltam depois de cair; 
   stats['ally:0'].credits = 0;
   assert.equal(g.buyItem(stats, round, me, 'leviathan'), true);
   assert.equal(me.weapon, 'leviathan');
+});
+
+// ── Mapas: Porto (meio), Canal (sem meio, portal), Refinaria (3 sites) ──
+
+for (const id of ['porto', 'canal', 'refinaria']) {
+  test(`mapa ${id}: grade válida, tudo alcançável, papéis e campo de força no chão`, () => {
+    const def = g.MAPS[id];
+    const w = g.createWorld(def.rows(), def);
+    assert.equal(w.width, g.MAP_W);
+    assert.equal(w.height, g.MAP_H);
+    for (const row of w.rows) for (const c of row) assert.ok(g.SOLID_TILES.includes(c) || g.FLOOR_TILES.includes(c), `tile '${c}'`);
+    assert.ok(w.spawns.attack.length >= 6 && w.spawns.defense.length >= 5);
+    for (const site of w.siteNames) assert.ok(w.sites[site].length > 10, site);
+    // Todo chão alcançável a partir do ataque, sem portal.
+    const start = w.spawns.attack[0];
+    const seen = new Set([start.y * w.width + start.x]);
+    const queue = [start];
+    while (queue.length) {
+      const { x, y } = queue.pop();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        const k = ny * w.width + nx;
+        if (!g.isSolidTile(w, nx, ny) && !seen.has(k)) { seen.add(k); queue.push({ x: nx, y: ny }); }
+      }
+    }
+    for (let y = 0; y < w.height; y++) {
+      for (let x = 0; x < w.width; x++) if (!g.isSolidTile(w, x, y)) assert.ok(seen.has(y * w.width + x), `${id}: ${x},${y} isolado`);
+    }
+    for (const site of w.siteNames) {
+      const t = w.sites[site][0];
+      assert.ok(g.findPath(w, start.x, start.y, t.x, t.y), `${id}: caminho até ${site}`);
+    }
+    for (const role of def.roles) {
+      assert.ok(def.holds[role] && def.holds[role].length, `${id}: papel ${role} sem ponto`);
+      for (const p of def.holds[role]) assert.equal(g.isSolidTile(w, p.x, p.y), false, `${id}: ponto ${role} ${p.x},${p.y}`);
+    }
+    for (const seg of def.barrier) {
+      for (let x = seg.x1; x <= seg.x2; x++) assert.equal(g.isSolidTile(w, x, seg.y), false, `${id}: campo ${x},${seg.y}`);
+    }
+    // O campo de força prende a defesa: sem passar por ele, o spawn da
+    // defesa não chega ao do ataque.
+    w.barrierOn = true;
+    const d = w.spawns.defense[0];
+    const blocked = (tx, ty) => g.isSolidTile(w, tx, ty) || w.barrier[ty * w.width + tx] === 1;
+    const reach = new Set([d.y * w.width + d.x]);
+    const q2 = [d];
+    while (q2.length) {
+      const { x, y } = q2.pop();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        const k = ny * w.width + nx;
+        if (!blocked(nx, ny) && !reach.has(k)) { reach.add(k); q2.push({ x: nx, y: ny }); }
+      }
+    }
+    assert.equal(reach.has(start.y * w.width + start.x), false, `${id}: defesa vaza o campo de força`);
+  });
+}
+
+test('mapas: Porto e Canal com 2 sites, Refinaria com 3; só o Canal tem portal', () => {
+  const sites = (id) => g.createWorld(g.MAPS[id].rows(), g.MAPS[id]);
+  assert.deepEqual(Array.from(sites('porto').siteNames), ['A', 'B']);
+  assert.deepEqual(Array.from(sites('canal').siteNames), ['A', 'B']);
+  assert.deepEqual(Array.from(sites('refinaria').siteNames), ['A', 'B', 'C']);
+  assert.equal(sites('porto').portals.length, 0);
+  assert.equal(sites('canal').portals.length, 1);
+  assert.equal(sites('refinaria').portals.length, 0);
+});
+
+test('Canal: sem meio — entre as rotas só o portal é curto', () => {
+  const def = g.MAPS.canal;
+  const w = g.createWorld(def.rows(), def);
+  // Miolo inteiro sólido: nada liga as rotas pelo meio do mapa.
+  for (let y = 6; y <= 24; y++) for (let x = 16; x <= 31; x++) assert.ok(g.isSolidTile(w, x, y), `meio aberto em ${x},${y}`);
+  const without = g.findPath(w, 7, 22, 40, 22);
+  const withPortal = g.findPath(w, 7, 22, 40, 22, w.portals);
+  assert.ok(without.length >= 30, 'a pé: ' + without.length);
+  assert.ok(withPortal.length <= 10, 'pelo portal: ' + withPortal.length);
+});
+
+test('Canal: portal teleporta só o ataque, uma vez por passagem', () => {
+  const def = g.MAPS.canal;
+  const w = g.createWorld(def.rows(), def);
+  const round = g.createRound(w, { id: 1, playerSide: 'attack', rng: seeded(4) });
+  g.stepRound(w, round, round.freeze + 0.01, {}, seeded(4));
+  const [p, q] = w.portals[0];
+  const atk = round.agents.find((a) => a.team === 'attack');
+  const def2 = round.agents.find((a) => a.team === 'defense');
+  atk.x = p.x + 0.5; atk.y = p.y + 0.5;
+  def2.x = q.x + 0.5; def2.y = q.y + 0.6;
+  round.events.length = 0;
+  g.usePortals(w, round);
+  assert.equal(atk.x, q.x + 0.5, 'atacante saiu na outra ponta');
+  assert.equal(def2.x, q.x + 0.5, 'defensor não usa o portal');
+  assert.equal(round.events.filter((e) => e.type === 'portal').length, 1);
+  // Parado em cima da saída: não volta.
+  round.elapsed += 10;
+  g.usePortals(w, round);
+  assert.equal(atk.x, q.x + 0.5);
+  // Sai, espera o cooldown e entra de novo: volta.
+  atk.x += 2; g.usePortals(w, round);
+  atk.x = q.x + 0.5; round.elapsed += g.CONFIG.portalCooldown + 0.1;
+  g.usePortals(w, round);
+  assert.equal(atk.x, p.x + 0.5);
+});
+
+test('Refinaria: dá para plantar no site C', () => {
+  const def = g.MAPS.refinaria;
+  const w = g.createWorld(def.rows(), def);
+  const round = g.createRound(w, { id: 1, playerSide: 'attack', rng: seeded(2) });
+  g.stepRound(w, round, round.freeze + 0.01, {}, seeded(2));
+  const me = round.agents.find((a) => a.isPlayer);
+  for (const a of round.agents) if (a.team === 'defense') { a.x = 6.5; a.y = 27.5; }
+  const t = w.sites.C[5];
+  me.x = t.x + 0.5; me.y = t.y + 0.5;
+  me.hasBomb = true;
+  Object.assign(round.bomb, { state: 'carried', carrierId: me.id, x: me.x, y: me.y });
+  assert.equal(g.actionFor(w, round, me), 'plant');
 });

@@ -27,7 +27,7 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 
 | Sentido | Mensagem | Payload |
 |---|---|---|
-| Flutter → JS | `startRound` | `{roundId, playerSide, matchRound?, playerAgent?}` |
+| Flutter → JS | `startRound` | `{roundId, playerSide, matchRound?, playerAgent?, map?}` |
 | Flutter → JS | `startTraining` | `{playerAgent?}` (Estande de Treino) |
 | Flutter → JS | `pause` / `resume` | — |
 | Flutter → JS | `setLabels` | `{chave: texto}` do HUD |
@@ -65,7 +65,12 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 - **Visão em cone + névoa de guerra.** Cada agente enxerga num cone (jogador mais estreito, `playerFov`; bots `botFov`) até `viewRange`, mais um círculo curto em volta (`nearSense`); paredes, caixas e fumaça (Cortina Gélida) cortam a visão; aliado cego não conta. A equipe compartilha a visão: o inimigo só aparece na tela se algum aliado vivo o enxerga. O chão fora da visão fica escurecido: `visionShape` traça o contorno exato (raios uniformes + raios rentes às quinas de `wallCorners`), o canvas guarda só a máscara com gradiente no fim do alcance, e um shader desfoca a borda na GPU. Com a equipe toda morta, o espectador vê tudo.
 - **Som atravessa parede.** Andar gera um passo a cada `stepDistance`; tiros e passos de inimigos fora da visão aparecem como ondas no chão (vermelha para tiro, clara para passo) se estiverem dentro de `shotHearRange`/`stepHearRange` do agente que a câmera segue. Tiro de inimigo não visto não desenha traçante. Passos tocam um som sintetizado na hora (`synthStep`: concreto/asfalto, chapa metálica ou terra, conforme o piso), mais alto quanto mais perto de quem a câmera segue; inimigo alto, aliado discreto, o próprio bem baixo (`AUDIO.step*`). Todo tiro também toca o áudio de disparo: volume pela distância ao agente que a câmera segue, lado esquerdo/direito pela tela e abafado (passa-baixa) com parede no meio. Por enquanto o som é só percepção do jogador: os bots não ouvem.
 
-**Mapa (grade em `buildMapRows`):** sólidos `#` prédio, `x` caixa, `o` barril, `n` contêiner (`SOLID_TILES`); chão `.` concreto, `,` asfalto, `=` chapa, `~` terra, mais `A`/`B`/`T`/`C` (`FLOOR_TILES`). Todo sólido bloqueia passagem, tiro e visão por inteiro (não há cobertura baixa). Áreas: portaria (spawn da defesa) e cais norte, pátio de contêineres (site A), armazém (site B), garagem (spawn do ataque), beco de terra a oeste, praça central e galpões a leste.
+**Mapas (`MAPS` no `game.js`), sorteados no começo de cada partida** (round 1 da partida; o mesmo mapa vale até o fim dela, e o nome aparece na faixa do primeiro round). `startRound.map` (`porto`, `canal`, `refinaria`) ou `?mapa=` no navegador forçam um mapa; o Flutter hoje não manda, então é sempre sorteio. Cada mapa traz a grade, os pontos de defesa por papel (`holds`/`roles`), o campo de força da fase de compra (`barrier`), para onde bot parado olha (`watch`) e as setas do chão (`arrows`).
+- **Porto** (`buildMapRows`): 2 sites, com **meio** — a praça central dá acesso ao A (atalho) e ao B (galpões), e à portaria da defesa.
+- **Canal** (`buildCanalRows`): 2 sites, **sem meio** — o miolo do mapa é todo sólido; rota oeste só leva ao A, rota leste só ao B. Um **portal** (par de tiles `P`, nas salas das duas rotas) leva o **ataque** de uma rota à outra na hora (`usePortals`, `CONFIG.portalRadius`/`portalCooldown`: para usar de novo, sair de cima e esperar 2 s). A defesa não usa o portal; ela gira pela passarela norte, atrás dos sites. Os bots do ataque planejam rota pelo portal (`findPath` com `portals`).
+- **Refinaria** (`buildRefinariaRows`): **3 sites** — A (oeste), B (leste) e C (norte, colado na sala de controle da defesa). O meio (pátio) liga o A, o B e a sala de controle. Defesa: 2 no A, 2 no B, 1 no C. O objetivo da defesa no HUD lista os sites do mapa (`{sites}` → "A / B / C").
+
+Grade: sólidos `#` prédio, `x` caixa, `o` barril, `n` contêiner (`SOLID_TILES`); chão `.` concreto, `,` asfalto, `=` chapa, `~` terra, sites `A`/`B`/`C` (`SITE_TILES`), `T` spawn do ataque, `D` spawn da defesa, `P` portal (`FLOOR_TILES`). Todo sólido bloqueia passagem, tiro e visão por inteiro (não há cobertura baixa). Tema dos três: porto industrial (a arte do `map_art.js` lê a grade, os sites e as setas de cada mapa e desenha os portais).
 
 Números ficam em `CONFIG`; ajuste de balanceamento se faz ali, não espalhado pelo código.
 
@@ -78,7 +83,7 @@ As rotas `login`, `home` e `purchase` e os serviços de HTTP/compra vêm do temp
 ## 5. Princípios que não podem ser quebrados
 
 1. **Simulação testável sem navegador.** A parte de simulação de `game.js` (até a seção "Cena") não toca em `THREE` nem em `document`, para rodar em `node --test`.
-2. **Um mapa, uma fonte da verdade.** A grade de tiles (`buildMapRows`) gera malha, colisão, A* e linha de visão. Não crie geometria ou colisão paralela.
+2. **Uma grade, uma fonte da verdade.** Em cada mapa, a grade de tiles (`MAPS[id].rows()`) gera malha, colisão, A* e linha de visão. Não crie geometria ou colisão paralela.
 3. **Contrato tolerante.** Cada lado valida o payload e ignora o que não conhece; `roundEnded` sai uma vez por round e o Cubit ignora `roundId` antigo.
 4. **Sem dependências de rede.** Three.js (r159, build clássica) é embarcado em `assets/webview/`; nada de CDN ou módulos ESM soltos.
 5. **Flutter no padrão do projeto.** Clean Architecture com Cubit + GetIt + GoRouter, imports absolutos, navegação só na View. Textos visíveis via l10n (`lib/l10n/arb/`, pt e en), incluindo os do HUD, que chegam ao JS por `setLabels`.
@@ -98,4 +103,4 @@ Infos `directives_ordering` pré-existentes em arquivos do template não são re
 
 ## 7. Fora do escopo (por enquanto)
 
-Multiplayer online, loja de armas (os créditos já existem), vários mapas, granadas/utilitários, progressão/contas, anúncios e compras. Se o usuário pedir algo disso, é uma decisão nova: registre aqui depois de implementada.
+Multiplayer online, granadas/utilitários, progressão/contas, anúncios e compras. Se o usuário pedir algo disso, é uma decisão nova: registre aqui depois de implementada.
