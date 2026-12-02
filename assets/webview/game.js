@@ -144,6 +144,16 @@ function buildMapRows() {
   return g.map((row) => row.join(''));
 }
 
+// Campo de força da fase de compra: fecha as saídas do lado da defesa para o
+// meio (long do A, short do A, janela do meio e acesso ao B). Na fase de
+// compra a defesa já anda até os sites; o ataque espera no spawn.
+const DEFENSE_BARRIER = Object.freeze([
+  { x1: 4, x2: 6, y: 12 },
+  { x1: 14, x2: 15, y: 12 },
+  { x1: 18, x2: 19, y: 11 },
+  { x1: 38, x2: 40, y: 12 },
+]);
+
 function createWorld(rows) {
   const height = rows.length;
   const width = rows[0].length;
@@ -159,7 +169,18 @@ function createWorld(rows) {
       if (c === 'C') spawns.defense.push({ x, y });
     }
   }
-  return { rows, width, height, solid, sites, spawns };
+  const barrier = new Uint8Array(width * height);
+  for (const seg of DEFENSE_BARRIER) {
+    for (let x = seg.x1; x <= seg.x2; x++) barrier[seg.y * width + x] = 1;
+  }
+  // barrierOn: o campo de força bloqueia o movimento (só na fase de compra).
+  return { rows, width, height, solid, sites, spawns, barrier, barrierOn: false };
+}
+
+function isBarrierTile(world, tx, ty) {
+  if (!world.barrierOn || !world.barrier) return false;
+  if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) return false;
+  return world.barrier[ty * world.width + tx] === 1;
 }
 
 function isSolidTile(world, tx, ty) {
@@ -183,7 +204,7 @@ function collides(world, x, y, r) {
   const maxY = Math.floor(y + r);
   for (let ty = minY; ty <= maxY; ty++) {
     for (let tx = minX; tx <= maxX; tx++) {
-      if (!isSolidTile(world, tx, ty)) continue;
+      if (!isSolidTile(world, tx, ty) && !isBarrierTile(world, tx, ty)) continue;
       const nx = Math.max(tx, Math.min(x, tx + 1));
       const ny = Math.max(ty, Math.min(y, ty + 1));
       if ((x - nx) ** 2 + (y - ny) ** 2 < r * r) return true;
@@ -194,8 +215,21 @@ function collides(world, x, y, r) {
 
 function moveAgent(world, a, dx, dy) {
   const r = CONFIG.agentRadius;
-  if (!collides(world, a.x + dx, a.y, r)) a.x += dx;
-  if (!collides(world, a.x, a.y + dy, r)) a.y += dy;
+  const nx = a.x + dx;
+  const ny = a.y + dy;
+  if (!collides(world, nx, a.y, r)) a.x = nx;
+  if (!collides(world, a.x, ny, r)) a.y = ny;
+  // Bateu no campo de força? Guarda o ponto de contato para o efeito visual.
+  if (world.barrierOn && (a.x !== nx || a.y !== ny)) {
+    const tx = Math.floor(nx);
+    const ty = Math.floor(ny + Math.sign(dy) * r);
+    for (const y of [ty, Math.floor(ny)]) {
+      if (isBarrierTile(world, tx, y)) {
+        a.barrierHit = { x: nx, y: dy > 0 ? y : y + 1 };
+        break;
+      }
+    }
+  }
 }
 
 /** Distância até a primeira parede na direção (dx, dy) normalizada (DDA). */
@@ -728,6 +762,7 @@ function traceShot(world, round, shooter, angle) {
 }
 
 function tryFire(world, round, a, rng, spread) {
+  if (round.phase !== 'live') return false;
   if (!a.alive || a.reload > 0 || a.cooldown > 0) return false;
   if (a.ammo <= 0) { startReload(a); return false; }
   const w = weaponOf(a);
@@ -853,22 +888,16 @@ function chooseBotGoal(world, round, a, rng) {
     }
     return { x: b.siteGoal.x + 0.5, y: b.siteGoal.y + 0.5 };
   }
-  if (bomb.state === 'planted') return { x: bomb.x, y: bomb.y };
-  // Rotação: com contato recente longe do seu ponto, vai para o ponto de
-  // defesa mais próximo do contato (não corre direto para o inimigo).
-  const intel = round.intel.defense;
-  if (intel && round.elapsed - intel.t < CONFIG.intelTtl &&
-      Math.hypot(b.hold.x - intel.x, b.hold.y - intel.y) > 10) {
-    let best = b.hold;
-    let bestD = Infinity;
-    for (const list of Object.values(DEFENSE_HOLDS)) {
-      for (const p of list) {
-        const d = Math.hypot(p.x - intel.x, p.y - intel.y);
-        if (d < bestD) { bestD = d; best = p; }
-      }
-    }
-    return { x: best.x + 0.5, y: best.y + 0.5 };
+  // Bomba plantada: todos vão para cima dela. O bot mais perto desarma
+  // (se o jogador não estiver desarmando) e os outros protegem em volta.
+  if (bomb.state === 'planted') {
+    const player = round.agents.find((x) => x.isPlayer);
+    const playerDefusing = player && player.alive && bomb.defuserId === player.id;
+    if (!playerDefusing && nearestBotTo(round, 'defense', bomb) === a) return { x: bomb.x, y: bomb.y };
+    if (!b.guardGoal) b.guardGoal = guardSpot(world, bomb, rng);
+    return b.guardGoal;
   }
+  // Zona fixa: 2 no A, 2 no B e 1 no meio (papéis sorteados no round).
   return { x: b.hold.x + 0.5, y: b.hold.y + 0.5 };
 }
 
@@ -925,7 +954,8 @@ function updateBot(world, round, a, dt, rng) {
     b.lastY = a.y;
   }
 
-  const target = b.targetId != null ? round.agents[b.targetId] : null;
+  // Na fase de compra o bot só se posiciona: não persegue nem mira ninguém.
+  const target = b.targetId != null && round.phase === 'live' ? round.agents[b.targetId] : null;
   a.wantsAction = false;
   if (target && target.alive) {
     b.reaction -= dt;
@@ -1064,10 +1094,33 @@ function stepRound(world, round, dt, input, rng) {
   const player = round.agents.find((a) => a.isPlayer);
   if (round.phase === 'freeze') {
     if (player && player.alive && typeof input.aim === 'number' && Number.isFinite(input.aim)) player.angle = input.aim;
+    // Fase de compra: a defesa já se posiciona (presa atrás do campo de
+    // força); o ataque espera parado no spawn. Ninguém atira.
+    world.barrierOn = true;
+    for (const a of round.agents) {
+      if (!a.alive || a.team !== 'defense') continue;
+      if (a.isPlayer) applyPlayer(world, round, a, { move: input.move, aim: input.aim }, dt, rng);
+      else updateBot(world, round, a, dt, rng);
+    }
+    separateAgents(world, round);
+    for (const a of round.agents) {
+      if (!a.barrierHit) continue;
+      const t = round.freeze;
+      // Um efeito a cada 0,35 s por agente, enquanto ele empurra a parede.
+      if (!(a.barrierFxAt - t < 0.35)) {
+        round.events.push({ type: 'barrierHit', agentId: a.id, x: a.barrierHit.x, y: a.barrierHit.y });
+        a.barrierFxAt = t;
+      }
+      a.barrierHit = null;
+    }
     round.freeze -= dt;
-    if (round.freeze <= 0) round.phase = 'live';
+    if (round.freeze <= 0) {
+      round.phase = 'live';
+      world.barrierOn = false;
+    }
     return;
   }
+  world.barrierOn = false;
   round.elapsed += dt;
   if (round.bomb.state !== 'planted') round.time = Math.max(0, round.time - dt);
   for (const a of round.agents) {
@@ -1112,6 +1165,11 @@ const agentMeshes = [];
 const tracers = [];
 let bombMesh = null;
 let explosionMesh = null;
+// Campo de força da fase de compra (DEFENSE_BARRIER) e os efeitos de toque.
+let barrierGroup = null;
+const barrierSegs = [];
+const barrierFx = [];
+let barrierTime = 0;
 let playerRing = null;
 const agentModels = new Map(); // 'equipe:agente' → modelo 3D (agent_models.js)
 const teamRings = [];
@@ -1417,6 +1475,7 @@ function initializeScene() {
   playerRing.rotation.x = -Math.PI / 2;
   playerRing.visible = false;
   scene.add(playerRing);
+  createBarrier();
   cameraTarget = new THREE.Vector3(24, 0, 26);
 
   ['top', 'timer', 'objective', 'feed', 'center-text', 'progress', 'banner', 'hp', 'ammo', 'credits', 'alive-attack', 'alive-defense']
@@ -1519,6 +1578,8 @@ function drainEvents() {
   for (const ev of round.events.splice(0)) {
     if (ev.type === 'shot') {
       spawnTracer(ev);
+    } else if (ev.type === 'barrierHit') {
+      spawnBarrierFx(ev);
     } else if (ev.type === 'kill') {
       recordKill(matchStats, round, ev);
       if (scoreOpen) renderScoreboard();
@@ -1679,8 +1740,111 @@ function updateCamera(lerp) {
   camera.lookAt(cameraTarget);
 }
 
+// ── Campo de força ────────────────────────────────────────────────
+// Textura de hexágonos desenhada num canvas (sem arquivo de imagem).
+function hexTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 56;
+  const g = c.getContext('2d');
+  g.strokeStyle = 'rgba(190, 235, 255, 0.95)';
+  g.lineWidth = 2;
+  const hex = (cx, cy, r) => {
+    g.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const ang = (Math.PI / 3) * i;
+      const x = cx + r * Math.cos(ang);
+      const y = cy + r * Math.sin(ang);
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.stroke();
+  };
+  for (const [x, y] of [[16, 14], [48, 14], [0, 42], [32, 42], [64, 42], [16, 70], [48, 70], [16, -14], [48, -14]]) hex(x, y, 16);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createBarrier() {
+  barrierGroup = new THREE.Group();
+  barrierGroup.visible = false;
+  const hex = hexTexture();
+  const H = 1.7;
+  for (const seg of DEFENSE_BARRIER) {
+    const w = seg.x2 - seg.x1 + 1;
+    const cx = (seg.x1 + seg.x2 + 1) / 2;
+    const fieldMat = new THREE.MeshBasicMaterial({ color: 0x2f8fff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+    const field = new THREE.Mesh(new THREE.PlaneGeometry(w, H), fieldMat);
+    field.position.set(cx, H / 2, seg.y);
+    const map = hex.clone();
+    map.needsUpdate = true;
+    map.repeat.set(w * 1.6, H * 1.6);
+    const gridMat = new THREE.MeshBasicMaterial({
+      map, color: 0x8fd8ff, transparent: true, opacity: 0.5, side: THREE.DoubleSide,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const grid = new THREE.Mesh(new THREE.PlaneGeometry(w, H), gridMat);
+    grid.position.set(cx, H / 2, seg.y + 0.01);
+    // Bordas acesas embaixo e em cima.
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xa8e4ff });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 0.06), edgeMat);
+    top.position.set(cx, H, seg.y);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, 0.12), edgeMat);
+    base.position.set(cx, 0.05, seg.y);
+    barrierGroup.add(field, grid, top, base);
+    barrierSegs.push({ seg, fieldMat, gridMat, map, flash: 0 });
+  }
+  scene.add(barrierGroup);
+}
+
+/** Alguém tentou atravessar: onda no ponto do toque e clarão no trecho. */
+function spawnBarrierFx(ev) {
+  let fx = barrierFx.find((f) => f.userData.life <= 0);
+  if (!fx) {
+    if (barrierFx.length >= 16) return;
+    fx = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0xd2f1ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    fx.add(new THREE.Mesh(new THREE.RingGeometry(0.1, 0.17, 6), mat));
+    fx.add(new THREE.Mesh(new THREE.RingGeometry(0.05, 0.09, 6), mat));
+    fx.userData.mat = mat;
+    fx.userData.life = 0;
+    scene.add(fx);
+    barrierFx.push(fx);
+  }
+  fx.position.set(ev.x, 0.85, ev.y);
+  fx.userData.life = 0.5;
+  for (const b of barrierSegs) {
+    if (ev.x >= b.seg.x1 - 0.5 && ev.x <= b.seg.x2 + 1.5 && Math.abs(ev.y - b.seg.y) < 1.1) b.flash = 1;
+  }
+}
+
+function updateBarrier(dt) {
+  if (!barrierGroup) return;
+  const on = !!round && round.phase === 'freeze';
+  barrierGroup.visible = on;
+  barrierTime += dt;
+  for (const b of barrierSegs) {
+    b.flash = Math.max(0, b.flash - dt * 2.5);
+    const pulse = 0.5 + 0.5 * Math.sin(barrierTime * 3);
+    b.fieldMat.opacity = 0.22 + 0.06 * pulse + 0.35 * b.flash;
+    b.gridMat.opacity = 0.4 + 0.15 * pulse + 0.5 * b.flash;
+    b.map.offset.y = (barrierTime * 0.12) % 1;
+  }
+  for (const fx of barrierFx) {
+    if (fx.userData.life <= 0) { fx.visible = false; continue; }
+    fx.userData.life -= dt;
+    const k = 1 - Math.max(0, fx.userData.life) / 0.5;
+    fx.visible = true;
+    fx.scale.setScalar(1 + k * 5);
+    fx.children[1].scale.setScalar(1 + k * 3);
+    fx.userData.mat.opacity = 0.95 * (1 - k);
+  }
+}
+
 function syncScene(dt) {
   updateCamera(Math.min(1, dt * 8));
+  updateBarrier(dt);
   for (const t of tracers) {
     if (t.userData.life <= 0) continue;
     t.userData.life -= dt;

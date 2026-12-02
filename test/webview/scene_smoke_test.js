@@ -307,3 +307,20 @@ test('bonecos seguram a arma comprada e o tiro sai da ponta do cano', () => {
   assert.equal(s.run("agentModels.get(round.agents[0].team + ':' + round.agents[0].kind).userData.twoHanded"), false);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
+
+test('campo de força aparece na fase de compra e reage quando a defesa encosta', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'defense', matchRound: 1 });
+  s.run('setShop(false)');
+  s.run('round.agents.forEach((a) => { if (a.bot) a.bot.think = 1e9; }); const p = round.agents.find((a) => a.isPlayer); p.x = 18.9; p.y = 10.4;');
+  s.run("input.keys.add('KeyS'); input.keys.add('KeyA')"); // S+A = para baixo no mapa (rumo ao meio)
+  s.pump(30);
+  assert.equal(s.run('barrierGroup.visible'), true);
+  assert.equal(s.run('barrierSegs.length'), 4);
+  assert.ok(s.run('barrierFx.some((f) => f.userData.life > 0) || barrierSegs.some((b) => b.flash > 0)'), 'efeito ao encostar');
+  assert.ok(s.run('round.agents.find((a) => a.isPlayer).y') < 11);
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  assert.equal(s.run('barrierGroup.visible'), false);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});

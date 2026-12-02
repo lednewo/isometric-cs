@@ -19,7 +19,8 @@ vm.runInNewContext(
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
     ' ensureStats, recordKill, rankSquad, killAgent,' +
     ' awardRound, startRoundEconomy,' +
-    ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom };',
+    ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
+    ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS };',
   sandbox,
 );
 const g = sandbox.g;
@@ -174,7 +175,7 @@ test('bomba: soltar entrega para outro atacante e quem soltou não pega de volta
   assert.equal(mate.hasBomb, true);
 });
 
-test('freeze: ninguém se move', () => {
+test('freeze: o ataque não se move', () => {
   const round = g.createRound(world, { id: 1, playerSide: 'attack', rng: seeded(5) });
   const p = player(round);
   const x = p.x;
@@ -574,4 +575,79 @@ test('bots compram conforme os créditos e não trocam por arma pior', () => {
   assert.deepEqual([bots[1].weapon, bots[1].armor], ['sparrow', 50]);
   assert.deepEqual([bots[2].weapon, bots[2].armor], ['sparrow', 0]);
   assert.equal(bots[3].weapon, 'leviathan');
+});
+
+test('fase de compra: a defesa anda, mas o campo de força segura antes do meio', () => {
+  const round = g.createRound(world, { id: 1, playerSide: 'defense', rng: seeded(5) });
+  for (const a of round.agents) if (a.bot) a.bot.think = 1e9;
+  const p = player(round);
+  // Leva o jogador para a janela do meio e empurra para baixo (para o meio).
+  p.x = 18.9; p.y = 8.5;
+  for (let t = 0; t < 2; t += 0.05) g.stepRound(world, round, 0.05, { move: { x: 0, y: 1 } }, seeded(5));
+  assert.equal(round.phase, 'freeze');
+  assert.ok(p.y < 11, 'parou antes do campo de força: ' + p.y);
+  assert.ok(p.y > 10.3, 'andou até encostar: ' + p.y);
+  const hits = round.events.filter((e) => e.type === 'barrierHit');
+  assert.ok(hits.length >= 2 && hits.length <= 8, 'efeito ao bater (com intervalo): ' + hits.length);
+  assert.ok(Math.abs(hits[0].y - 11) < 1e-9);
+  // Começou o round: o campo some e ele passa.
+  round.freeze = 0.01;
+  g.stepRound(world, round, 0.05, {}, seeded(5));
+  for (let t = 0; t < 1.5; t += 0.05) g.stepRound(world, round, 0.05, { move: { x: 0, y: 1 } }, seeded(5));
+  assert.ok(p.y > 12, 'passou depois que o round começou: ' + p.y);
+});
+
+test('campo de força fecha todas as saídas da defesa para o meio', () => {
+  // Busca em largura a partir do spawn da defesa com o campo ligado: não
+  // pode chegar à praça do meio nem ao spawn do ataque.
+  world.barrierOn = true;
+  try {
+    const start = world.spawns.defense[0];
+    const seen = new Set([start.y * world.width + start.x]);
+    const queue = [start];
+    while (queue.length) {
+      const { x, y } = queue.shift();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        const k = ny * world.width + nx;
+        if (seen.has(k) || g.isSolidTile(world, nx, ny) || world.barrier[k]) continue;
+        seen.add(k);
+        queue.push({ x: nx, y: ny });
+      }
+    }
+    const reach = (x, y) => seen.has(y * world.width + x);
+    assert.ok(reach(9, 5) && reach(40, 5), 'chega aos sites A e B');
+    assert.ok(reach(18, 9), 'chega à posição do meio na janela');
+    assert.ok(!reach(24, 14), 'não chega à praça do meio');
+    assert.ok(!reach(24, 27), 'não chega ao spawn do ataque');
+    assert.ok(!reach(5, 20), 'não desce o long do A');
+    assert.ok(!reach(40, 20), 'não desce para o B por baixo');
+  } finally {
+    world.barrierOn = false;
+  }
+});
+
+test('bots da defesa: 2 no A, 2 no B, 1 no meio, já posicionados na fase de compra', () => {
+  const round = g.createRound(world, { id: 1, playerSide: 'attack', rng: seeded(8) });
+  const roles = Array.from(round.agents.filter((a) => a.team === 'defense').map((a) => a.bot.role)).sort();
+  assert.deepEqual(roles, ['A', 'A', 'B', 'B', 'mid']);
+  while (round.phase === 'freeze' && round.freeze > 0.06) g.stepRound(world, round, 0.05, {}, seeded(8));
+  for (const a of round.agents.filter((x) => x.team === 'defense')) {
+    const d = Math.hypot(a.x - (a.bot.hold.x + 0.5), a.y - (a.bot.hold.y + 0.5));
+    assert.ok(d < 2.5, `${a.name} (${a.bot.role}) chegou ao ponto: ${d.toFixed(1)}`);
+  }
+  assert.equal(round.events.filter((e) => e.type === 'shot').length, 0, 'ninguém atira na fase de compra');
+});
+
+test('bomba plantada: um bot da defesa desarma e os outros protegem em volta', () => {
+  const round = liveRound('attack');
+  const p = plantWithPlayer(round);
+  assert.equal(round.bomb.state, 'planted');
+  const bots = round.agents.filter((a) => a.team === 'defense' && a.alive);
+  const goals = bots.map((a) => g.chooseBotGoal(world, round, a, seeded(2)));
+  const onBomb = goals.filter((q) => q.x === round.bomb.x && q.y === round.bomb.y);
+  assert.equal(onBomb.length, 1, 'só um vai desarmar');
+  for (const q of goals) assert.ok(Math.hypot(q.x - round.bomb.x, q.y - round.bomb.y) <= 6, 'todos perto da bomba');
+  assert.ok(p);
 });

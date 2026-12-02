@@ -43,7 +43,8 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 - O jogador escolhe no menu o modo (por enquanto só **OFFLINE BOTS**) e se começa atacando ou defendendo; depois escolhe o agente na seleção.
 
 **Round (JS, `CONFIG` em `game.js`):**
-- Fase de compra (parado no spawn, loja aberta) 20 s no primeiro round da partida e 15 s nos outros; round 100 s, bomba 40 s depois de plantada, plantar 3 s, desarmar 5 s.
+- Fase de compra (loja aberta) 20 s no primeiro round da partida e 15 s nos outros. Nela o ataque fica parado no spawn e a defesa já se posiciona, presa atrás de um **campo de força** azul (`DEFENSE_BARRIER`: fecha o long do A, o short do A, a janela do meio e o acesso ao B) que só bloqueia o movimento, com efeito visual quando alguém encosta; ninguém atira. Bots da defesa: 2 no A, 2 no B e 1 no meio (zona fixa); com a bomba plantada, o mais perto desarma e os outros protegem em volta.
+- Tempo do round: 100 s, bomba 40 s depois de plantada, plantar 3 s, desarmar 5 s.
 - Ataque vence: elimina a defesa, ou a bomba explode. Defesa vence: elimina o ataque antes da bomba ser plantada, desarma, ou o tempo acaba sem bomba.
 - Bomba plantada + ataque todo morto → o round continua (defesa ainda precisa desarmar).
 - A bomba começa **no chão**, num tile livre do spawn do ataque; qualquer atacante pega passando por cima. Com o jogador no ataque, os bots esperam `bombGrabDelay` (4 s) antes de buscar. Quem está com a bomba pode **soltá-la** (botão SOLTAR BOMBA ou tecla G) para entregar a outro; quem soltou não pega de volta por `bombDropBlock` (1,5 s).
