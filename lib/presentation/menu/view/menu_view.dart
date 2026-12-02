@@ -17,7 +17,8 @@ import 'package:isometric_cs/presentation/menu/view_model/menu_state.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Tela principal: escolha do modo de jogo e PLAY, que abre a seleção de
-/// agentes. Mais opções (configurações, skins, loja, eventos) entram aqui.
+/// agentes. A partida sempre começa no ataque (6 rounds atacando, depois 6
+/// defendendo). Mais opções (configurações, skins, loja, eventos) entram aqui.
 class MenuView extends StatefulWidget {
   const MenuView({super.key});
 
@@ -34,7 +35,7 @@ class _MenuViewState extends State<MenuView> {
       context.push(
         Uri(
           path: AppRoutes.agentSelect,
-          queryParameters: {'side': state.startingSide.wireName},
+          queryParameters: {'side': TeamSide.attack.wireName},
         ).toString(),
       ),
     );
@@ -77,7 +78,6 @@ class _MenuViewState extends State<MenuView> {
                     final options = _Options(
                       state: state,
                       onSelectMode: _cubit.selectMode,
-                      onSelectSide: _cubit.selectSide,
                       onPlay: () => _play(state),
                       onShowRules: _showRules,
                     );
@@ -209,14 +209,12 @@ class _Options extends StatelessWidget {
   const _Options({
     required this.state,
     required this.onSelectMode,
-    required this.onSelectSide,
     required this.onPlay,
     required this.onShowRules,
   });
 
   final MenuState state;
   final ValueChanged<GameMode> onSelectMode;
-  final ValueChanged<TeamSide> onSelectSide;
   final VoidCallback onPlay;
   final VoidCallback onShowRules;
 
@@ -235,28 +233,6 @@ class _Options extends StatelessWidget {
           description: l10n.menuModeOfflineBotsDescription,
           selected: state.mode == GameMode.offlineBots,
           onTap: () => onSelectMode(GameMode.offlineBots),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        _Label(l10n.menuSideLabel),
-        const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: [
-            Expanded(
-              child: _Chip(
-                label: l10n.menuSideAttack,
-                selected: state.startingSide == TeamSide.attack,
-                onTap: () => onSelectSide(TeamSide.attack),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: _Chip(
-                label: l10n.menuSideDefense,
-                selected: state.startingSide == TeamSide.defense,
-                onTap: () => onSelectSide(TeamSide.defense),
-              ),
-            ),
-          ],
         ),
         const SizedBox(height: AppSpacing.xl),
         _PlayButton(
@@ -370,46 +346,6 @@ class _ModeCard extends StatelessWidget {
               if (selected)
                 const Icon(Icons.check_circle, color: GameColors.accent),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      selected: selected,
-      child: AppPressable(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          height: 44,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? GameColors.accentDark : GameColors.panel,
-            border: Border.all(
-              color: selected ? GameColors.accent : GameColors.line,
-            ),
-          ),
-          child: Text(
-            label.toUpperCase(),
-            style: _gameText(
-              14,
-              color: selected ? GameColors.accent : GameColors.muted,
-            ),
           ),
         ),
       ),

@@ -138,7 +138,7 @@
     "menuRuleAttack": "O ataque precisa plantar a bomba no site A ou B e protegê-la até detonar.",
     "menuRuleDefense": "A defesa precisa impedir o plant ou segurar o botão de desarmar por 5 segundos.",
     "menuRuleElimination": "O round também acaba quando uma equipe inteira é eliminada.",
-    "menuRuleScore": "As equipes trocam de lado após 6 rounds. Vence quem chegar a 7; a partir de 6x6 é preciso vencer dois rounds seguidos.",
+    "menuRuleScore": "6 rounds no ataque e depois 6 na defesa. Vence quem chegar a 7. No 6x6 vai para o DESEMPATE: as equipes alternam ataque e defesa a cada round, e vence quem ganhar 2 rounds seguidos.",
     "menuControls": "Dedo esquerdo: andar · Dedo direito: mirar e atirar · Segure o botão amarelo para plantar ou desarmar.",
     "menuSideLabel": "Começar no",
     "menuSideAttack": "Ataque",
@@ -155,7 +155,8 @@
     "matchScoreYou": "VOCÊ",
     "matchScoreEnemy": "INIMIGO",
     "matchRoundLabel": "Round {round}",
-    "matchOvertimeLabel": "Prorrogação",
+    "matchOvertimeLabel": "Desempate",
+    "matchTiebreakerRule": "DESEMPATE: vence quem ganhar 2 rounds seguidos",
     "matchSideAttack": "Ataque",
     "matchSideDefense": "Defesa",
     "matchPauseTooltip": "Pausar",
@@ -192,5 +193,6 @@
     "hudSpectating": "Você morreu — assistindo {name}",
     "hudReloading": "Recarregando",
     "hudBombPlanted": "Bomba plantada!",
-    "hudRoundOver": "Fim do round"
+    "hudRoundOver": "Fim do round",
+    "hudBombKill": "BOMBA"
 }

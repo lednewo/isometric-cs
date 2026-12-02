@@ -60,7 +60,11 @@ class MatchPhaseOverlay extends StatelessWidget {
       MatchPhase.waiting || MatchPhase.playing => ('', '', [], false),
       MatchPhase.roundOver => (
         last?.playerWon ?? false ? l10n.matchRoundWon : l10n.matchRoundLost,
-        last == null ? '' : _reason(context, last),
+        [
+          if (last != null) _reason(context, last),
+          // 6x6 em diante: lembra a regra do desempate.
+          if (progress.isOvertime) l10n.matchTiebreakerRule,
+        ].join('\n'),
         <Widget>[],
         false,
       ),

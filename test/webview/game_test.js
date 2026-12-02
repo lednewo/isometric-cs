@@ -223,6 +223,33 @@ test('bomba plantada: tempo do round não acaba, a bomba explode', () => {
   assert.equal(round.reason, 'bomb');
 });
 
+test('explosão da bomba: raio 10% maior e mata todos dentro dele', () => {
+  assert.equal(g.CONFIG.bombRadius, 8.25);
+  const round = liveRound('attack');
+  plantWithPlayer(round);
+  for (const a of round.agents) if (a.bot) a.bot.think = 1e9;
+  const { x, y } = round.bomb;
+  const player = round.agents.find((a) => a.isPlayer);
+  const others = round.agents.filter((a) => !a.isPlayer);
+  const ally = others.find((a) => a.team === 'attack');
+  const [near, edge] = others.filter((a) => a.team === 'defense');
+  const far = others.filter((a) => a.team === 'defense')[2];
+  const put = (a, dx, dy) => { a.x = x + dx; a.y = y + dy; };
+  put(ally, 3, 0);      // aliado perto: morre também
+  put(near, 0, 5);
+  put(edge, 8, 0);      // fora dos 7,5 antigos, dentro dos 8,25
+  put(far, 0, 8.6);     // fora do raio
+  round.events.length = 0;
+  round.bomb.timer = 0.04;
+  g.stepRound(world, round, 0.05, {}, seeded(1));
+  assert.equal(round.winner, 'attack');
+  assert.equal(round.reason, 'bomb');
+  for (const a of [player, ally, near, edge]) assert.equal(a.alive, false, a.name);
+  assert.equal(far.alive, true);
+  const bombKills = round.events.filter((e) => e.type === 'kill' && e.killerId === null);
+  assert.ok(bombKills.length >= 4);
+});
+
 function defuseSetup() {
   const round = liveRound('defense');
   const carrier = round.agents.find((a) => a.hasBomb);

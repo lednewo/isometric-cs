@@ -140,6 +140,7 @@ class _MatchViewState extends State<MatchView> {
       'reloading': l10n.hudReloading,
       'bombPlanted': l10n.hudBombPlanted,
       'roundOver': l10n.hudRoundOver,
+      'bombKill': l10n.hudBombKill,
     };
   }
 

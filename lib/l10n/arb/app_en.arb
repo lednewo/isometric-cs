@@ -289,7 +289,7 @@
     "@menuRuleElimination": {
         "description": "Isometric CS game text"
     },
-    "menuRuleScore": "Teams switch sides after 6 rounds. First to 7 wins; from 6-6 you need two rounds in a row.",
+    "menuRuleScore": "6 rounds on attack, then 6 on defense. First to 7 wins. At 6-6 it goes to the TIEBREAKER: teams swap attack and defense every round, and whoever wins 2 rounds in a row takes it.",
     "@menuRuleScore": {
         "description": "Isometric CS game text"
     },
@@ -362,8 +362,12 @@
             }
         }
     },
-    "matchOvertimeLabel": "Overtime",
+    "matchOvertimeLabel": "Tiebreaker",
     "@matchOvertimeLabel": {
+        "description": "Isometric CS game text"
+    },
+    "matchTiebreakerRule": "TIEBREAKER: win 2 rounds in a row",
+    "@matchTiebreakerRule": {
         "description": "Isometric CS game text"
     },
     "matchSideAttack": "Attack",
@@ -537,6 +541,10 @@
     },
     "hudRoundOver": "Round over",
     "@hudRoundOver": {
+        "description": "Isometric CS game text"
+    },
+    "hudBombKill": "BOMB",
+    "@hudBombKill": {
         "description": "Isometric CS game text"
     }
 }

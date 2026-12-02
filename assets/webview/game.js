@@ -17,6 +17,9 @@ const CONFIG = Object.freeze({
   bombTime: 40,
   plantTime: 3,
   defuseTime: 5,
+  // Raio da explosão: 10% maior que os 7,5 m do efeito antigo. Mata qualquer
+  // agente dentro dele, das duas equipes, mesmo atrás de parede.
+  bombRadius: 8.25,
   defuseRange: 1.3,
   pickupRange: 0.8,
   agentRadius: 0.32,
@@ -413,11 +416,16 @@ function applyDamage(round, shooter, target) {
     target.bot.think = 0;
   }
   if (target.hp > 0) return;
+  round.intel[target.team] = { x: shooter.x, y: shooter.y, t: round.elapsed };
+  killAgent(round, target, shooter.id);
+}
+
+/** Morte de um agente. `killerId` null = morto pela explosão da bomba. */
+function killAgent(round, target, killerId) {
   target.hp = 0;
   target.alive = false;
   target.wantsAction = false;
   target.moving = false;
-  round.intel[target.team] = { x: shooter.x, y: shooter.y, t: round.elapsed };
   if (target.hasBomb) {
     target.hasBomb = false;
     const bomb = round.bomb;
@@ -427,7 +435,7 @@ function applyDamage(round, shooter, target) {
     bomb.y = target.y;
     bomb.plantProgress = 0;
   }
-  round.events.push({ type: 'kill', killerId: shooter.id, victimId: target.id });
+  round.events.push({ type: 'kill', killerId, victimId: target.id });
 }
 
 function startReload(a) {
@@ -741,7 +749,10 @@ function updateBomb(world, round, dt) {
   if (bomb.timer <= 0) {
     bomb.timer = 0;
     bomb.state = 'exploded';
-    round.events.push({ type: 'exploded', x: bomb.x, y: bomb.y });
+    round.events.push({ type: 'exploded', x: bomb.x, y: bomb.y, radius: CONFIG.bombRadius });
+    for (const a of round.agents) {
+      if (a.alive && Math.hypot(a.x - bomb.x, a.y - bomb.y) <= CONFIG.bombRadius) killAgent(round, a, null);
+    }
     endRound(round, 'attack', 'bomb');
   }
 }
@@ -840,6 +851,7 @@ const labels = {
   reloading: 'Recarregando',
   bombPlanted: 'Bomba plantada!',
   roundOver: 'Fim do round',
+  bombKill: 'BOMBA',
 };
 
 const input = {
@@ -1165,7 +1177,7 @@ function drainEvents() {
     if (ev.type === 'shot') {
       spawnTracer(ev);
     } else if (ev.type === 'kill') {
-      const killer = round.agents[ev.killerId];
+      const killer = ev.killerId == null ? null : round.agents[ev.killerId];
       const victim = round.agents[ev.victimId];
       pushFeed(killer, victim);
     } else if (ev.type === 'exploded') {
@@ -1184,8 +1196,9 @@ function pushFeed(killer, victim) {
   const row = document.createElement('div');
   const color = (team) => (team === 'attack' ? '#f0a040' : '#4aa8ff');
   const killerSpan = document.createElement('span');
-  killerSpan.style.color = color(killer.team);
-  killerSpan.textContent = killer.name;
+  // Sem matador = explosão da bomba.
+  killerSpan.style.color = killer ? color(killer.team) : '#ff7a1a';
+  killerSpan.textContent = killer ? killer.name : labels.bombKill;
   const victimSpan = document.createElement('span');
   victimSpan.style.color = color(victim.team);
   victimSpan.textContent = victim.name;
@@ -1232,7 +1245,7 @@ function syncScene(dt) {
   if (explosionMesh.userData.life > 0) {
     explosionMesh.userData.life -= dt;
     const k = 1 - Math.max(0, explosionMesh.userData.life) / 0.9;
-    explosionMesh.scale.setScalar(0.5 + k * 7);
+    explosionMesh.scale.setScalar(0.5 + k * (CONFIG.bombRadius - 0.5));
     explosionMesh.material.opacity = 0.85 * (1 - k);
     explosionMesh.visible = explosionMesh.userData.life > 0;
   }
