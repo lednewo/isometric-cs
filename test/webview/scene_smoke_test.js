@@ -216,6 +216,8 @@ test('névoa de guerra e sons rodam durante o round sem erro', () => {
     me.alive = true; me.x = 23.5; me.y = 20.5; me.angle = Math.PI / 2;
     for (const a of round.agents) if (a.team === 'attack' && a !== me) a.alive = false;
     enemy.alive = true; enemy.x = 28.5; enemy.y = 20.5;
+    // Bots usam habilidades no pump: tira marcação do Pulso Revelador e cegueira.
+    for (const a of round.agents) { a.markedUntil = 0; a.blindUntil = 0; }
     const tracersBefore = tracers.filter((t) => t.userData.life > 0).length;
     round.events.push({ type: 'shot', id: enemy.id, team: 'defense', x0: 28.5, y0: 20.5, x1: 23.5, y1: 20.5 });
     drainEvents();
