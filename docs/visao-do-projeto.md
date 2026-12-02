@@ -1,0 +1,80 @@
+# Visão do projeto: isometric-cs
+
+> **Leia este arquivo antes de qualquer modificação.** Ele descreve o que o projeto é, as decisões que o sustentam e o que não pode ser quebrado. Se uma mudança contrariar algo daqui, pare e confirme com o usuário antes; se a mudança for aprovada, atualize este arquivo junto.
+
+## 1. O que é
+
+Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, inspirado no gênero de "plantar e desarmar a bomba". O jogador controla um agente de uma equipe de 5; os outros 9 são bots. Ataque tenta plantar a bomba em um dos dois bomb sites (A ou B); defesa tenta impedir ou desarmar.
+
+- Plataforma principal: celular (toque: joystick virtual + botões). Teclado/mouse funcionam para teste.
+- Offline, single-player contra bots. Sem multiplayer nem servidor por enquanto.
+- Mapa, nomes, arte e regras são **originais**: o projeto é do gênero, não uma recriação de um jogo existente (não usar nomes, mapas, personagens, arte ou sons de jogos reais).
+
+## 2. Arquitetura em uma frase
+
+**App Flutter que hospeda uma cena Three.js numa WebView**, seguindo a receita de [`docs/guia-flutter-threejs-webview.md`](guia-flutter-threejs-webview.md):
+
+- **JS = mecanismo do round.** `assets/webview/game.js` é dono de tudo dentro de um round: mapa, movimento, colisão, tiro, vida, bots (A*, visão, reação), bomba, cronômetros, HUD do round e controles de toque. O loop quente nunca cruza a ponte.
+- **Flutter = política da partida.** Placar, troca de lados, prorrogação, menus, pausa, textos localizados e navegação. Entidade `MatchProgress` (`lib/domain/entities/`) + `MatchCubit` (`lib/presentation/match/view_model/`).
+
+### Ponte (contrato)
+
+Único ponto de saída Flutter → JS: `lib/presentation/match/match_web_gateway.dart`. A tabela do contrato está no doc-comment desse arquivo e é a fonte da verdade.
+
+| Sentido | Mensagem | Payload |
+|---|---|---|
+| Flutter → JS | `startRound` | `{roundId, playerSide}` |
+| Flutter → JS | `pause` / `resume` | — |
+| Flutter → JS | `setLabels` | `{chave: texto}` do HUD |
+| JS → Flutter | `ready` | — |
+| JS → Flutter | `roundEnded` | `{roundId, winner, reason}` |
+| JS → Flutter | `error` | `{message}` |
+
+`winner`: `attack` / `defense`. `reason`: `elimination`, `time`, `bomb`, `defuse`. Mudou um lado, atualize o outro **e** os testes dos dois runtimes.
+
+## 3. Regras do jogo (estado atual)
+
+**Partida (Flutter, `MatchProgress`):**
+- 6 rounds por metade; depois do round 6 as equipes trocam de função.
+- Vence quem fizer 7 rounds. A partir de 6x6, é preciso abrir 2 de vantagem.
+- Na prorrogação as funções alternam a cada round.
+- O jogador escolhe no menu se começa atacando ou defendendo.
+
+**Round (JS, `CONFIG` em `game.js`):**
+- Freeze time 4 s, round 100 s, bomba 40 s depois de plantada, plantar 3 s, desarmar 5 s.
+- Ataque vence: elimina a defesa, ou a bomba explode. Defesa vence: elimina o ataque antes da bomba ser plantada, desarma, ou o tempo acaba sem bomba.
+- Bomba plantada + ataque todo morto → o round continua (defesa ainda precisa desarmar).
+- Uma arma única (pente 25, recarga 2 s), 100 de vida, sem economia/compra.
+
+Números ficam em `CONFIG`; ajuste de balanceamento se faz ali, não espalhado pelo código.
+
+## 4. Fluxo de telas
+
+`splash` → `menu` (escolha de lado) → `match` (WebView + placar + overlays de fim de round, intervalo, pausa e fim de partida) → volta ao `menu`.
+
+As rotas `login`, `home` e `purchase` e os serviços de HTTP/compra vêm do template e **não fazem parte do jogo**. Não construa sobre eles sem pedido explícito.
+
+## 5. Princípios que não podem ser quebrados
+
+1. **Simulação testável sem navegador.** A parte de simulação de `game.js` (até a seção "Cena") não toca em `THREE` nem em `document`, para rodar em `node --test`.
+2. **Um mapa, uma fonte da verdade.** A grade de tiles (`buildMapRows`) gera malha, colisão, A* e linha de visão. Não crie geometria ou colisão paralela.
+3. **Contrato tolerante.** Cada lado valida o payload e ignora o que não conhece; `roundEnded` sai uma vez por round e o Cubit ignora `roundId` antigo.
+4. **Sem dependências de rede.** Three.js (r159, build clássica) é embarcado em `assets/webview/`; nada de CDN ou módulos ESM soltos.
+5. **Flutter no padrão do projeto.** Clean Architecture com Cubit + GetIt + GoRouter, imports absolutos, navegação só na View. Textos visíveis via l10n (`lib/l10n/arb/`, pt e en), incluindo os do HUD, que chegam ao JS por `setLabels`.
+6. **Original.** Nada de nomes, mapas, sons ou arte copiados de jogos existentes.
+
+## 6. Como verificar uma mudança
+
+O usuário faz o teste visual/funcional; não rode o app.
+
+```sh
+flutter analyze
+flutter test
+node --test test/webview/*.js
+```
+
+Infos `directives_ordering` pré-existentes em arquivos do template não são regressões.
+
+## 7. Fora do escopo (por enquanto)
+
+Multiplayer online, economia/loja de armas, vários mapas, granadas/utilitários, progressão/contas, anúncios e compras. Se o usuário pedir algo disso, é uma decisão nova: registre aqui depois de implementada.

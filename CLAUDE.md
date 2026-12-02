@@ -1,4 +1,8 @@
-# instructions-ia
+# isometric-cs
+
+> **Antes de qualquer modificação, leia [`docs/visao-do-projeto.md`](docs/visao-do-projeto.md).** Ele descreve o jogo (Flutter + Three.js em WebView, 5x5 com bomba), a divisão JS/Flutter, as regras e os princípios. Ele prevalece sobre o texto abaixo, que é uma semente herdada do repositório `instructions-ia`.
+
+# instructions-ia (semente herdada)
 
 Repositório central em Bash e Markdown que distribui skills e arquivos-semente de contexto para Claude Code, GitHub Copilot e Codex/Agents; não contém uma aplicação Flutter.
 
