@@ -16,7 +16,8 @@ vm.runInNewContext(
   src.slice(0, cut) +
     '\n;this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
-    ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS };',
+    ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
+    ' ensureStats, recordKill, rankSquad, killAgent };',
   sandbox,
 );
 const g = sandbox.g;
@@ -359,4 +360,42 @@ test('cada equipe tem os 5 agentes e o jogador fica com o escolhido', () => {
     const player = round.agents.find((a) => a.isPlayer);
     assert.equal(player.kind, pick || 'faisca');
   }
+});
+
+test('placar: abate +100, assistência +25, morte -20, ranking por esquadrão', () => {
+  const round = liveRound('attack');
+  const stats = g.ensureStats({}, round);
+  const [p, a1, a2] = round.agents.filter((a) => a.team === 'attack');
+  const [d1, d2] = round.agents.filter((a) => a.team === 'defense');
+  // a1 acerta d1, o jogador mata: abate do jogador, assistência do a1.
+  g.applyDamage(round, a1, d1);
+  d1.hp = 1;
+  g.applyDamage(round, p, d1);
+  // d2 morre pela bomba depois de levar tiro do a2: sem abate nem assistência.
+  g.applyDamage(round, a2, d2);
+  g.killAgent(round, d2, null);
+  for (const ev of round.events) if (ev.type === 'kill') g.recordKill(stats, round, ev);
+  const row = (a) => stats[a.squad + ':' + a.slot];
+  assert.deepEqual([row(p).k, row(p).a, row(p).score], [1, 0, 100]);
+  assert.deepEqual([row(a1).k, row(a1).a, row(a1).score], [0, 1, 25]);
+  assert.deepEqual([row(a2).a, row(a2).score], [0, 0]);
+  assert.deepEqual([row(d1).d, row(d1).score], [1, -20]);
+  assert.deepEqual([row(d2).d, row(d2).score], [1, -20]);
+  const allies = g.rankSquad(stats, 'ally');
+  assert.equal(allies.length, 5);
+  assert.ok(allies.every((r) => r.squad === 'ally'));
+  assert.equal(allies[0].isPlayer, true);
+  assert.equal(allies[1].slot, a1.slot);
+  assert.equal(g.rankSquad(stats, 'enemy').at(-1).score, -20);
+});
+
+test('escalação fixa na partida: mesmo nome e agente em todos os rounds e lados', () => {
+  const pick = (side, id) => {
+    const r = g.createRound(world, { id, playerSide: side, playerAgent: 'nevoa', rng: seeded(id) });
+    return Object.fromEntries(r.agents.map((a) => [a.squad + ':' + a.slot, a.name + '/' + a.kind]));
+  };
+  const first = pick('attack', 1);
+  assert.deepEqual(pick('attack', 5), first);
+  assert.deepEqual(pick('defense', 8), first);
+  assert.equal(first['ally:0'].endsWith('/nevoa'), true);
 });

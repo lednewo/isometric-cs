@@ -141,6 +141,15 @@ class _MatchViewState extends State<MatchView> {
       'bombPlanted': l10n.hudBombPlanted,
       'roundOver': l10n.hudRoundOver,
       'bombKill': l10n.hudBombKill,
+      'scoreTitle': l10n.hudScoreTitle,
+      'scoreAllies': l10n.hudScoreAllies,
+      'scoreEnemies': l10n.hudScoreEnemies,
+      'scorePlayer': l10n.hudScorePlayer,
+      'scoreCombat': l10n.hudScoreCombat,
+      'scoreKills': l10n.hudScoreKills,
+      'scoreDeaths': l10n.hudScoreDeaths,
+      'scoreAssists': l10n.hudScoreAssists,
+      'scoreButton': l10n.hudScoreButton,
     };
   }
 
@@ -155,6 +164,7 @@ class _MatchViewState extends State<MatchView> {
           _gateway.startRound(
             roundId: state.roundId,
             playerSide: state.playerSide,
+            matchRound: state.progress.currentRound,
             playerAgent: widget.playerAgent,
           ),
         ),

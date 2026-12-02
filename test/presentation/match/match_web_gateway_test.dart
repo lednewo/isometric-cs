@@ -31,12 +31,13 @@ void main() {
     await gateway.startRound(
       roundId: 1,
       playerSide: TeamSide.attack,
+      matchRound: 1,
       playerAgent: AgentKind.arpao,
     );
     verify(
       () => controller.runJavaScript(
-        'window.App?.startRound('
-        '{"roundId":1,"playerSide":"attack","playerAgent":"arpao"});',
+        'window.App?.startRound({"roundId":1,"playerSide":"attack",'
+        '"matchRound":1,"playerAgent":"arpao"});',
       ),
     ).called(1);
   });

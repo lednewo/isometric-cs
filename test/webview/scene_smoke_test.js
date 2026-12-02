@@ -20,6 +20,7 @@ function fakeElement() {
     childNodes: [],
     classList: { toggle() {} },
     addEventListener() {},
+    setAttribute(k, v) { el.attrs = Object.assign(el.attrs || {}, { [k]: String(v) }); },
     setPointerCapture() {},
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }),
     clientWidth: 800,
@@ -176,5 +177,30 @@ test('startRound aceita o agente do jogador e ignora agente inválido', () => {
   s.pump(100);
   assert.equal(s.run('round.agents.find((a) => a.isPlayer).kind'), 'arpao', 'mantém o último agente válido');
   assert.equal(s.run('agentModels.size'), 10);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('placar abre, lista os 10 jogadores e zera na partida nova', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 9, playerSide: 'attack', matchRound: 1 });
+  s.pump(10);
+  s.run(`(() => {
+    const killer = round.agents.find((a) => a.isPlayer);
+    const victim = round.agents.find((a) => a.team === 'defense');
+    victim.hitBy.push(round.agents[1].id);
+    killAgent(round, victim, killer.id);
+  })()`);
+  s.pump(5);
+  s.run('setScoreboard(true)');
+  const html = s.run("document.getElementById('hud-score').innerHTML");
+  assert.equal((html.match(/<tr class=/g) || []).length, 10);
+  assert.match(html, /SEU TIME[\s\S]*INIMIGOS/);
+  assert.match(html, /<tr class="me">[\s\S]*?<td class="pc">100<\/td><td>1<\/td><td>0<\/td><td>0<\/td>/);
+  assert.equal(s.run("document.getElementById('btn-score').attrs['aria-expanded']"), 'true');
+  // Round seguinte da mesma partida mantém; partida nova zera.
+  s.App.startRound({ roundId: 10, playerSide: 'attack', matchRound: 2 });
+  assert.equal(s.run("matchStats['ally:0'].k"), 1);
+  s.App.startRound({ roundId: 11, playerSide: 'attack', matchRound: 1 });
+  assert.equal(s.run("matchStats['ally:0'].k"), 0);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

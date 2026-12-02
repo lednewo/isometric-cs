@@ -15,7 +15,7 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 **App Flutter que hospeda uma cena Three.js numa WebView**, seguindo a receita de [`docs/guia-flutter-threejs-webview.md`](guia-flutter-threejs-webview.md):
 
 - **JS = mecanismo do round.** `assets/webview/game.js` é dono de tudo dentro de um round: mapa, movimento, colisão, tiro, vida, bots (A*, visão, reação), bomba, cronômetros, HUD do round e controles de toque. O loop quente nunca cruza a ponte.
-- **Modelos 3D dos agentes** ficam em `assets/webview/agent_models.js` (script clássico carregado antes do `game.js`, expõe `AgentModels`): **Faísca, Arpão, Aurora, Névoa e Ferrolho** (low-poly com sombreamento em 3 tons, contorno e animação de caminhada/respiração). Cada equipe tem um de cada; o agente do jogador vem em `startRound.playerAgent` (`faisca`, `arpao`, `aurora`, `nevoa`, `ferrolho`; padrão `faisca`, e no navegador também `?agente=`), e os bots ficam com os outros quatro, que giram a cada round. No Flutter, os ids ficam em `AgentKind` (`lib/domain/entities/`). A cor da equipe aparece num anel no chão. A animação é só visual: o `game.js` mede a velocidade pelo deslocamento do agente, sem mexer na simulação.
+- **Modelos 3D dos agentes** ficam em `assets/webview/agent_models.js` (script clássico carregado antes do `game.js`, expõe `AgentModels`): **Faísca, Arpão, Aurora, Névoa e Ferrolho** (low-poly com sombreamento em 3 tons, contorno e animação de caminhada/respiração). Cada equipe tem um de cada; o agente do jogador vem em `startRound.playerAgent` (`faisca`, `arpao`, `aurora`, `nevoa`, `ferrolho`; padrão `faisca`, e no navegador também `?agente=`), e os bots ficam com os outros quatro. A escalação é fixa na partida: cada bot tem o mesmo nome e agente em todos os rounds, mesmo depois da troca de lados (nomes por esquadrão em `SQUAD_NAMES`). No Flutter, os ids ficam em `AgentKind` (`lib/domain/entities/`). A cor da equipe aparece num anel no chão. A animação é só visual: o `game.js` mede a velocidade pelo deslocamento do agente, sem mexer na simulação.
 - **Seleção de agentes** fica em `assets/webview/selecao.html` (página própria, aberta pelo Flutter numa WebView). Ela só escolhe: avisa o Flutter por `AppBridge` com `ready` e `agentLocked {agent}`; quem decide a navegação é a `AgentSelectView`. A fonte Chakra Petch (SIL OFL) está embutida em `assets/webview/` e é usada também pelo menu Flutter (`pubspec.yaml`). Os textos da seleção (nomes, bios, habilidades) ainda são só em português.
 - **Flutter = política da partida.** Placar, troca de lados, prorrogação, menus, pausa, textos localizados e navegação. Entidade `MatchProgress` (`lib/domain/entities/`) + `MatchCubit` (`lib/presentation/match/view_model/`).
 
@@ -25,7 +25,7 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 
 | Sentido | Mensagem | Payload |
 |---|---|---|
-| Flutter → JS | `startRound` | `{roundId, playerSide, playerAgent?}` |
+| Flutter → JS | `startRound` | `{roundId, playerSide, matchRound?, playerAgent?}` |
 | Flutter → JS | `pause` / `resume` | — |
 | Flutter → JS | `setLabels` | `{chave: texto}` do HUD |
 | JS → Flutter | `ready` | — |
@@ -47,6 +47,8 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 - Ataque vence: elimina a defesa, ou a bomba explode. Defesa vence: elimina o ataque antes da bomba ser plantada, desarma, ou o tempo acaba sem bomba.
 - Bomba plantada + ataque todo morto → o round continua (defesa ainda precisa desarmar).
 - Uma arma única (pente 25, recarga 2 s), 100 de vida, sem economia/compra.
+- A explosão da bomba (raio `bombRadius` = 8,25 m) mata todos dentro do raio, das duas equipes.
+- **Placar de abates** (JS, HUD do round): ícone no topo abre K/D/A e pontos de combate da partida (abate +100, assistência +25, morte −20; `killScore`/`assistScore`/`deathScore`). Seu time em cima, o adversário embaixo, cada um ordenado por pontos. Assistência = acertou o alvo na mesma vida sem dar o abate; morte pela bomba não dá abate nem assistência. Os números somam os rounds e zeram quando `startRound.matchRound` é 1.
 
 Números ficam em `CONFIG`; ajuste de balanceamento se faz ali, não espalhado pelo código.
 

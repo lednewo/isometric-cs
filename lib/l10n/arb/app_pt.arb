@@ -194,5 +194,14 @@
     "hudReloading": "Recarregando",
     "hudBombPlanted": "Bomba plantada!",
     "hudRoundOver": "Fim do round",
-    "hudBombKill": "BOMBA"
+    "hudBombKill": "BOMBA",
+    "hudScoreTitle": "PLACAR",
+    "hudScoreAllies": "SEU TIME",
+    "hudScoreEnemies": "INIMIGOS",
+    "hudScorePlayer": "JOGADOR",
+    "hudScoreCombat": "PONTOS",
+    "hudScoreKills": "K",
+    "hudScoreDeaths": "D",
+    "hudScoreAssists": "A",
+    "hudScoreButton": "Placar"
 }

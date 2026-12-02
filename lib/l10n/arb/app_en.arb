@@ -546,5 +546,41 @@
     "hudBombKill": "BOMB",
     "@hudBombKill": {
         "description": "Isometric CS game text"
+    },
+    "hudScoreTitle": "SCOREBOARD",
+    "@hudScoreTitle": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreAllies": "YOUR TEAM",
+    "@hudScoreAllies": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreEnemies": "ENEMIES",
+    "@hudScoreEnemies": {
+        "description": "Isometric CS game text"
+    },
+    "hudScorePlayer": "PLAYER",
+    "@hudScorePlayer": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreCombat": "SCORE",
+    "@hudScoreCombat": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreKills": "K",
+    "@hudScoreKills": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreDeaths": "D",
+    "@hudScoreDeaths": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreAssists": "A",
+    "@hudScoreAssists": {
+        "description": "Isometric CS game text"
+    },
+    "hudScoreButton": "Scoreboard",
+    "@hudScoreButton": {
+        "description": "Isometric CS game text"
     }
 }

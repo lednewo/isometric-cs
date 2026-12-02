@@ -55,6 +55,32 @@
       .stick div { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px;
                    margin: -23px 0 0 -23px; border-radius: 50%; background: #ffffff55; }
       .stick.aim div { background: #ff6a5a88; }
+
+      /* Placar de abates (K/D/A e pontos de combate) */
+      #btn-score { width: 42px; height: 42px; border-radius: 10px; top: max(8px, env(safe-area-inset-top));
+                   right: calc(max(10px, env(safe-area-inset-right)) + 54px); background: #0008; border-color: #ffffff44; }
+      #btn-score[aria-expanded="true"] { background: #f26a21cc; border-color: #f26a21; }
+      #hud-score { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+                   background: #0009; pointer-events: auto; z-index: 5; touch-action: none; }
+      #hud-score .panel { width: min(600px, 94vw); max-height: 88vh; overflow: auto; background: #0e1116f2;
+                          border: 1px solid #2a303a; padding: 10px 14px 12px; }
+      #hud-score h2 { margin: 0 0 4px; font-size: 14px; letter-spacing: .24em; text-align: center; color: #9aa3af; }
+      #hud-score h3 { margin: 8px 0 2px; font-size: 12px; letter-spacing: .2em; }
+      #hud-score table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+      #hud-score th { font-size: 10px; letter-spacing: .14em; color: #6e7886; font-weight: 600; padding: 2px 6px; text-align: right; }
+      #hud-score td { padding: 4px 6px; text-align: right; border-top: 1px solid #ffffff12; }
+      #hud-score th.nm, #hud-score td.nm { text-align: left; width: 40%; }
+      #hud-score td.n { color: #6e7886; width: 18px; text-align: left; }
+      #hud-score td.pc, #hud-score th.pc { color: #eef1f4; font-weight: 700; }
+      #hud-score tr.me td { background: #ffe06622; }
+      #hud-score tr.me td.nm { color: #ffe066; font-weight: 700; }
+      #hud-score .ag { display: inline-block; min-width: 64px; padding: 2px 6px; font-size: 10px; font-weight: 700;
+                       letter-spacing: .1em; text-transform: uppercase; text-align: center; border-left: 3px solid; background: #ffffff0d; }
+      .ag-faisca { border-color: #ffd24a; color: #ffd24a; }
+      .ag-arpao { border-color: #3fd0c9; color: #3fd0c9; }
+      .ag-aurora { border-color: #8fd46a; color: #8fd46a; }
+      .ag-nevoa { border-color: #9cc8ff; color: #9cc8ff; }
+      .ag-ferrolho { border-color: #f26a21; color: #f26a21; }
     </style>
   </head>
   <body>
@@ -73,6 +99,11 @@
       <div class="hud" id="hud-ammo"></div>
       <div class="btn" id="btn-action"></div>
       <div class="btn" id="btn-reload">R</div>
+      <div class="btn" id="btn-score" role="button" aria-label="Placar" aria-expanded="false">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r=".6" fill="#fff"/><circle cx="7" cy="12" r=".6" fill="#fff"/><circle cx="7" cy="18" r=".6" fill="#fff"/></svg>
+      </div>
+      <div class="hud" id="hud-score"></div>
       <div class="stick" id="stick-move"><div></div></div>
       <div class="stick aim" id="stick-aim"><div></div></div>
     </main>

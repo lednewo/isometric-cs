@@ -41,15 +41,22 @@ const CONFIG = Object.freeze({
   moveSpreadBonus: 0.05,
   aimAssist: 0.16,
   intelTtl: 8,
+  // Pontos de combate (placar de abates).
+  killScore: 100,
+  assistScore: 25,
+  deathScore: -20,
 });
 
 const TEAMS = ['attack', 'defense'];
 // Os 5 agentes: cada equipe tem um de cada (o jogador escolhe o dele).
 const AGENT_KINDS = ['faisca', 'arpao', 'aurora', 'nevoa', 'ferrolho'];
-const BOT_NAMES = {
-  attack: ['Raposa', 'Lobo', 'Corvo', 'Tigre', 'Falcão'],
-  defense: ['Urso', 'Cobra', 'Gavião', 'Pantera', 'Touro'],
+// Nomes por esquadrão (o do jogador e o adversário), não por lado: assim cada
+// bot é o mesmo a partida inteira, mesmo depois da troca de lados.
+const SQUAD_NAMES = {
+  ally: ['Raposa', 'Lobo', 'Corvo', 'Tigre', 'Falcão'],
+  enemy: ['Urso', 'Cobra', 'Gavião', 'Pantera', 'Touro'],
 };
+const AGENT_NAMES = { faisca: 'Faísca', arpao: 'Arpão', aurora: 'Aurora', nevoa: 'Névoa', ferrolho: 'Ferrolho' };
 
 // ── Mapa ───────────────────────────────────────────────────────────
 // Uma grade de tiles é a única fonte da verdade: gera a malha, a colisão,
@@ -287,13 +294,18 @@ function pick(list, rng) {
   return list[Math.floor(rng() * list.length)];
 }
 
-function createAgent(id, team, tile, isPlayer, name, kind) {
+function createAgent(id, team, tile, isPlayer, name, kind, squad, slot) {
   return {
     id,
     team,
     name,
     kind,
     isPlayer,
+    // Identidade na partida (igual em todos os rounds): esquadrão + vaga.
+    squad,
+    slot,
+    // Quem já acertou este agente nesta vida (para as assistências).
+    hitBy: [],
     x: tile.x + 0.5,
     y: tile.y + 0.5,
     angle: Math.atan2(MAP_H / 2 - tile.y, MAP_W / 2 - tile.x),
@@ -314,13 +326,13 @@ function createAgent(id, team, tile, isPlayer, name, kind) {
 }
 
 /**
- * Agentes de uma equipe na ordem dos spawns: o escolhido pelo jogador vem
- * primeiro; os demais giram a cada round (sem usar o rng, para não mudar
- * a simulação).
+ * Agentes de um esquadrão por vaga: o escolhido pelo jogador vem primeiro; os
+ * demais seguem uma ordem fixa, então a escalação não muda durante a partida
+ * (sem usar o rng, para não mudar a simulação).
  */
-function teamKinds(first, roundId, teamIndex) {
+function teamKinds(first, squadIndex) {
   const k = AGENT_KINDS.length;
-  const shift = ((roundId || 0) + teamIndex * 2) % k;
+  const shift = (squadIndex * 2) % k;
   const rotated = AGENT_KINDS.map((_, i) => AGENT_KINDS[(i + shift) % k]);
   if (!first) return rotated;
   return [first, ...rotated.filter((kind) => kind !== first)];
@@ -334,14 +346,17 @@ function createRound(world, options) {
   const rng = options.rng || Math.random;
   const agents = [];
   const playerAgent = AGENT_KINDS.includes(options.playerAgent) ? options.playerAgent : AGENT_KINDS[0];
-  TEAMS.forEach((team, teamIndex) => {
+  TEAMS.forEach((team) => {
     const tiles = shuffle(world.spawns[team], rng).slice(0, 5);
-    const names = BOT_NAMES[team];
-    const kinds = teamKinds(team === options.playerSide ? playerAgent : null, options.id, teamIndex);
+    // Esquadrão do jogador = o lado dele; playerSide null (testes) = ataque.
+    const squad = team === (options.playerSide || 'attack') ? 'ally' : 'enemy';
+    const names = SQUAD_NAMES[squad];
+    const kinds = teamKinds(team === options.playerSide ? playerAgent : null, squad === 'ally' ? 0 : 1);
     tiles.forEach((tile, i) => {
       // playerSide null = só bots (testes e simulação).
       const isPlayer = team === options.playerSide && i === 0;
-      agents.push(createAgent(agents.length, team, tile, isPlayer, isPlayer ? options.playerName || 'Você' : names[i], kinds[i]));
+      const name = isPlayer ? options.playerName || 'Você' : names[i];
+      agents.push(createAgent(agents.length, team, tile, isPlayer, name, kinds[i], squad, i));
     });
   });
   const plan = rng() < 0.5 ? 'A' : 'B';
@@ -411,6 +426,7 @@ function actionFor(world, round, a) {
 function applyDamage(round, shooter, target) {
   if (!target.alive) return;
   target.hp -= CONFIG.damage;
+  if (!target.hitBy.includes(shooter.id)) target.hitBy.push(shooter.id);
   if (target.bot && target.bot.targetId == null) {
     target.angle = Math.atan2(shooter.y - target.y, shooter.x - target.x);
     target.bot.think = 0;
@@ -435,7 +451,57 @@ function killAgent(round, target, killerId) {
     bomb.y = target.y;
     bomb.plantProgress = 0;
   }
-  round.events.push({ type: 'kill', killerId, victimId: target.id });
+  // Assistência: quem acertou o alvo nesta vida, sem ser quem matou nem aliado dele.
+  // Morte pela bomba não dá assistência.
+  const assistIds = killerId == null ? []
+    : target.hitBy.filter((id) => id !== killerId && round.agents[id].team !== target.team);
+  target.hitBy = [];
+  round.events.push({ type: 'kill', killerId, victimId: target.id, assistIds });
+}
+
+// ── Placar de abates (K/D/A e pontos de combate da partida) ───────
+// As estatísticas somam os rounds; a chave é esquadrão + vaga, que não muda
+// na partida. Sem DOM: testável em node.
+
+function statKey(a) {
+  return a.squad + ':' + a.slot;
+}
+
+/** Garante uma linha para cada agente do round e atualiza nome e agente. */
+function ensureStats(stats, round) {
+  for (const a of round.agents) {
+    const key = statKey(a);
+    const row = stats[key] || (stats[key] = { squad: a.squad, slot: a.slot, k: 0, d: 0, a: 0, score: 0 });
+    row.name = a.name;
+    row.kind = a.kind;
+    row.isPlayer = a.isPlayer;
+  }
+  return stats;
+}
+
+/** Soma um evento `kill` do round: +100 abate, +25 assistência, -20 morte. */
+function recordKill(stats, round, ev) {
+  const row = (id) => stats[statKey(round.agents[id])];
+  const victim = row(ev.victimId);
+  victim.d += 1;
+  victim.score += CONFIG.deathScore;
+  if (ev.killerId != null) {
+    const killer = row(ev.killerId);
+    killer.k += 1;
+    killer.score += CONFIG.killScore;
+  }
+  for (const id of ev.assistIds || []) {
+    const helper = row(id);
+    helper.a += 1;
+    helper.score += CONFIG.assistScore;
+  }
+}
+
+/** Linhas de um esquadrão, da maior pontuação de combate para a menor. */
+function rankSquad(stats, squad) {
+  return Object.values(stats)
+    .filter((r) => r.squad === squad)
+    .sort((x, y) => y.score - x.score || y.k - x.k || x.d - y.d || x.slot - y.slot);
 }
 
 function startReload(a) {
@@ -831,6 +897,8 @@ let playerRing = null;
 const agentModels = new Map(); // 'equipe:agente' → modelo 3D (agent_models.js)
 const teamRings = [];
 let chosenAgent = AGENT_KINDS[0]; // agente do jogador (startRound.playerAgent)
+let matchStats = {}; // K/D/A e pontos de combate da partida (zera no round 1)
+let scoreOpen = false;
 const raycaster = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null;
 const groundPlane = typeof THREE !== 'undefined' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) : null;
 
@@ -852,6 +920,15 @@ const labels = {
   bombPlanted: 'Bomba plantada!',
   roundOver: 'Fim do round',
   bombKill: 'BOMBA',
+  scoreTitle: 'PLACAR',
+  scoreAllies: 'SEU TIME',
+  scoreEnemies: 'INIMIGOS',
+  scorePlayer: 'JOGADOR',
+  scoreCombat: 'PONTOS',
+  scoreKills: 'K',
+  scoreDeaths: 'D',
+  scoreAssists: 'A',
+  scoreButton: 'Placar',
 };
 
 const input = {
@@ -1091,6 +1168,8 @@ function initializeScene() {
   hud.reload = document.getElementById('btn-reload');
   hud.stickMove = document.getElementById('stick-move');
   hud.stickAim = document.getElementById('stick-aim');
+  hud.scoreBtn = document.getElementById('btn-score');
+  hud.score = document.getElementById('hud-score');
   for (const team of TEAMS) {
     hud['alive-' + team].innerHTML = '<span></span>'.repeat(5);
   }
@@ -1177,6 +1256,8 @@ function drainEvents() {
     if (ev.type === 'shot') {
       spawnTracer(ev);
     } else if (ev.type === 'kill') {
+      recordKill(matchStats, round, ev);
+      if (scoreOpen) renderScoreboard();
       const killer = ev.killerId == null ? null : round.agents[ev.killerId];
       const victim = round.agents[ev.victimId];
       pushFeed(killer, victim);
@@ -1190,6 +1271,39 @@ function drainEvents() {
       flashBanner(labels.roundOver + ' — ' + ev.winner + ' (' + ev.reason + ')', 3000);
     }
   }
+}
+
+function setScoreboard(open) {
+  scoreOpen = open;
+  hud.score.style.display = open ? 'flex' : 'none';
+  hud.scoreBtn.setAttribute('aria-expanded', String(open));
+  if (open) renderScoreboard();
+}
+
+const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Desenha o placar: seu time em cima, o adversário embaixo, cada um por pontos. */
+function renderScoreboard() {
+  if (!round) return;
+  const allySide = round.playerSide || 'attack';
+  const color = (team) => (team === 'attack' ? '#f0a040' : '#4aa8ff');
+  const table = (squad, title, team) => {
+    const rows = rankSquad(matchStats, squad).map((r, i) => `
+      <tr class="${r.isPlayer ? 'me' : ''}">
+        <td class="n">${i + 1}</td>
+        <td><span class="ag ag-${escapeHtml(r.kind)}">${escapeHtml(AGENT_NAMES[r.kind] || r.kind)}</span></td>
+        <td class="nm">${escapeHtml(r.name)}</td>
+        <td class="pc">${r.score}</td><td>${r.k}</td><td>${r.d}</td><td>${r.a}</td>
+      </tr>`).join('');
+    return `<section><h3 style="color:${color(team)}">${escapeHtml(title)}</h3><table>
+      <thead><tr><th></th><th></th><th class="nm">${escapeHtml(labels.scorePlayer)}</th>
+      <th class="pc">${escapeHtml(labels.scoreCombat)}</th><th>${escapeHtml(labels.scoreKills)}</th>
+      <th>${escapeHtml(labels.scoreDeaths)}</th><th>${escapeHtml(labels.scoreAssists)}</th></tr></thead>
+      <tbody>${rows}</tbody></table></section>`;
+  };
+  hud.score.innerHTML = `<div class="panel"><h2>${escapeHtml(labels.scoreTitle)}</h2>` +
+    table('ally', labels.scoreAllies, allySide) +
+    table('enemy', labels.scoreEnemies, allySide === 'attack' ? 'defense' : 'attack') + '</div>';
 }
 
 function pushFeed(killer, victim) {
@@ -1387,12 +1501,19 @@ function bindInput() {
   };
   hold(hud.action, () => { input.action = true; }, () => { input.action = false; });
   hold(hud.reload, () => { input.reload = true; }, () => {});
+  // Placar: toque no ícone abre/fecha; toque no painel fecha. Tab no teclado.
+  hold(hud.scoreBtn, () => setScoreboard(!scoreOpen), () => {});
+  hud.score.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); setScoreboard(false); });
 
   window.addEventListener('keydown', (e) => {
     input.keys.add(e.code);
     if (e.code === 'KeyR') input.reload = true;
+    if (e.code === 'Tab') { e.preventDefault(); setScoreboard(true); }
   });
-  window.addEventListener('keyup', (e) => input.keys.delete(e.code));
+  window.addEventListener('keyup', (e) => {
+    input.keys.delete(e.code);
+    if (e.code === 'Tab') setScoreboard(false);
+  });
   window.addEventListener('blur', clearInput);
 }
 
@@ -1497,6 +1618,11 @@ function startRound(payload) {
   if (AGENT_KINDS.includes(payload.playerAgent)) chosenAgent = payload.playerAgent;
   clearTimeout(standaloneTimer);
   round = createRound(world, { id, playerSide: side, playerAgent: chosenAgent, rng: Math.random, playerName: labels.you });
+  // Partida nova (round 1 da partida, ou id 1 fora do app): zera o placar.
+  const matchRound = payload.matchRound;
+  if (matchRound === 1 || (!Number.isInteger(matchRound) && id === 1)) matchStats = {};
+  ensureStats(matchStats, round);
+  if (scoreOpen) renderScoreboard();
   for (const model of agentModels.values()) delete model.userData.prev;
   for (const t of tracers) { t.userData.life = 0; t.material.opacity = 0; }
   explosionMesh.userData.life = 0;
@@ -1528,6 +1654,8 @@ function setLabels(payload) {
   for (const key of Object.keys(labels)) {
     if (typeof payload[key] === 'string') labels[key] = payload[key];
   }
+  if (hud.scoreBtn) hud.scoreBtn.setAttribute('aria-label', labels.scoreButton);
+  if (scoreOpen) renderScoreboard();
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);
 }
 
