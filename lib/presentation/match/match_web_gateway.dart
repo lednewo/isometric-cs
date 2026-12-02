@@ -12,7 +12,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// | Sentido      | Nome         | Payload                              |
 /// |--------------|--------------|--------------------------------------|
 /// | Flutter → JS | `startRound` | `{roundId, playerSide, matchRound?,` |
-/// |              |              | `playerAgent?}`                      |
+/// |              |              | `playerAgent?, map?}` (map: porto,   |
+/// |              |              | canal ou refinaria; sem = sorteio)   |
 /// | Flutter → JS | `startTraining` | `{playerAgent?}` (Estande de Treino) |
 /// | Flutter → JS | `pause`      | —                                    |
 /// | Flutter → JS | `resume`     | —                                    |

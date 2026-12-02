@@ -512,9 +512,14 @@
             }
         }
     },
-    "hudObjectiveDefense": "Defend sites A and B",
+    "hudObjectiveDefense": "Defend sites {sites}",
     "@hudObjectiveDefense": {
-        "description": "Isometric CS game text"
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "sites": {
+                "type": "String"
+            }
+        }
     },
     "hudObjectiveDefuse": "Bomb on site {site}: defuse it!",
     "@hudObjectiveDefuse": {

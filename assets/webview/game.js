@@ -43,6 +43,9 @@ const CONFIG = Object.freeze({
   // Som: atravessa paredes. Um passo a cada `stepDistance` andados.
   stepDistance: 1.4,
   stepHearRange: 9,
+  // Portal (mapa Canal): raio de entrada e espera até poder usar de novo.
+  portalRadius: 0.45,
+  portalCooldown: 2,
   shotHearRange: 15, // padrão; cada arma tem o seu alcance de som (WEAPONS.sound)
   // Andar devagar (Shift / botão ANDAR): sem som de passo, mais lento e
   // com só uma parte da imprecisão por movimento.
@@ -116,17 +119,29 @@ const ARMORS = Object.freeze({
 const DEFAULT_WEAPON = 'sparrow';
 const weaponOf = (a) => WEAPONS[a.weapon] || WEAPONS[DEFAULT_WEAPON];
 
-// ── Mapa ───────────────────────────────────────────────────────────
+// ── Mapas ──────────────────────────────────────────────────────────
 // Uma grade de tiles é a única fonte da verdade: gera a malha, a colisão,
-// o A* e a linha de visão. Tema: porto industrial.
+// o A* e a linha de visão. Tema: porto industrial. Três mapas, sorteados
+// no começo de cada partida (`MAPS`).
 // Sólidos (bloqueiam passagem, tiro e visão): '#' prédio, 'x' caixa,
 // 'o' barril, 'n' contêiner.
 // Chão: '.' concreto, ',' asfalto, '=' chapa de aço, '~' terra,
-// 'A'/'B' bomb sites, 'T' spawn do ataque, 'C' spawn da defesa.
+// 'A'/'B'/'C' bomb sites, 'T' spawn do ataque, 'D' spawn da defesa,
+// 'P' portal (par de tiles; teleporta só o ataque).
 const SOLID_TILES = '#xon';
-const FLOOR_TILES = '.,=~ABTC';
+const FLOOR_TILES = '.,=~ABCTDP';
+const SITE_TILES = 'ABC';
 const MAP_W = 48;
 const MAP_H = 32;
+
+function mapGrid() {
+  const g = Array.from({ length: MAP_H }, () => Array(MAP_W).fill('#'));
+  const rect = (x, y, w, h, c = '.') => {
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) g[yy][xx] = c;
+  };
+  const put = (c, list) => list.forEach(([x, y]) => { g[y][x] = c; });
+  return { g, rect, put };
+}
 
 const DEFENSE_HOLDS = Object.freeze({
   A: [{ x: 5, y: 10 }, { x: 12, y: 7 }],
@@ -134,15 +149,12 @@ const DEFENSE_HOLDS = Object.freeze({
   mid: [{ x: 18, y: 9 }],
 });
 
+/** Porto: 2 sites e um meio (praça) com acesso aos dois. */
 function buildMapRows() {
-  const g = Array.from({ length: MAP_H }, () => Array(MAP_W).fill('#'));
-  const rect = (x, y, w, h, c = '.') => {
-    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) g[yy][xx] = c;
-  };
-  const put = (c, list) => list.forEach(([x, y]) => { g[y][x] = c; });
+  const { g, rect, put } = mapGrid();
   // Portaria (spawn da defesa) e cais norte, que liga A ↔ portaria ↔ B.
   rect(20, 2, 8, 4);
-  rect(21, 2, 6, 2, 'C');
+  rect(21, 2, 6, 2, 'D');
   rect(13, 3, 22, 2);
   // Site A: pátio de contêineres (asfalto). Site B: armazém (chapa de aço).
   rect(3, 3, 11, 9, ',');
@@ -178,14 +190,161 @@ function buildMapRows() {
 }
 
 // Campo de força da fase de compra: fecha as saídas do lado da defesa para o
-// meio (long do A, short do A, janela do meio e acesso ao B). Na fase de
-// compra a defesa já anda até os sites; o ataque espera no spawn.
+// meio. Na fase de compra a defesa já anda até os sites; o ataque espera no
+// spawn. Segmentos horizontais: tiles x1..x2 da linha y.
 const DEFENSE_BARRIER = Object.freeze([
   { x1: 4, x2: 6, y: 12 },
   { x1: 14, x2: 15, y: 12 },
   { x1: 18, x2: 19, y: 11 },
   { x1: 38, x2: 40, y: 12 },
 ]);
+
+/**
+ * Canal: 2 sites e SEM meio. Cada site tem a sua rota (oeste → A, leste → B)
+ * e o único atalho entre as rotas é o par de portais, que só o ataque usa.
+ * A defesa gira pela passarela norte, atrás dos sites.
+ */
+function buildCanalRows() {
+  const { g, rect, put } = mapGrid();
+  // Eclusa (spawn da defesa) e passarela norte ligando A ↔ eclusa ↔ B.
+  rect(20, 2, 8, 4);
+  rect(21, 2, 6, 2, 'D');
+  rect(14, 4, 20, 2);
+  // Site A (noroeste, asfalto) e B (nordeste, chapa).
+  rect(3, 3, 12, 10, ',');
+  rect(4, 4, 9, 7, 'A');
+  rect(33, 3, 12, 10, '=');
+  rect(35, 4, 9, 7, 'B');
+  // Garagem (spawn do ataque).
+  rect(19, 25, 10, 5, ',');
+  rect(20, 27, 8, 2, 'T');
+  // Rota oeste: margem de terra, casa de bombas e duas entradas do A.
+  rect(6, 27, 13, 2, '~');
+  rect(6, 13, 3, 16, '~');
+  rect(4, 17, 7, 5);
+  rect(11, 19, 4, 2);
+  rect(13, 13, 2, 8);
+  // Rota leste: galpão de chapa e duas entradas do B.
+  rect(29, 27, 13, 2, '=');
+  rect(39, 13, 3, 16, '=');
+  rect(37, 17, 7, 5);
+  rect(33, 19, 4, 2);
+  rect(33, 13, 2, 8);
+  // Portais nas salas das duas rotas.
+  put('P', [[7, 19], [40, 19]]);
+  put('x', [[5, 5], [11, 9], [12, 9], [36, 9], [37, 9], [42, 5], [5, 17], [42, 17], [14, 27], [33, 27]]);
+  put('n', [[8, 7], [9, 7], [38, 7], [39, 7]]);
+  put('o', [[16, 4], [31, 5], [7, 24], [40, 23], [4, 21], [43, 21], [13, 15], [34, 15], [20, 25], [27, 25]]);
+  return g.map((row) => row.join(''));
+}
+
+/**
+ * Refinaria: 3 sites. A (oeste), B (leste) e C (norte, colado na sala de
+ * controle da defesa); um meio (pátio) dá acesso ao A, ao B e à sala.
+ */
+function buildRefinariaRows() {
+  const { g, rect, put } = mapGrid();
+  // Site C (norte) e sala de controle (spawn da defesa) logo abaixo.
+  rect(16, 2, 16, 6);
+  rect(18, 3, 12, 4, 'C');
+  rect(22, 8, 4, 2);
+  rect(20, 10, 8, 4);
+  rect(21, 11, 6, 2, 'D');
+  // Site A (oeste) e B (leste), ligados ao C pelo norte e à sala de controle.
+  rect(3, 6, 11, 10, ',');
+  rect(4, 7, 8, 7, 'A');
+  rect(34, 6, 11, 10, '=');
+  rect(36, 7, 8, 7, 'B');
+  rect(12, 4, 4, 3, ',');
+  rect(32, 4, 4, 3, '=');
+  rect(14, 11, 6, 2);
+  rect(28, 11, 6, 2);
+  // Garagem (spawn do ataque) e meio: corredor, pátio e ligações.
+  rect(19, 26, 10, 4, ',');
+  rect(20, 27, 8, 2, 'T');
+  rect(22, 18, 4, 8);
+  rect(17, 16, 14, 3, ',');
+  rect(10, 16, 7, 2, ',');
+  rect(31, 16, 7, 2, '=');
+  rect(23, 14, 2, 2);
+  // Rotas laterais.
+  rect(5, 27, 14, 2, '~');
+  rect(5, 16, 3, 13, '~');
+  rect(29, 27, 14, 2, '=');
+  rect(40, 16, 3, 13, '=');
+  put('x', [[6, 8], [10, 12], [37, 12], [41, 8], [18, 17], [29, 17], [22, 4], [25, 5], [6, 22], [41, 22]]);
+  put('n', [[8, 10], [9, 10], [38, 10], [39, 10]]);
+  put('o', [[16, 5], [31, 5], [12, 14], [35, 17], [22, 21], [25, 24], [14, 28], [33, 27], [19, 26], [28, 26]]);
+  return g.map((row) => row.join(''));
+}
+
+/**
+ * Os mapas da partida. Cada um: grade (`rows`), pontos de defesa por papel
+ * (`holds`), papéis dos 5 bots da defesa (`roles`, sorteados no round),
+ * campo de força (`barrier`), para onde bot parado olha (`watch`) e setas
+ * pintadas no chão (`arrows`: [x, y, ângulo, site]).
+ */
+const MAPS = Object.freeze({
+  porto: Object.freeze({
+    id: 'porto', name: 'Porto', rows: buildMapRows,
+    holds: DEFENSE_HOLDS,
+    roles: ['A', 'A', 'B', 'B', 'mid'],
+    barrier: DEFENSE_BARRIER,
+    watch: { attack: { x: 24, y: 3 }, defense: { x: 24, y: 28 } },
+    arrows: [
+      [19.6, 14.6, Math.PI, 'A'], [28.4, 14.2, 0, 'B'],
+      [21.2, 26.2, Math.PI, 'A'], [26.6, 26.2, 0, 'B'],
+      [15.0, 4.3, Math.PI, 'A'], [33.0, 3.8, 0, 'B'],
+      [5.5, 25.0, -Math.PI / 2, 'A'], [41.5, 23.4, -Math.PI / 2, 'B'],
+    ],
+  }),
+  canal: Object.freeze({
+    id: 'canal', name: 'Canal', rows: buildCanalRows,
+    holds: Object.freeze({
+      A: [{ x: 7, y: 12 }, { x: 13, y: 11 }],
+      B: [{ x: 40, y: 12 }, { x: 34, y: 11 }],
+      rot: [{ x: 24, y: 5 }],
+    }),
+    roles: ['A', 'A', 'B', 'B', 'rot'],
+    barrier: Object.freeze([
+      { x1: 6, x2: 8, y: 13 }, { x1: 13, x2: 14, y: 13 },
+      { x1: 39, x2: 41, y: 13 }, { x1: 33, x2: 34, y: 13 },
+    ]),
+    watch: { attack: { x: 24, y: 4 }, defense: { x: 24, y: 28 } },
+    arrows: [
+      [20.6, 26.0, Math.PI, 'A'], [27.4, 26.0, 0, 'B'],
+      [7.5, 15.0, -Math.PI / 2, 'A'], [40.5, 15.0, -Math.PI / 2, 'B'],
+      [18.0, 5.0, Math.PI, 'A'], [29.0, 5.0, 0, 'B'],
+    ],
+  }),
+  refinaria: Object.freeze({
+    id: 'refinaria', name: 'Refinaria', rows: buildRefinariaRows,
+    holds: Object.freeze({
+      A: [{ x: 6, y: 14 }, { x: 12, y: 13 }],
+      B: [{ x: 41, y: 14 }, { x: 35, y: 13 }],
+      C: [{ x: 24, y: 7 }],
+    }),
+    roles: ['A', 'A', 'B', 'B', 'C'],
+    barrier: Object.freeze([
+      { x1: 5, x2: 7, y: 16 }, { x1: 10, x2: 13, y: 16 },
+      { x1: 40, x2: 42, y: 16 }, { x1: 34, x2: 37, y: 16 },
+      { x1: 23, x2: 24, y: 14 },
+    ]),
+    watch: { attack: { x: 24, y: 6 }, defense: { x: 24, y: 27 } },
+    arrows: [
+      [20.6, 26.3, Math.PI, 'A'], [27.4, 26.3, 0, 'B'],
+      [19.5, 16.6, Math.PI, 'A'], [28.5, 16.6, 0, 'B'], [24.0, 15.0, -Math.PI / 2, 'C'],
+      [6.5, 20.0, -Math.PI / 2, 'A'], [41.5, 20.0, -Math.PI / 2, 'B'],
+    ],
+  }),
+});
+const MAP_IDS = Object.freeze(Object.keys(MAPS));
+
+// Estande de Treino: sem sites, sem campo de força.
+const TRAINING_MAP = Object.freeze({
+  id: 'treino', name: 'Estande', rows: null, holds: {}, roles: [], barrier: [],
+  watch: { attack: { x: 24, y: 3 }, defense: { x: 24, y: 28 } }, arrows: [],
+});
 
 // ── Estande de Treino ──────────────────────────────────────────────
 // Sala grande aberta com algumas coberturas; bonecos parados a várias
@@ -273,27 +432,36 @@ function updateDummies(round) {
   }
 }
 
-function createWorld(rows) {
+/** Mundo a partir da grade. `map`: definição de `MAPS` (padrão: Porto). */
+function createWorld(rows, map = MAPS.porto) {
   const height = rows.length;
   const width = rows[0].length;
   const solid = new Uint8Array(width * height);
-  const sites = { A: [], B: [] };
+  const sites = {};
   const spawns = { attack: [], defense: [] };
+  const portalTiles = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const c = rows[y][x];
       if (SOLID_TILES.includes(c)) solid[y * width + x] = 1;
-      if (c === 'A' || c === 'B') sites[c].push({ x, y });
+      if (SITE_TILES.includes(c)) (sites[c] || (sites[c] = [])).push({ x, y });
       if (c === 'T') spawns.attack.push({ x, y });
-      if (c === 'C') spawns.defense.push({ x, y });
+      if (c === 'D') spawns.defense.push({ x, y });
+      if (c === 'P') portalTiles.push({ x, y });
     }
   }
+  // Portais em pares, na ordem da grade (o mapa traz 0 ou 2).
+  const portals = [];
+  for (let i = 0; i + 1 < portalTiles.length; i += 2) portals.push([portalTiles[i], portalTiles[i + 1]]);
   const barrier = new Uint8Array(width * height);
-  for (const seg of DEFENSE_BARRIER) {
+  for (const seg of map.barrier) {
     for (let x = seg.x1; x <= seg.x2; x++) barrier[seg.y * width + x] = 1;
   }
   // barrierOn: o campo de força bloqueia o movimento (só na fase de compra).
-  return { rows, width, height, solid, sites, spawns, barrier, barrierOn: false };
+  return {
+    rows, width, height, solid, sites, siteNames: Object.keys(sites).sort(), spawns, portals,
+    map, barrier, barrierOn: false,
+  };
 }
 
 function isBarrierTile(world, tx, ty) {
@@ -322,7 +490,7 @@ function siteAt(world, x, y) {
   const ty = Math.floor(y);
   if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) return null;
   const c = world.rows[ty][tx];
-  return c === 'A' || c === 'B' ? c : null;
+  return SITE_TILES.includes(c) ? c : null;
 }
 
 // ── Geometria ──────────────────────────────────────────────────────
@@ -400,7 +568,11 @@ function rotateToward(from, to, maxStep) {
 }
 
 // ── A* em grade (8 direções, sem cortar quina) ─────────────────────
-function findPath(world, sx, sy, gx, gy) {
+/**
+ * A* em grade. `portals` (opcional, pares de tiles): cada ponta liga à
+ * outra com custo 1 — só o ataque passa a caminhar por eles.
+ */
+function findPath(world, sx, sy, gx, gy, portals) {
   const w = world.width;
   const start = sy * w + sx;
   const goal = gy * w + gx;
@@ -410,7 +582,10 @@ function findPath(world, sx, sy, gx, gy) {
   const came = new Int32Array(w * world.height).fill(-1);
   const closed = new Uint8Array(w * world.height);
   const heap = [];
+  const jump = new Map();
+  if (portals) for (const [p, q] of portals) { jump.set(p.y * w + p.x, q.y * w + q.x); jump.set(q.y * w + q.x, p.y * w + p.x); }
   const h = (i) => {
+    if (jump.size) return 0; // com atalho a heurística deixaria de ser admissível
     const dx = Math.abs((i % w) - gx);
     const dy = Math.abs(Math.floor(i / w) - gy);
     return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
@@ -453,6 +628,12 @@ function findPath(world, sx, sy, gx, gy) {
     closed[cur] = 1;
     const cx = cur % w;
     const cy = Math.floor(cur / w);
+    const far = jump.get(cur);
+    if (far != null && g[cur] + 1 < g[far]) {
+      g[far] = g[cur] + 1;
+      came[far] = cur;
+      push(far, g[far] + h(far));
+    }
     for (let oy = -1; oy <= 1; oy++) {
       for (let ox = -1; ox <= 1; ox++) {
         if (!ox && !oy) continue;
@@ -578,12 +759,14 @@ function createRound(world, options) {
       agents.push(createAgent(agents.length, team, tile, isPlayer, name, kinds[i], squad, i, loadout));
     });
   });
-  const plan = rng() < 0.5 ? 'A' : 'B';
+  const siteNames = world.siteNames;
+  const plan = siteNames[Math.min(siteNames.length - 1, Math.floor(rng() * siteNames.length))];
   const attackers = agents.filter((a) => a.team === 'attack');
   pick(attackers, rng); // mantém a sequência do rng (antes sorteava o portador)
 
-  const roles = shuffle(['A', 'A', 'B', 'B', 'mid'], rng);
-  const holdsTaken = { A: 0, B: 0, mid: 0 };
+  const holds = world.map.holds;
+  const roles = shuffle(world.map.roles, rng);
+  const holdsTaken = {};
   agents.forEach((a) => {
     if (!a.bot) return;
     if (a.team === 'attack') {
@@ -591,7 +774,9 @@ function createRound(world, options) {
     } else {
       const role = roles[a.id - 5];
       a.bot.role = role;
-      a.bot.hold = DEFENSE_HOLDS[role][holdsTaken[role]++ % DEFENSE_HOLDS[role].length];
+      const taken = holdsTaken[role] || 0;
+      holdsTaken[role] = taken + 1;
+      a.bot.hold = holds[role][taken % holds[role].length];
     }
     a.bot.think = rng() * 0.15;
   });
@@ -1664,7 +1849,7 @@ function setBotGoal(world, a, goal) {
   if (key === b.goalKey && b.path) return;
   const st = tileOf(a);
   b.goalKey = key;
-  b.path = findPath(world, st.x, st.y, gt.x, gt.y) || [];
+  b.path = findPath(world, st.x, st.y, gt.x, gt.y, a.team === 'attack' ? world.portals : null) || [];
   b.pathIdx = 0;
   b.stuck = 0;
 }
@@ -1712,21 +1897,19 @@ function chooseBotGoal(world, round, a, rng) {
     if (!b.guardGoal) b.guardGoal = guardSpot(world, bomb, rng);
     return b.guardGoal;
   }
-  // Zona fixa: 2 no A, 2 no B e 1 no meio (papéis sorteados no round).
+  // Zona fixa do papel sorteado no round (`roles` do mapa).
   return { x: b.hold.x + 0.5, y: b.hold.y + 0.5 };
 }
 
-// Para onde um bot parado olha: o lado de onde o inimigo costuma vir.
-const WATCH_POINTS = Object.freeze({ attack: { x: 24, y: 3 }, defense: { x: 24, y: 28 } });
 
 function followPath(world, round, a, dt) {
   const b = a.bot;
   a.moving = false;
   if (!b.path || b.pathIdx >= b.path.length) {
     // Parado: olha para o último som inimigo que ouviu; senão, para o
-    // lado de onde o inimigo costuma vir.
+    // lado de onde o inimigo costuma vir (`watch` do mapa).
     const heard = b.heard && round.elapsed - b.heard.t < CONFIG.botHearMemory ? b.heard : null;
-    const w = heard || WATCH_POINTS[a.team];
+    const w = heard || world.map.watch[a.team];
     a.angle = rotateToward(a.angle, Math.atan2(w.y - a.y, w.x - a.x), CONFIG.botTurnRate * (heard ? 0.8 : 0.3) * dt);
     return;
   }
@@ -1985,10 +2168,45 @@ function stepRound(world, round, dt, input, rng) {
   }
   botsHear(world, round, soundFrom);
   separateAgents(world, round);
+  usePortals(world, round);
   updateAbilities(world, round, dt, rng);
   if (round.mode === 'training') updateDummies(round);
   updateBomb(world, round, dt);
   checkRoundEnd(round);
+}
+
+/**
+ * Portais (Canal): atacante vivo que pisa numa ponta sai na outra. Para usar
+ * de novo, precisa sair de cima do portal e esperar `portalCooldown`.
+ */
+function usePortals(world, round) {
+  if (!world.portals || !world.portals.length) return;
+  const r = CONFIG.portalRadius;
+  for (const a of round.agents) {
+    if (!a.alive || a.team !== 'attack' || a.kind === 'dummy') continue;
+    if (a.portalLock) {
+      if (Math.hypot(a.x - a.portalLock.x, a.y - a.portalLock.y) > r + 0.35) a.portalLock = null;
+      else continue;
+    }
+    if (a.portalReady > round.elapsed) continue;
+    for (const pair of world.portals) {
+      for (let k = 0; k < 2; k++) {
+        const from = pair[k];
+        const to = pair[1 - k];
+        if (Math.hypot(a.x - (from.x + 0.5), a.y - (from.y + 0.5)) > r) continue;
+        const x0 = a.x;
+        const y0 = a.y;
+        a.x = to.x + 0.5;
+        a.y = to.y + 0.5;
+        a.portalLock = { x: a.x, y: a.y };
+        a.portalReady = round.elapsed + CONFIG.portalCooldown;
+        if (a.bot) { a.bot.path = null; a.bot.goalKey = null; a.bot.think = 0; }
+        round.events.push({ type: 'portal', id: a.id, team: a.team, x0, y0, x1: a.x, y1: a.y });
+        break;
+      }
+      if (a.portalLock) break;
+    }
+  }
 }
 
 /** Converte um vetor de tela (x→direita, y→baixo) em vetor do mundo isométrico. */
@@ -2015,7 +2233,7 @@ const agentMeshes = [];
 const tracers = [];
 let bombMesh = null;
 let explosionMesh = null;
-// Campo de força da fase de compra (DEFENSE_BARRIER) e os efeitos de toque.
+// Campo de força da fase de compra (`barrier` do mapa) e os efeitos de toque.
 let barrierGroup = null;
 const barrierSegs = [];
 const barrierFx = [];
@@ -2063,7 +2281,7 @@ const labels = {
   freeze: 'Fase de compra',
   objectiveAttack: 'Leve a bomba ao site {site} e plante',
   objectiveAttackSupport: 'Apoie o plant no site {site}',
-  objectiveDefense: 'Defenda os sites A e B',
+  objectiveDefense: 'Defenda os sites {sites}',
   objectiveDefuse: 'Bomba no site {site}: desarme!',
   objectiveProtect: 'Proteja a bomba no site {site}',
   bombDropped: 'A bomba caiu! Recupere-a',
@@ -2150,9 +2368,10 @@ function buildFloorTexture() {
     for (let x = 0; x < world.width; x++) {
       const c = world.rows[y][x];
       let color = (x + y) % 2 ? '#3b4048' : '#383d45';
-      if (c === 'A' || c === 'B') color = (x + y) % 2 ? '#5a4a35' : '#56462f';
+      if (SITE_TILES.includes(c)) color = (x + y) % 2 ? '#5a4a35' : '#56462f';
       if (c === 'T') color = '#4a3d2e';
-      if (c === 'C') color = '#2e3d4f';
+      if (c === 'D') color = '#2e3d4f';
+      if (c === 'P') color = '#3a2e5a';
       ctx.fillStyle = color;
       ctx.fillRect(x * px, y * px, px, px);
     }
@@ -2176,9 +2395,8 @@ function buildFloorTexture() {
       ctx.fillText(m + ' m', 4.5 * px, y - px * 0.6);
     }
   }
-  for (const site of ['A', 'B']) {
+  for (const site of world.siteNames) {
     const tiles = world.sites[site];
-    if (!tiles.length) continue;
     const cx = tiles.reduce((s, t) => s + t.x, 0) / tiles.length + 0.5;
     const cy = tiles.reduce((s, t) => s + t.y, 0) / tiles.length + 0.5;
     ctx.fillText(site, cx * px, cy * px);
@@ -2191,10 +2409,18 @@ function buildFloorTexture() {
 let mapGroup = null;
 let mapArt = null; // arte do mapa (map_art.js); sem ele, o visual simples abaixo
 
-/** Troca o mapa (partida ↔ Estande de Treino): refaz a malha do chão e das paredes. */
-function setWorld(rows, training) {
-  world = createWorld(rows);
+/**
+ * Troca o mapa (sorteio da partida, ou Estande de Treino): refaz a malha do
+ * chão e das paredes e o campo de força. `map`: definição de `MAPS`.
+ */
+function setWorld(rows, training, map) {
+  world = createWorld(rows, map || (training ? TRAINING_MAP : MAPS.porto));
   world.training = !!training;
+  if (barrierGroup) {
+    scene.remove(barrierGroup);
+    barrierSegs.length = 0;
+    createBarrier();
+  }
   visionCache.clear();
   if (mapGroup) {
     scene.remove(mapGroup);
@@ -2515,6 +2741,31 @@ function synthStep(kind, sampleRate, seed) {
 }
 const audio = { ctx: null, buffers: {}, voices: 0 };
 
+/** Som do portal: tom que sobe com vibrato + sopro de ruído (~0,6 s). */
+function synthPortal(sampleRate) {
+  const len = Math.floor(sampleRate * 0.6);
+  const out = new Float32Array(len);
+  let st = 12345;
+  let lp = 0;
+  let phase = 0;
+  let peak = 1e-6;
+  const a = 1 - Math.exp((-2 * Math.PI * 1800) / sampleRate);
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const k = t / 0.6;
+    const env = Math.min(1, t / 0.04) * Math.pow(1 - k, 1.5);
+    const f = 280 + 1100 * k * k + 40 * Math.sin(2 * Math.PI * 9 * t);
+    phase += (2 * Math.PI * f) / sampleRate;
+    st = (st * 1664525 + 1013904223) >>> 0;
+    lp += a * ((st / 4294967296) * 2 - 1 - lp);
+    const v = env * (0.55 * Math.sin(phase) + 0.25 * Math.sin(phase * 2.01) + 0.6 * lp);
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.85;
+  return out;
+}
+
 function initAudio() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx || typeof GameSounds === 'undefined') return;
@@ -2528,6 +2779,10 @@ function initAudio() {
       audio.buffers['step-' + kind + '-' + v] = buf;
     }
   }
+  const portal = synthPortal(audio.ctx.sampleRate);
+  const portalBuf = audio.ctx.createBuffer(1, portal.length, audio.ctx.sampleRate);
+  portalBuf.getChannelData(0).set(portal);
+  audio.buffers.portal = portalBuf;
   for (const [name, url] of Object.entries(GameSounds)) {
     const comma = url.indexOf(',');
     if (comma < 0) continue;
@@ -2797,6 +3052,10 @@ function drainEvents() {
       else if ((ev.type === 'step' || firstPellet) && hearsSound(world, round, focusAgent(), ev)) {
         spawnSoundPing(ev.type === 'shot' ? ev.x0 : ev.x, ev.type === 'shot' ? ev.y0 : ev.y, ev.type);
       }
+    } else if (ev.type === 'portal') {
+      // Clarão nas duas pontas (todos veem) e som na saída.
+      if (mapArt && mapArt.portalFlash) { mapArt.portalFlash(ev.x0, ev.y0); mapArt.portalFlash(ev.x1, ev.y1); }
+      playWorldSound('portal', ev.x1, ev.y1, focusAgent(), 14, 0.45, 1.2);
     } else if (ev.type === 'barrierHit') {
       spawnBarrierFx(ev);
     } else if (ev.type === 'fx') {
@@ -3251,7 +3510,7 @@ function createBarrier() {
   barrierGroup.visible = false;
   const hex = hexTexture();
   const H = 1.7;
-  for (const seg of DEFENSE_BARRIER) {
+  for (const seg of world.map.barrier) {
     const w = seg.x2 - seg.x1 + 1;
     const cx = (seg.x1 + seg.x2 + 1) / 2;
     const fieldMat = new THREE.MeshBasicMaterial({ color: 0x2f8fff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
@@ -3475,7 +3734,7 @@ function buildMinimapBase() {
       if (solidAt(tx, ty)) continue;
       const ch = world.rows[ty][tx];
       quad([miniBasePoint(tx, ty), miniBasePoint(tx + 1, ty), miniBasePoint(tx + 1, ty + 1), miniBasePoint(tx, ty + 1)],
-        ch === 'A' || ch === 'B' ? '#8a5034' : '#4a5361');
+        SITE_TILES.includes(ch) ? '#8a5034' : ch === '~' ? '#5a5242' : ch === 'P' ? '#6a4c9c' : '#4a5361');
     }
   }
   // Paredes em pé, de trás para a frente (a câmera olha de +x,+y). Só as
@@ -3508,9 +3767,9 @@ function buildMinimapBase() {
   // Letras dos bomb sites.
   g.font = '700 11px "Chakra Petch", sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const site of ['A', 'B']) {
+  for (const site of Object.keys(world.sites)) {
     const tiles = world.sites[site];
-    if (!tiles.length) continue;
+    if (!tiles || !tiles.length) continue;
     const cx = tiles.reduce((sum, t) => sum + t.x + 0.5, 0) / tiles.length;
     const cy = tiles.reduce((sum, t) => sum + t.y + 0.5, 0) / tiles.length;
     const pt = miniBasePoint(cx, cy);
@@ -3630,7 +3889,8 @@ function updateHud() {
     else if (player && player.hasBomb) objective = format(labels.objectiveAttack, { site: round.plan });
     else objective = format(labels.objectiveAttackSupport, { site: round.plan });
   } else {
-    objective = planted ? format(labels.objectiveDefuse, { site: siteName }) : labels.objectiveDefense;
+    objective = planted ? format(labels.objectiveDefuse, { site: siteName })
+      : format(labels.objectiveDefense, { sites: world.siteNames.join(' / ') });
   }
   setText('objective', hud.objective, objective);
   // Botão de soltar a bomba: só para quem está com ela.
@@ -3878,6 +4138,18 @@ function readInput() {
 }
 
 // ── Comandos Flutter → JS (validam tudo, ignoram o desconhecido) ────
+let currentMapId = null;
+
+/** Mapa da partida: o pedido (se válido) ou um sorteio entre `MAP_IDS`. */
+function chooseMap(requested) {
+  if (MAPS[requested]) return requested;
+  if (typeof location !== 'undefined' && location.search) {
+    const q = new URLSearchParams(location.search).get('mapa');
+    if (MAPS[q]) return q;
+  }
+  return MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)];
+}
+
 function startRound(payload) {
   const id = payload?.roundId;
   const side = payload?.playerSide;
@@ -3885,11 +4157,17 @@ function startRound(payload) {
   // Opcional: agente do jogador. Fica valendo para os próximos rounds.
   if (AGENT_KINDS.includes(payload.playerAgent)) chosenAgent = payload.playerAgent;
   clearTimeout(standaloneTimer);
-  if (world.training) setWorld(buildMapRows(), false);
   // Partida nova (round 1 da partida, ou id 1 fora do app): zera placar,
   // créditos e equipamento; o primeiro round tem fase de compra mais longa.
   const matchRound = payload.matchRound;
   const newMatch = matchRound === 1 || (!Number.isInteger(matchRound) && id === 1);
+  // Mapa: sorteado no começo da partida e mantido até o fim dela.
+  // `payload.map` (ou ?mapa= no navegador) força um mapa específico.
+  if (newMatch || !currentMapId || world.training) currentMapId = chooseMap(payload.map);
+  if (world.training || world.map.id !== currentMapId) {
+    const def = MAPS[currentMapId];
+    setWorld(def.rows(), false, def);
+  }
   if (newMatch) matchStats = {};
   const economy = economyFor(matchRound);
   if (economy.reset) resetEconomy(matchStats);
@@ -3913,6 +4191,7 @@ function startRound(payload) {
   explosionMesh.visible = false;
   hud.feed.textContent = '';
   hud.banner.textContent = '';
+  if (newMatch) flashBanner(MAPS[currentMapId].name, 2200); // nome do mapa sorteado
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);
   clearInput();
   const focus = focusAgent();
@@ -3929,7 +4208,7 @@ function startRound(payload) {
 function startTraining(payload) {
   if (AGENT_KINDS.includes(payload?.playerAgent)) chosenAgent = payload.playerAgent;
   clearTimeout(standaloneTimer);
-  if (!world.training) setWorld(buildTrainingRows(), true);
+  if (!world.training) setWorld(buildTrainingRows(), true, TRAINING_MAP);
   round = createTrainingRound(world, { playerAgent: chosenAgent, playerName: labels.you });
   matchStats = {};
   ensureStats(matchStats, round);

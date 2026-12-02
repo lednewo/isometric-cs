@@ -90,6 +90,9 @@ function loadScene(options = {}) {
   const context = {
     window,
     document,
+    // Mapa fixo (Porto) para as coordenadas dos testes; '' deixa sortear.
+    location: { search: options.mapQuery != null ? options.mapQuery : '?mapa=porto' },
+    URLSearchParams,
     console: { warn() {}, log() {}, error: console.error },
     performance: { now: () => now },
     requestAnimationFrame: (cb) => { rafCallback = cb; return 1; },
@@ -260,6 +263,8 @@ test('névoa de guerra e sons rodam durante o round sem erro', () => {
     me.alive = true; me.x = 23.5; me.y = 20.5; me.angle = Math.PI / 2;
     for (const a of round.agents) if (a.team === 'attack' && a !== me) a.alive = false;
     enemy.alive = true; enemy.x = 28.5; enemy.y = 20.5;
+    // Bots usam habilidades no pump: tira marcação do Pulso Revelador e cegueira.
+    for (const a of round.agents) { a.markedUntil = 0; a.blindUntil = 0; }
     const tracersBefore = tracers.filter((t) => t.userData.life > 0).length;
     round.events.push({ type: 'shot', id: enemy.id, team: 'defense', x0: 28.5, y0: 20.5, x1: 23.5, y1: 20.5 });
     drainEvents();
@@ -574,5 +579,49 @@ test('Estande de Treino: troca de mapa, bonecos 3D, número de dano e volta para
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
   s.pump(2);
   assert.equal(s.run('world.training'), false, 'voltou ao mapa da partida');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('mapa sorteado na partida nova e mantido até o fim dela', () => {
+  const s = loadScene({ mapQuery: '' });
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, map: 'canal' });
+  s.pump(3);
+  assert.equal(s.run('world.map.id'), 'canal');
+  assert.equal(s.run('world.portals.length'), 1);
+  s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 2 });
+  s.pump(3);
+  assert.equal(s.run('world.map.id'), 'canal', 'mesmo mapa no round seguinte');
+  s.App.startRound({ roundId: 3, playerSide: 'defense', matchRound: 1, map: 'refinaria' });
+  s.pump(3);
+  assert.equal(s.run('world.map.id'), 'refinaria');
+  assert.match(s.run('hud.objective.textContent'), /A \/ B \/ C/);
+  // Sorteio: partidas novas sem mapa pedido caem nos três.
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) {
+    s.App.startRound({ roundId: 10 + i, playerSide: 'attack', matchRound: 1, map: 'inexistente' });
+    seen.add(s.run('world.map.id'));
+  }
+  assert.deepEqual([...seen].sort(), ['canal', 'porto', 'refinaria']);
+  s.pump(200);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('portal: efeito e som quando alguém passa', () => {
+  const log = { played: [], gains: [], muffled: 0 };
+  const s = loadScene({ audio: log });
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, map: 'canal' });
+  s.run('unlockAudio()');
+  const out = s.run(`(() => {
+    const [p, q] = world.portals[0];
+    const me = round.agents.find((a) => a.isPlayer);
+    me.x = q.x + 1.5; me.y = q.y + 0.5;
+    round.events.push({ type: 'portal', id: me.id, team: 'attack', x0: p.x + 0.5, y0: p.y + 0.5, x1: q.x + 0.5, y1: q.y + 0.5 });
+    const n = log_count();
+    drainEvents();
+    mapArt.update(0.016, 1);
+    return { played: log_count() - n };
+  })()`.replace(/log_count\(\)/g, 'audio.voices'));
+  assert.equal(out.played, 1);
+  assert.ok(log.played.length >= 1);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

@@ -132,11 +132,10 @@ var MapArt = (function () {
     ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
 
-  /** Chão de base de um tile (sites e spawns herdam o piso da área). */
+  /** Chão de base de um tile (sites, spawns e portais herdam um piso). */
   function floorKind(c) {
     if (c === 'A' || c === 'T') return ',';
     if (c === 'B') return '=';
-    if (c === 'C') return '.';
     return TILE_PAINTERS[c] ? c : '.';
   }
 
@@ -202,7 +201,7 @@ var MapArt = (function () {
         if (ch === 'T') {
           ctx.fillStyle = 'rgba(235,235,235,0.55)';
           ctx.fillRect(x * PX + 1, y * PX + 4, 3, PX - 8);
-        } else if (ch === 'C' && (x + y) % 2) {
+        } else if (ch === 'D' && (x + y) % 2) {
           ctx.fillStyle = 'rgba(255,255,255,0.07)';
           ctx.fillRect(x * PX, y * PX, PX, PX);
         }
@@ -210,7 +209,7 @@ var MapArt = (function () {
     }
     // Sites: faixa zebrada na borda e a letra pintada no chão.
     const band = PX * 0.2;
-    for (const site of ['A', 'B']) {
+    for (const site of world.siteNames || Object.keys(world.sites)) {
       const tiles = world.sites[site];
       for (const { x, y } of tiles) {
         const other = (ox, oy) => {
@@ -232,13 +231,37 @@ var MapArt = (function () {
       ctx.fillText(site, cx * PX, cy * PX);
     }
     // Placas no chão apontando para os sites.
-    for (const [x, y, a, label] of [
-      [19.6, 14.6, Math.PI, 'A'], [28.4, 14.2, 0, 'B'],
-      [21.2, 26.2, Math.PI, 'A'], [26.6, 26.2, 0, 'B'],
-      [15.0, 4.3, Math.PI, 'A'], [33.0, 3.8, 0, 'B'],
-      [5.5, 25.0, -Math.PI / 2, 'A'], [41.5, 23.4, -Math.PI / 2, 'B'],
-    ]) {
+    for (const [x, y, a, label] of (world.map && world.map.arrows) || []) {
       if (!solidAt(Math.floor(x), Math.floor(y))) arrow(ctx, x, y, a, label);
+    }
+    // Plataforma pintada sob cada portal.
+    for (const pair of world.portals || []) {
+      for (const p of pair) {
+        const cx = (p.x + 0.5) * PX;
+        const cy = (p.y + 0.5) * PX;
+        blot(ctx, cx, cy, PX * 1.3, 'rgba(150,90,255,0.45)');
+        ctx.strokeStyle = 'rgba(210,180,255,0.8)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, PX * 0.62, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    // Estande de Treino: linhas de distância a partir do ponto de partida.
+    if (world.training) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 2;
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.font = `bold ${PX * 1.2}px sans-serif`;
+      ctx.textAlign = 'left';
+      for (const m of [5, 10, 15, 20]) {
+        const y = (27.5 - m) * PX;
+        ctx.beginPath();
+        ctx.moveTo(3 * PX, y);
+        ctx.lineTo(45 * PX, y);
+        ctx.stroke();
+        ctx.fillText(m + ' m', 3.6 * PX, y - PX * 0.6);
+      }
     }
     // Sombra de contato junto às paredes (oclusão ambiente pintada).
     const ao = PX * 0.45;
@@ -351,6 +374,41 @@ var MapArt = (function () {
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
+    return new T.CanvasTexture(c);
+  }
+
+  function swirlTexture(T) {
+    const c = canvas(128, 128);
+    const ctx = c.getContext('2d');
+    ctx.translate(64, 64);
+    for (let arm = 0; arm < 3; arm++) {
+      ctx.beginPath();
+      for (let i = 0; i <= 60; i++) {
+        const k = i / 60;
+        const a = arm * (Math.PI * 2 / 3) + k * Math.PI * 2.2;
+        const r = 6 + k * 56;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+    }
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 64);
+    g.addColorStop(0, 'rgba(255,255,255,0.9)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-64, -64, 128, 128);
+    return new T.CanvasTexture(c);
+  }
+
+  function columnTexture(T) {
+    const c = canvas(8, 64);
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 64);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(1, 'rgba(255,255,255,0.9)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 8, 64);
     return new T.CanvasTexture(c);
   }
 
@@ -717,6 +775,33 @@ var MapArt = (function () {
       anim.birds.push(g);
     }
 
+    // Portais: anel, disco girando, coluna de luz e faíscas subindo.
+    const portalEnds = [];
+    for (const pair of world.portals || []) for (const p of pair) portalEnds.push({ x: p.x + 0.5, z: p.y + 0.5 });
+    anim.portals = portalEnds.map((p) => {
+      const g = new T.Group();
+      g.position.set(p.x, 0, p.z);
+      const add = { transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide };
+      const ring = new T.Mesh(new T.RingGeometry(0.36, 0.48, 32).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xc9a2ff, ...add }));
+      ring.position.y = 0.06;
+      const disc = new T.Mesh(new T.CircleGeometry(0.4, 32).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: swirlTexture(T), color: 0x9a6bff, ...add }));
+      disc.position.y = 0.05;
+      const col = new T.Mesh(new T.CylinderGeometry(0.42, 0.46, 1.8, 24, 1, true), new T.MeshBasicMaterial({ map: columnTexture(T), color: 0xa77dff, ...add, opacity: 0.55 }));
+      col.position.y = 0.9;
+      g.add(ring, disc, col);
+      scene.add(g);
+      return { g, ring, disc, col, flash: 0 };
+    });
+    if (portalEnds.length) {
+      const sparks = [];
+      for (let i = 0; i < portalEnds.length * 14; i++) {
+        const p = portalEnds[i % portalEnds.length];
+        sparks.push({ x: p.x, y: hash(i, 1, 44) * 1.8, z: p.z, a: hash(i, 2, 44) * 6.28, r: 0.15 + hash(i, 3, 44) * 0.28, home: p });
+      }
+      anim.sparkList = sparks;
+      anim.sparks = points(sparks, 0xd8c0ff, 7);
+    }
+
     // Poeira no ar (pontinhos à deriva).
     const N = 260;
     const dust = new Float32Array(N * 3);
@@ -743,6 +828,23 @@ var MapArt = (function () {
     const buoyScale = new T.Vector3(0.6, 0.9, 0.6);
 
     function update(dt, t) {
+      for (const p of anim.portals || []) {
+        p.flash = Math.max(0, p.flash - dt * 2.2);
+        p.disc.rotation.y = -t * 2.4;
+        const pulse = 0.85 + 0.15 * Math.sin(t * 4);
+        p.ring.scale.setScalar(pulse + p.flash * 0.6);
+        p.col.scale.set(1 + p.flash * 0.5, 1 + p.flash * 0.6, 1 + p.flash * 0.5);
+        p.col.material.opacity = 0.4 + 0.15 * Math.sin(t * 3) + p.flash * 0.5;
+      }
+      if (anim.sparks) {
+        const sp = anim.sparks.geometry.attributes.position;
+        anim.sparkList.forEach((k, i) => {
+          k.y = (k.y + dt * (0.5 + (i % 5) * 0.12)) % 1.9;
+          const ang = k.a + t * 1.5;
+          sp.setXYZ(i, k.home.x + Math.cos(ang) * k.r, k.y, k.home.z + Math.sin(ang) * k.r);
+        });
+        sp.needsUpdate = true;
+      }
       anim.water.offset.set((t * 0.012) % 1, (t * 0.02) % 1);
       if (anim.fans) {
         anim.fanList.forEach((f, i) => {
@@ -813,7 +915,18 @@ var MapArt = (function () {
       anim.buoys.mesh.instanceMatrix.needsUpdate = true;
     }
 
-    return { update };
+    /** Clarão num portal (alguém passou): o mais perto de (x, y). */
+    function portalFlash(x, y) {
+      let best = null;
+      let bestD = 1.5;
+      for (const p of anim.portals || []) {
+        const d = Math.hypot(p.g.position.x - x, p.g.position.z - y);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      if (best) best.flash = 1;
+    }
+
+    return { update, portalFlash };
   }
 
   return Object.freeze({ build, hash });
