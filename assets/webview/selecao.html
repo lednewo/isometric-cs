@@ -266,6 +266,24 @@ button:focus-visible{outline:2px solid #3FD0C9;outline-offset:3px}
 @keyframes ret{0%{opacity:0;transform:scale(2.4) rotate(-90deg)}40%{opacity:1;transform:scale(1) rotate(0)}80%{opacity:1}100%{opacity:0;transform:scale(.9)}}
 .gridfx{left:600px;top:40px;width:400px;height:616px;background-image:linear-gradient(rgba(242,106,33,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(242,106,33,.35) 1px,transparent 1px);background-size:24px 24px;animation:vign .9s ease-out forwards}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.bolt.b0{opacity:1}}
+
+.maps{position:absolute;inset:0;z-index:30;display:none;background:radial-gradient(ellipse at 50% 40%,#141922ee 0%,#07090Cf6 70%);opacity:0}
+#stage.maps-on .maps{display:block;animation:mapsIn .4s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes mapsIn{from{opacity:0}to{opacity:1}}
+.maps h2{position:absolute;left:0;right:0;top:46px;margin:0;text-align:center;font:700 34px/1 'Chakra Petch',sans-serif;letter-spacing:.2em;color:#EEF1F4}
+.maps h2 small{display:block;margin-top:12px;font:600 13px/1 'Chakra Petch',sans-serif;letter-spacing:.24em;color:#9AA3AF}
+.maps ul{position:absolute;left:56px;right:56px;top:150px;display:flex;gap:28px;margin:0;padding:0;list-style:none}
+.maps li{flex:1}
+.mp{width:100%;height:410px;padding:0;border:2px solid #2A303A;background:#11151B;color:#EEF1F4;cursor:pointer;display:flex;flex-direction:column;text-align:left;position:relative;clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);transition:transform .2s,border-color .2s,background .2s;opacity:0;animation:teamIn .4s cubic-bezier(.2,.8,.2,1) forwards}
+.mp:hover{border-color:#5D6673}
+.mp .img{height:262px;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 60%,#1E2530 0%,#0B0E13 75%);border-bottom:1px solid #2A303A}
+.mp img{max-width:94%;max-height:96%;filter:drop-shadow(0 10px 14px #000a)}
+.mp b{display:block;margin:20px 22px 0;font:700 30px/1 'Chakra Petch',sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.mp i{display:block;margin:12px 22px 0;font:500 15px/1.35 Inter,Roboto,'Segoe UI',system-ui,sans-serif;font-style:normal;color:#9AA3AF}
+.mp em{position:absolute;right:16px;top:14px;font:700 12px/1 'Chakra Petch',sans-serif;font-style:normal;letter-spacing:.18em;color:#0B0D10;background:#F26A21;padding:6px 8px;display:none}
+.mp[aria-pressed="true"]{border-color:#F26A21;background:#1E1712;transform:translateY(-6px)}
+.mp[aria-pressed="true"] em{display:block}
+.maps .lock{z-index:2}
 </style>
 </head>
 <body>
@@ -279,6 +297,11 @@ button:focus-visible{outline:2px solid #3FD0C9;outline-offset:3px}
     <p id="modeLabel">OFFLINE BOTS · 5 × 5</p>
   </div>
   <div class="team" id="team" aria-live="polite"><p>SEU TIME</p><ol id="teamList"></ol></div>
+  <div class="maps" id="maps" role="dialog" aria-label="Seleção de mapa">
+    <h2>ESCOLHA O MAPA<small>OFFLINE BOTS · 5 × 5</small></h2>
+    <ul id="mapList"></ul>
+    <button class="lock" id="mapGo" disabled>ESCOLHA UM MAPA</button>
+  </div>
   <div class="timer" id="timer"><b id="time">0:30</b><i><span id="bar"></span></i></div>
 
   <section class="panel" aria-live="polite">
@@ -554,7 +577,39 @@ function lockIn(){
   $('stamp').textContent = 'TRAVADO';
   $('roster').querySelectorAll('.ag').forEach(b => b.disabled = true);
   showTeam();
-  notifyApp({ type: 'agentLocked', agent: current.id }, 2300);
+  // Treino: sem mapa. Partida: mostra o time e depois a escolha do mapa.
+  if (gameMode === 'training') notifyApp({ type: 'agentLocked', agent: current.id }, 2300);
+  else setTimeout(showMaps, 2300);
+}
+// Os 3 mapas do game.js (MAPS). As miniaturas vêm de
+// scripts/gerar_miniaturas_mapas.js (assets/webview/map_<id>.png).
+const MAPS = [
+  { id: 'porto', name: 'Porto', text: 'Dois bomb sites, A e B, com rotas laterais de terra e de chapa.' },
+  { id: 'canal', name: 'Canal', text: 'Um portal leva o ataque de um lado para o outro do canal.' },
+  { id: 'refinaria', name: 'Refinaria', text: 'Três bomb sites: A, B e C. A defesa se divide mais.' },
+];
+let chosenMap = null;
+function showMaps(){
+  chosenMap = null;
+  $('mapList').innerHTML = MAPS.map((m, i) =>
+    `<li><button class="mp" data-map="${m.id}" aria-pressed="false" style="animation-delay:${0.1 + i * 0.08}s">` +
+    `<span class="img"><img src="map_${m.id}.png" alt="Mapa ${m.name} visto de cima"></span>` +
+    `<b>${m.name}</b><i>${m.text}</i><em>ESCOLHIDO</em></button></li>`
+  ).join('');
+  $('mapList').querySelectorAll('.mp').forEach((b) => { b.onclick = () => pickMap(b.dataset.map); });
+  $('mapGo').disabled = true; $('mapGo').textContent = 'ESCOLHA UM MAPA';
+  stage.classList.add('maps-on');
+}
+function pickMap(id){
+  if (!MAPS.some((m) => m.id === id) || $('mapGo').textContent === 'CARREGANDO…') return;
+  chosenMap = id;
+  $('mapList').querySelectorAll('.mp').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.map === id)));
+  $('mapGo').disabled = false; $('mapGo').textContent = 'JOGAR';
+}
+function confirmMap(){
+  if (!chosenMap) return;
+  $('mapGo').disabled = true; $('mapGo').textContent = 'CARREGANDO…';
+  notifyApp({ type: 'agentLocked', agent: current.id, map: chosenMap }, 250);
 }
 // Você + os 4 agentes que sobraram, que ficam com os bots.
 let gameMode = 'offline-bots';
@@ -577,7 +632,7 @@ function notifyApp(msg, delay){
   setTimeout(() => window.AppBridge.postMessage(JSON.stringify(msg)), delay || 0);
 }
 function reset(){
-  locked = false; left = 30; stage.classList.remove('locked');
+  locked = false; left = 30; stage.classList.remove('locked'); stage.classList.remove('maps-on');
   $('lock').disabled = false; $('lock').textContent = 'TRAVAR AGENTE';
   buildRoster(); render(); startTimer();
 }
@@ -600,7 +655,7 @@ function fit(){
   const t = `translate(${(innerWidth-1280*s)/2}px,${(innerHeight-720*s)/2}px) scale(${s})`;
   stage.style.setProperty('--fit', t); stage.style.transform = t;
 }
-$('lock').onclick = lockIn; $('again').onclick = reset;
+$('lock').onclick = lockIn; $('again').onclick = reset; $('mapGo').onclick = confirmMap;
 addEventListener('resize', fit);
 if (window.AppBridge) stage.classList.add('inapp');
 fit(); motes(); buildRoster(); render(); startTimer();

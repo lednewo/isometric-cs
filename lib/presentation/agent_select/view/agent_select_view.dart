@@ -10,6 +10,7 @@ import 'package:isometric_cs/common/widgets/feedback/app_loading_indicator.dart'
 import 'package:isometric_cs/config/inject/app_injector.dart';
 import 'package:isometric_cs/config/routes/app_routes.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
+import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/game_mode.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
@@ -23,13 +24,14 @@ import 'package:webview_flutter/webview_flutter.dart';
 ///
 /// Contrato da página (JS → Flutter):
 ///
-/// | Nome          | Payload   |
-/// |---------------|-----------|
-/// | `ready`       | —         |
-/// | `agentLocked` | `{agent}` |
+/// | Nome          | Payload          |
+/// |---------------|------------------|
+/// | `ready`       | —                |
+/// | `agentLocked` | `{agent, map?}`  |
 ///
 /// `agent` é o `wireName` de [AgentKind]. Os bots ficam com os outros quatro
-/// agentes (decidido no `game.js`).
+/// agentes (decidido no `game.js`). Na partida, a página mostra a escolha
+/// do mapa depois do time e manda `map` ([GameMap]); no treino não há mapa.
 class AgentSelectView extends StatefulWidget {
   const AgentSelectView({
     required this.startingSide,
@@ -110,7 +112,7 @@ class _AgentSelectViewState extends State<AgentSelectView> {
         unawaited(_applyMode());
         _cubit.setWebReady();
       case 'agentLocked':
-        _cubit.lockAgent(payload['agent']);
+        _cubit.lockAgent(payload['agent'], payload['map']);
     }
   }
 
@@ -124,7 +126,7 @@ class _AgentSelectViewState extends State<AgentSelectView> {
     }
   }
 
-  void _openMatch(AgentKind agent) {
+  void _openMatch(AgentKind agent, GameMap? map) {
     _openingMatch = true;
     final training = widget.mode == GameMode.trainingRange;
     // pushReplacement não devolve Future nesta versão do go_router.
@@ -134,6 +136,7 @@ class _AgentSelectViewState extends State<AgentSelectView> {
         queryParameters: {
           if (!training) 'side': widget.startingSide.wireName,
           'agent': agent.wireName,
+          if (!training && map != null) 'map': map.wireName,
         },
       ).toString(),
     );
@@ -160,7 +163,7 @@ class _AgentSelectViewState extends State<AgentSelectView> {
             previous.lockedAgent != current.lockedAgent,
         listener: (context, state) {
           final agent = state.lockedAgent;
-          if (agent != null) _openMatch(agent);
+          if (agent != null) _openMatch(agent, state.lockedMap);
         },
         builder: (context, state) {
           return Stack(
