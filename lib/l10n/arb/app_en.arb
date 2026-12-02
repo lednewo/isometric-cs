@@ -663,6 +663,15 @@
     "@hudAbilityReady": {
         "description": "Isometric CS game text"
     },
+    "hudAbilityEquipped": "{name} ready: shoot to use it",
+    "@hudAbilityEquipped": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
     "hudUltLabel": "ULT",
     "@hudUltLabel": {
         "description": "Isometric CS game text"

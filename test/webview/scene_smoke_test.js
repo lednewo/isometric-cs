@@ -354,9 +354,18 @@ test('barra de habilidades: mostra o kit, usa pela tecla e desenha zonas e efeit
   assert.equal((bar.match(/data-slot=/g) || []).length, 4);
   assert.match(bar, /Cortina Gélida/);
   assert.match(bar, /ULT 0\/5/);
-  // Q pela tecla: fumaça na cena.
+  // Q pela tecla prepara; o clique (tiro) usa: fumaça na cena, sem gastar munição.
+  const ammo = s.run('round.agents[0].ammo');
   s.run("input.ability = 'q'");
+  s.pump(2);
+  assert.equal(s.run('round.agents[0].equipped'), 'q');
+  assert.match(s.run("document.getElementById('hud-abilities').innerHTML"), /class="ab on eq"/);
+  assert.match(s.run("document.getElementById('hud-center-text').textContent"), /preparada: atire para usar/);
+  s.run('input.mouse = { x: 600, y: 200, down: true }');
   s.pump(3);
+  s.run('input.mouse.down = false');
+  s.pump(1);
+  assert.equal(s.run('round.agents[0].ammo'), ammo, 'não gastou munição');
   assert.equal(s.run("round.zones.some((z) => z.ownerId === 0 && z.kind === 'smoke')"), true);
   assert.ok(s.run('zoneMeshes.size') >= 1);
   assert.match(s.run("document.getElementById('hud-abilities').innerHTML"), /30s|29s/);

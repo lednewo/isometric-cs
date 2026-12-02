@@ -858,3 +858,27 @@ test('habilidades compradas e abates da ultimate passam para o próximo round', 
   const np = next.agents.find((a) => a.isPlayer);
   assert.deepEqual([np.ab.q, np.ab.e, np.ab.c, np.ult], [1, 1, 0, 3]);
 });
+
+test('habilidade: tocar prepara, atirar usa sem gastar munição; tocar de novo cancela', () => {
+  const { round, me, foe } = abilityRound('arpao');
+  const ammo = me.ammo;
+  tick(round, 0.05, { ability: 'q' });
+  assert.equal(me.equipped, 'q');
+  tick(round, 0.05, { ability: 'q' });
+  assert.equal(me.equipped, null, 'cancelou');
+  tick(round, 0.05, { ability: 'q' });
+  const fx0 = foe.x;
+  tick(round, 0.05, { fire: true, aim: 0 });
+  assert.equal(me.ab.q, 0, 'usou a Ressaca');
+  assert.ok(foe.x > fx0, 'a onda empurrou');
+  assert.equal(me.ammo, ammo, 'não gastou munição');
+  // Segurando o gatilho depois de usar: a arma não atira até soltar.
+  tick(round, 0.3, { fire: true, aim: 0 });
+  assert.equal(me.ammo, ammo);
+  tick(round, 0.05, {});
+  tick(round, 0.05, { fire: true, aim: 0 });
+  assert.ok(me.ammo < ammo, 'voltou a atirar depois de soltar');
+  // Sem carga não prepara.
+  tick(round, 0.05, { ability: 'e' });
+  assert.equal(me.equipped, null);
+});

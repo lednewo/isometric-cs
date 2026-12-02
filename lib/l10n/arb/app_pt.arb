@@ -224,6 +224,7 @@
     "hudBombPickup": "Passe por cima da bomba para pegar",
     "hudShopAbilities": "HABILIDADES",
     "hudAbilityReady": "PRONTA",
+    "hudAbilityEquipped": "{name} preparada: atire para usar",
     "hudUltLabel": "ULT",
     "hudStatusBlind": "CEGO",
     "hudStatusConfused": "CONFUSO",

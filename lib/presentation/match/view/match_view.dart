@@ -170,6 +170,7 @@ class _MatchViewState extends State<MatchView> {
       'bombPickup': l10n.hudBombPickup,
       'shopAbilities': l10n.hudShopAbilities,
       'abilityReady': l10n.hudAbilityReady,
+      'abilityEquipped': l10n.hudAbilityEquipped('{name}'),
       'ultLabel': l10n.hudUltLabel,
       'statusBlind': l10n.hudStatusBlind,
       'statusConfused': l10n.hudStatusConfused,

@@ -399,6 +399,8 @@ function createAgent(id, team, tile, isPlayer, name, kind, squad, slot, loadout)
     // Efeitos (tempo do round em que acabam).
     slowUntil: 0, slowMul: 1, blindUntil: 0, confusedUntil: 0, markedUntil: 0,
     boostUntil: 0, silencedUntil: 0, clone: null,
+    // Habilidade preparada (o próximo tiro a usa) e trava do gatilho.
+    equipped: null, fireLock: false,
     alive: true,
     ammo: WEAPONS[weapon].mag,
     reload: 0,
@@ -1401,16 +1403,37 @@ function applyPlayer(world, round, a, input, dt, rng) {
   const flip = a.confusedUntil > round.elapsed ? -1 : 1;
   const mx = (input.move ? input.move.x : 0) * flip;
   const my = (input.move ? input.move.y : 0) * flip;
-  if (input.ability) useAbility(world, round, a, input.ability, rng);
+  // Tocar na habilidade só prepara (ou cancela); o próximo "tiro" a usa.
+  if (input.ability) toggleEquip(round, a, input.ability);
+  if (a.equipped && !canUseAbility(round, a, a.equipped)) a.equipped = null;
   const mag = Math.min(1, Math.hypot(mx, my));
   a.moving = !a.wantsAction && mag > 0.05;
   if (a.moving) {
     const k = (CONFIG.playerSpeed * speedMul(round, a) * dt * mag) / Math.hypot(mx, my);
     moveAgent(world, a, mx * k, my * k);
   }
-  if (input.fire && !a.wantsAction) {
+  if (!input.fire) a.fireLock = false;
+  if (input.fire && a.equipped && !a.fireLock && round.phase === 'live') {
+    // Atirar com a habilidade preparada: usa a habilidade (não gasta munição).
+    useAbility(world, round, a, a.equipped, rng);
+    a.equipped = null;
+    a.fireLock = true; // a arma só volta a atirar depois de soltar o gatilho
+  } else if (input.fire && !a.wantsAction && !a.fireLock && !a.equipped) {
     tryFire(world, round, a, rng, CONFIG.playerSpread + (a.moving ? CONFIG.moveSpreadBonus : 0));
   }
+}
+
+/** A habilidade do slot pode ser usada agora? */
+function canUseAbility(round, a, slot) {
+  if (!a.alive || round.phase !== 'live' || a.silencedUntil > round.elapsed) return false;
+  if (!KITS[a.kind] || !KITS[a.kind][slot]) return false;
+  return slot === 'x' ? a.ult >= CONFIG.ultKills : a.ab[slot] > 0;
+}
+
+/** Prepara a habilidade (ou cancela, tocando de novo na mesma). */
+function toggleEquip(round, a, slot) {
+  if (a.equipped === slot) a.equipped = null;
+  else if (canUseAbility(round, a, slot)) a.equipped = slot;
 }
 
 function tileOf(p) {
@@ -1813,6 +1836,7 @@ const labels = {
   armor: 'Colete',
   shopAbilities: 'HABILIDADES',
   abilityReady: 'PRONTA',
+  abilityEquipped: '{name} preparada: atire para usar',
   ultLabel: 'ULT',
   statusBlind: 'CEGO',
   statusConfused: 'CONFUSO',
@@ -2290,14 +2314,15 @@ function updateAbilityBar(player) {
     if (slot === 'q' && player.ab.q <= 0) return Math.ceil(player.ab.qCd) + 's';
     return player.ab[slot] > 0 ? '1' : '0';
   });
-  const key = player.kind + '|' + state.join('|') + '|' + (player.silencedUntil > round.elapsed);
+  const key = player.kind + '|' + state.join('|') + '|' + (player.silencedUntil > round.elapsed) + '|' + player.equipped;
   if (hudCache.abBar === key) return;
   hudCache.abBar = key;
   hud.abilities.innerHTML = ['q', 'e', 'c', 'x'].map((slot, i) => {
     const ready = slot === 'x' ? player.ult >= CONFIG.ultKills : player.ab[slot] > 0;
     const sub = slot === 'x' ? (ready ? labels.abilityReady : labels.ultLabel + ' ' + state[i]) :
       slot === 'q' && !ready ? state[i] : ready ? labels.abilityReady : '—';
-    const cls = 'ab' + (slot === 'x' ? ' ult' : '') + (ready && player.silencedUntil <= round.elapsed ? ' on' : '');
+    const cls = 'ab' + (slot === 'x' ? ' ult' : '') + (ready && player.silencedUntil <= round.elapsed ? ' on' : '') +
+      (player.equipped === slot ? ' eq' : '');
     return `<div class="${cls}" data-slot="${slot}" role="button"><span class="key">${slot.toUpperCase()}</span>` +
       `<b>${escapeHtml(ABILITY_NAMES[KITS[player.kind][slot]])}</b><i>${escapeHtml(sub)}</i></div>`;
   }).join('');
@@ -2787,6 +2812,9 @@ function updateHud() {
     if (player.confusedUntil > t) statuses.push(labels.statusConfused);
     if (player.slowUntil > t) statuses.push(labels.statusSlow);
     if (player.silencedUntil > t) statuses.push(labels.statusSilenced);
+  }
+  if (player && player.alive && player.equipped) {
+    statuses.unshift(format(labels.abilityEquipped, { name: ABILITY_NAMES[KITS[player.kind][player.equipped]] }));
   }
   if (round.phase === 'freeze') center = labels.freeze;
   else if (statuses.length) center = statuses.join(' · ');
