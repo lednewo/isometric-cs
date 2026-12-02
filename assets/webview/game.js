@@ -56,9 +56,8 @@ const CONFIG = Object.freeze({
   playerSpread: 0, // o desvio da arma (WEAPONS.spread) soma em cima
   // IMP: imprecisão por movimentação (0 a 1). Andando, o desvio ganha
   // IMP × moveSpreadMax × multiplicador da arma (WEAPONS.moveSpread).
-  moveInaccuracy: 0.5,
+  moveInaccuracy: 0.8,
   moveSpreadMax: 0.12, // rad (~6,9°) com IMP 1 e multiplicador 1
-  aimAssist: 0.16,
   intelTtl: 8,
   // Pontos de combate (placar de abates).
   killScore: 100,
@@ -1607,20 +1606,9 @@ function segmentCircle(x0, y0, x1, y1, cx, cy, r) {
   return Math.hypot(x0 + dx * t - cx, y0 + dy * t - cy) < r;
 }
 
-/** Ajuda de mira: puxa levemente para o inimigo visível mais alinhado. */
-function assistAim(world, round, a, angle) {
-  let best = angle;
-  let bestDiff = CONFIG.aimAssist;
-  for (const e of visibleEnemies(world, round, a, false)) {
-    const d = Math.abs(angleDiff(angle, Math.atan2(e.y - a.y, e.x - a.x)));
-    if (d < bestDiff) { bestDiff = d; best = Math.atan2(e.y - a.y, e.x - a.x); }
-  }
-  return best;
-}
-
 function applyPlayer(world, round, a, input, dt, rng) {
   if (typeof input.aim === 'number' && Number.isFinite(input.aim)) {
-    a.angle = input.fire ? assistAim(world, round, a, input.aim) : input.aim;
+    a.angle = input.aim; // sem ajuda de mira: o tiro vai para onde o jogador mira
   }
   if (input.drop) dropBomb(round, a, true);
   a.wantsAction = !!input.action && actionFor(world, round, a) !== null;

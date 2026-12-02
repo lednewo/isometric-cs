@@ -712,8 +712,19 @@ test('munição: recarga tira do pente reserva; sem reserva a arma para', () => 
   assert.equal(p.reload, 0);
 });
 
+test('mira: sem ajuda; o jogador atira exatamente para onde mira', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  const enemy = round.agents.find((x) => x.team === 'defense');
+  me.x = 23.5; me.y = 20.5; enemy.x = 23.5; enemy.y = 17.5; enemy.alive = true;
+  const toEnemy = Math.atan2(enemy.y - me.y, enemy.x - me.x);
+  const aim = toEnemy + 0.1; // um pouco ao lado do inimigo
+  g.stepRound(world, round, 0.01, { aim, fire: true }, seeded(1));
+  assert.ok(Math.abs(me.angle - aim) < 1e-9, 'a mira não foi puxada para o inimigo');
+});
+
 test('IMP: andando o tiro abre; parado fica no desvio da arma', () => {
-  assert.equal(g.CONFIG.moveInaccuracy, 0.5);
+  assert.equal(g.CONFIG.moveInaccuracy, 0.8);
   for (const w of Object.values(g.WEAPONS)) {
     assert.ok(w.mag > 0 && w.reserve > 0 && w.moveSpread === 1, w.name);
   }
