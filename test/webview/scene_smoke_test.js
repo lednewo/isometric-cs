@@ -754,6 +754,13 @@ test('visão de dentro: Cortina deixa o resto preto; Nevasca deixa só 10% (rest
     me.placeAt = { x: me.x, y: me.y }; useAbility(world, round, me, 'q', Math.random); me.placeAt = null;
     syncScene(0.016);
     r.orb = hud.vision.style.display;
+    const om = zoneMeshes.get(round.zones.find((z) => z.kind === 'smoke').id);
+    r.hollow = !om.userData.shell.visible && om.userData.wall.visible;
+    r.dense = om.userData.mat.opacity;
+    me.x += 5;
+    syncScene(0.016);
+    r.outside = om.userData.shell.visible && !om.userData.wall.visible;
+    me.x -= 5;
     round.zones = round.zones.filter((z) => z.kind !== 'smoke');
     me.ult = 5; useAbility(world, round, me, 'x', Math.random);
     round.elapsed += 3;
@@ -763,6 +770,9 @@ test('visão de dentro: Cortina deixa o resto preto; Nevasca deixa só 10% (rest
   })()`);
   assert.equal(out.off, 'none');
   assert.equal(out.orb, 'block');
+  assert.equal(out.hollow, true); // de dentro: oca
+  assert.equal(out.outside, true); // de fora: casca densa
+  assert.ok(out.dense > 0.95);
   assert.equal(out.storm, 'block');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

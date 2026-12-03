@@ -4045,20 +4045,25 @@ function makeBlizzardMesh(z) {
 function makeZoneMesh(z) {
   if (z.kind === 'blizzard') return makeBlizzardMesh(z);
   if (z.kind === 'smoke') {
-    // Cortina Gélida: orbe de vórtice gelado (casca que gira + miolo).
+    // Cortina Gélida: uma casca só, densa (de fora não se vê nada dentro).
+    // Quem está dentro vê a orbe oca, como a smoke do Omen: some a casca de
+    // fora e fica só a parede de dentro, clarinha, no fundo.
     const g = new THREE.Group();
-    const mat = new THREE.MeshLambertMaterial({ map: vortexTexture(), color: 0xe6f6ff, emissive: 0x3b6f8f, transparent: true, opacity: 0.92, depthWrite: false });
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(z.r, 24, 16), mat);
+    const mat = new THREE.MeshLambertMaterial({ map: vortexTexture(), color: 0xe6f6ff, emissive: 0x4a7f9f, transparent: true, opacity: 1, depthWrite: false });
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(z.r, 28, 18), mat);
     shell.position.y = z.r * 0.75;
     shell.userData.ownMat = true;
-    const inner = new THREE.Mesh(new THREE.SphereGeometry(z.r * 0.7, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
-    inner.position.y = z.r * 0.75;
-    inner.userData.ownMat = true;
-    g.add(shell, inner);
+    const innerMat = new THREE.MeshLambertMaterial({ map: vortexTexture(), color: 0xe6f6ff, emissive: 0x4a7f9f, transparent: true, opacity: 0.35, side: THREE.BackSide, depthWrite: false });
+    const wall = new THREE.Mesh(new THREE.SphereGeometry(z.r, 28, 18), innerMat);
+    wall.position.y = z.r * 0.75;
+    wall.userData.ownMat = true;
+    wall.visible = false;
+    g.add(shell, wall);
     g.userData.mat = mat;
-    g.userData.base = 0.92;
+    g.userData.base = 1;
     g.userData.spin = shell;
+    g.userData.shell = shell;
+    g.userData.wall = wall;
     return g;
   }
   const st = ZONE_STYLE[z.kind];
@@ -4179,13 +4184,26 @@ function syncAbilityScene(dt) {
   const myTeam = round.playerSide || 'attack';
   // Zonas
   const zoneIds = new Set();
+  const viewer = focusAgent();
+  const insideOrb = viewer && viewer.alive ? round.zones.find((z) => z.kind === 'smoke' && Math.hypot(viewer.x - z.x, viewer.y - z.y) < z.r) : null;
   for (const z of round.zones) {
     zoneIds.add(z.id);
     let m = zoneMeshes.get(z.id);
     if (!m) { m = makeZoneMesh(z); zoneMeshes.set(z.id, m); scene.add(m); }
     m.position.set(z.kind === 'blizzard' ? 0 : z.x, 0, z.kind === 'blizzard' ? 0 : z.y);
     const left = z.until - t;
-    m.userData.mat.opacity = m.userData.base * Math.min(1, left / 0.6) * (0.9 + 0.1 * Math.sin(t * 4));
+    const fadeOut = Math.min(1, left / 0.6);
+    if (m.userData.shell) {
+      // Cortina: sem pulsar (densa o tempo todo); oca para quem está dentro.
+      const inside = insideOrb && insideOrb.id === z.id;
+      m.userData.shell.visible = !inside;
+      m.userData.wall.visible = inside;
+      m.userData.mat.opacity = fadeOut;
+      m.userData.wall.material.opacity = 0.35 * fadeOut;
+      m.userData.wall.rotation.y = t * 1.7;
+    } else {
+      m.userData.mat.opacity = m.userData.base * fadeOut * (0.9 + 0.1 * Math.sin(t * 4));
+    }
     if (m.userData.spin) { m.userData.spin.rotation.y = t * 1.7; m.userData.mat.map.offset.x = t * 0.15; }
     if (m.userData.blizzard) {
       // Só os tiles que a tempestade já alcançou; neve subindo e descendo.
