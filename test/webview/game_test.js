@@ -1480,3 +1480,23 @@ test('arma no chão: o bot busca a de mais dano por perto e troca', () => {
   assert.deepEqual([bot.ammo, bot.reserve], [4, 9]);
   assert.ok(round.drops.some((d) => d.weapon === 'sparrow'), 'a Sparrow dele ficou no chão');
 });
+
+test('Nevasca no Estande: boneco dentro perde 10/s até 20 e mostra o número de dano', () => {
+  const tw = g.createWorld(g.buildTrainingRows());
+  const round = g.createTrainingRound(tw, { playerAgent: 'nevoa' });
+  const me = round.agents[0];
+  const d = round.agents.find((a) => a.dummy);
+  me.x = d.x + 1.5;
+  me.y = d.y;
+  assert.equal(g.useAbility(tw, round, me, 'x', seeded(1)), true);
+  const shown = [];
+  for (let t = 0; t < 4; t += 0.05) {
+    g.stepRound(tw, round, 0.05, {}, seeded(2));
+    for (const e of round.events) if (e.type === 'damage' && e.targetId === d.id) shown.push(e.amount);
+    round.events.length = 0;
+  }
+  assert.ok(d.hp < 70 && d.hp > 55, 'perdeu cerca de 10 por segundo: ' + d.hp);
+  assert.ok(shown.length >= 3 && shown.every((n) => n === 10), JSON.stringify(shown));
+  for (let t = 0; t < 10; t += 0.05) g.stepRound(tw, round, 0.05, {}, seeded(3));
+  assert.equal(Math.round(d.hp), 20, 'nunca abaixo de 20');
+});

@@ -766,6 +766,9 @@ test('visão de dentro: Cortina deixa o resto preto; Nevasca deixa só 10% (rest
     round.elapsed += 3;
     syncScene(0.016);
     r.storm = hud.vision.style.display;
+    const bm = zoneMeshes.get(round.zones.find((z) => z.kind === 'blizzard').id);
+    r.stormHollow = bm.userData.blizzard.visible === false;
+    r.stormDense = bm.userData.mat.opacity;
     return r;
   })()`);
   assert.equal(out.off, 'none');
@@ -774,6 +777,8 @@ test('visão de dentro: Cortina deixa o resto preto; Nevasca deixa só 10% (rest
   assert.equal(out.outside, true); // de fora: casca densa
   assert.ok(out.dense > 0.95);
   assert.equal(out.storm, 'block');
+  assert.equal(out.stormHollow, true); // de dentro: oca
+  assert.ok(out.stormDense > 0.95);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 

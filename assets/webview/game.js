@@ -1640,10 +1640,17 @@ function updateBlizzards(round, dt) {
       e.frostUntil = Math.max(e.frostUntil || 0, now + 0.4);
       const take = Math.min(ICE.stormDps * dt, Math.max(0, e.hp - ICE.stormFloor));
       if (take > 0) { e.hp -= take; e.blizDecay = (e.blizDecay || 0) + take; }
+      // Número de dano a cada 10 tirados (ou o resto, ao bater no piso de 20).
+      e.blizShow = (e.blizShow || 0) + take;
+      if (e.blizShow >= ICE.stormDps - 1e-6 || (take === 0 && e.blizShow >= 0.5)) {
+        round.events.push({ type: 'damage', targetId: e.id, amount: Math.round(e.blizShow), storm: true });
+        e.blizShow = 0;
+      }
     } else if (e.blizDecay > 0) {
       // Saiu (ou acabou): a vida volta, se ninguém mais acertou.
       if (e.alive && e.blizClean) e.hp = Math.min(CONFIG.hp, e.hp + e.blizDecay);
       e.blizDecay = 0;
+      e.blizShow = 0;
     }
   }
 }
@@ -4014,11 +4021,16 @@ function vortexTexture() {
   return vortexTex;
 }
 
-/** Nevasca: um bloco de neve por tile coberto (cresce do centro). */
+/**
+ * Nevasca: um bloco por tile coberto (cresce do centro), com o mesmo
+ * vórtice denso da Cortina Gélida, só que branco. De fora não se vê nada
+ * dentro; quem está dentro a vê oca (os blocos somem para ele e fica a
+ * neve caindo + a tela branca além de 10% da visão).
+ */
 function makeBlizzardMesh(z) {
   const tiles = [...z.tiles.entries()];
-  const geo = new THREE.BoxGeometry(1.04, 2.6, 1.04);
-  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xc8d4e0, transparent: true, opacity: 0.78, depthWrite: false });
+  const geo = new THREE.BoxGeometry(1.02, 2.6, 1.02);
+  const mat = new THREE.MeshLambertMaterial({ map: vortexTexture(), color: 0xffffff, emissive: 0x8fa9bb, transparent: true, opacity: 1, depthWrite: false });
   const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, tiles.length));
   mesh.userData.ownMat = true;
   mesh.userData.tiles = tiles;
@@ -4026,7 +4038,7 @@ function makeBlizzardMesh(z) {
   const g = new THREE.Group();
   g.add(mesh);
   g.userData.mat = mat;
-  g.userData.base = 0.78;
+  g.userData.base = 1;
   g.userData.blizzard = mesh;
   g.userData.dummy = new THREE.Object3D();
   // Neve caindo e girando por cima da tempestade.
@@ -4201,6 +4213,11 @@ function syncAbilityScene(dt) {
       m.userData.mat.opacity = fadeOut;
       m.userData.wall.material.opacity = 0.35 * fadeOut;
       m.userData.wall.rotation.y = t * 1.7;
+    } else if (m.userData.blizzard) {
+      // Nevasca: densa o tempo todo; oca para quem está dentro dela.
+      m.userData.mat.opacity = fadeOut;
+      m.userData.mat.map.offset.x = t * 0.15;
+      m.userData.blizzard.visible = !(viewer && viewer.alive && blizzardAt(round, viewer.x, viewer.y) === z);
     } else {
       m.userData.mat.opacity = m.userData.base * fadeOut * (0.9 + 0.1 * Math.sin(t * 4));
     }
@@ -4214,7 +4231,7 @@ function syncAbilityScene(dt) {
         const on = dist <= reach;
         const tx = k % world.width;
         const ty = Math.floor(k / world.width);
-        const wob = 0.85 + 0.15 * Math.sin(t * 2 + k);
+        const wob = 0.93 + 0.07 * Math.sin(t * 2 + k);
         d.position.set(tx + 0.5, on ? 1.1 * wob : -5, ty + 0.5);
         d.scale.set(1, on ? wob : 0.01, 1);
         d.updateMatrix();
