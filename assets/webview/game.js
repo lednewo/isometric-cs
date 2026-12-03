@@ -4471,13 +4471,14 @@ function syncFaiscaScene(dt) {
     m.position.set(dv.x, 0, dv.y);
     m.rotation.set(0, Math.PI / 2 - dv.angle, 0, 'YXZ');
     if (m.userData.animate) m.userData.animate(dt, dv.moving ? CONFIG.playerSpeed : 0, true);
-    // Último segundo: começa a se desfazer.
-    setModelOpacity(m, Math.max(0.15, Math.min(1, dv.until - t)));
+    // Fica inteiro até o fim: só se desfaz quando sai do jogo (abaixo).
   }
   for (const [id, m] of decoyModels) {
     if (live.has(id)) continue;
     decoyModels.delete(id);
-    fading.push({ m, life: 0.6 });
+    // Se desfaz de onde estava, sem piscar: só some quem já estava à vista.
+    if (m.visible) fading.push({ m, life: 0.6 });
+    else { scene.remove(m); disposeMesh(m); }
   }
   for (let i = fading.length - 1; i >= 0; i--) {
     const f = fading[i];

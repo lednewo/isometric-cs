@@ -695,6 +695,33 @@ test('Névoa na cena: orbe de vórtice, onda, bola de neve, Nevasca e borda de g
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
+test('clone da Impedância: fica inteiro até o fim e só depois se desfaz, sem reaparecer', () => {
+  const s = loadScene();
+  s.App.startTraining({ playerAgent: 'faisca' });
+  s.pump(3);
+  const out = s.run(`(() => {
+    const me = round.agents.find((a) => a.isPlayer);
+    me.angle = 0;
+    useAbility(world, round, me, 'e', Math.random);
+    const dv = round.devices.find((d) => d.kind === 'decoy');
+    const opacity = (m) => { let o = 1; m.traverse((x) => { if (x.material && x.material.opacity < o) o = x.material.opacity; }); return o; };
+    syncScene(0.016);
+    const m = decoyModels.get(dv.id);
+    dv.until = round.elapsed + 0.5; // meio segundo antes do fim
+    syncScene(0.016);
+    const before = opacity(m);
+    // Acabou: começa a se desfazer e a opacidade só cai.
+    dv.until = round.elapsed;
+    stepRound(world, round, 0.016, {}, Math.random);
+    const seq = [];
+    for (let i = 0; i < 40; i++) { syncScene(0.016); seq.push(opacity(m)); }
+    return { before, seq, left: fading.length };
+  })()`);
+  assert.ok(out.before > 0.9, 'inteiro antes do fim: ' + out.before);
+  for (let i = 1; i < out.seq.length; i++) assert.ok(out.seq[i] <= out.seq[i - 1] + 1e-9, 'nunca volta a aparecer');
+  assert.equal(out.left, 0, 'sumiu');
+});
+
 test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contagem e paralisia', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 2, playerSide: 'defense', playerAgent: 'ferrolho' });
