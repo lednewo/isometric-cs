@@ -842,8 +842,8 @@ function aliveCount(round, team) {
 /** 'plant', 'defuse' ou null: a ação de objetivo disponível para o agente. */
 function actionFor(world, round, a) {
   if (!a.alive || round.phase !== 'live') return null;
-  // Lacre (ultimate do Ferrolho): não planta nem desarma.
-  if (a.silencedUntil > round.elapsed) return null;
+  // Paralisado (Pacificador): não planta nem desarma.
+  if (a.silencedUntil > round.elapsed || a.detainedUntil > round.elapsed) return null;
   const bomb = round.bomb;
   if (a.team === 'attack' && a.hasBomb && bomb.state === 'carried' && siteAt(world, a.x, a.y)) return 'plant';
   if (a.team === 'defense' && bomb.state === 'planted' &&
@@ -981,14 +981,14 @@ const KITS = Object.freeze({
   faisca: { q: 'dash', e: 'decoy', c: 'orb', x: 'voltage' },
   aurora: { q: 'reveal', e: 'healfield', c: 'quickdose', x: 'revive' },
   nevoa: { q: 'smoke', e: 'coldfront', c: 'pit', x: 'storm' },
-  ferrolho: { q: 'turret', e: 'wall', c: 'mine', x: 'lockdown' },
+  ferrolho: { q: 'turret', e: 'wall', c: 'mine', x: 'peacekeeper' },
   arpao: { q: 'surge', e: 'waterbomb', c: 'dive', x: 'clone' },
 });
 const ABILITY_NAMES = Object.freeze({
   dash: 'Investida', decoy: 'Impedância', orb: 'Relâmpago', voltage: 'Curto Circuito',
   reveal: 'Pulso Revelador', healfield: 'Campo de Cura', quickdose: 'Dose Rápida', revive: 'Benevolência',
   smoke: 'Cortina Gélida', coldfront: 'Frente Fria', pit: 'Geada', storm: 'Nevasca',
-  turret: 'Trabuco', wall: 'Calafetar', mine: 'Mina Tectônica', lockdown: 'Lacre',
+  turret: 'Trabuco', wall: 'Calafetar', mine: 'Mina Tectônica', peacekeeper: 'Pacificador',
   surge: 'Ressaca', waterbomb: "Bomba D'água", dive: 'Mergulho', clone: 'Clone de Água',
 });
 
@@ -1003,6 +1003,14 @@ const ABILITY_INFO = Object.freeze({
   voltage: { instant: true },
   healfield: { charges: 2 },
   smoke: { charges: 3, recharge: null, place: true },
+  turret: { recharge: null }, // volta só 25 s depois de destruído
+});
+
+// Ferrolho: Trabuco (como a torreta da Killjoy), Calafetar e Pacificador.
+const FERROLHO = Object.freeze({
+  turretHp: 100, turretDmg: 5, turretRate: 0.1, turretRange: 14, turretArc: Math.PI / 2, turretBack: 25,
+  wallTiles: 5, wallHp: 600, wallTime: 20,
+  peaceHp: 100, peaceCount: 10, peaceR: 13, peaceTime: 10,
 });
 
 // Névoa: orbe de visão (Cortina), onda fria, campo de geada e Nevasca.
@@ -1242,7 +1250,7 @@ function useAbility(world, round, a, slot, rng) {
   const kit = KITS[a.kind];
   const id = kit && kit[slot];
   if (!id || !a.alive || round.phase !== 'live') return false;
-  if (a.silencedUntil > round.elapsed) return false; // Lacre
+  if (a.silencedUntil > round.elapsed || a.detainedUntil > round.elapsed) return false; // paralisado
   if (slot === 'x' ? a.ult < CONFIG.ultKills : a.ab[slot] <= 0) return false;
   if (!ABILITY_FX[id](world, round, a, rng || Math.random)) return false;
   if (slot === 'x') a.ult = 0;
@@ -1386,31 +1394,45 @@ const ABILITY_FX = {
   },
 
   // ── Ferrolho ──
-  // Canhão de tripé que atira sozinho (um por vez; usar de novo reposiciona).
+  // Trabuco: canhão que atira sozinho (dano e cadência da torreta da
+  // Killjoy) num arco de 180° para onde foi posto. Tem 100 de vida; se for
+  // destruído, volta a ficar disponível só 25 s depois. O Ferrolho ouve os
+  // tiros dele de qualquer lugar do mapa.
   turret(world, round, a) {
-    round.devices = round.devices.filter((d) => !(d.kind === 'turret' && d.ownerId === a.id));
     const p = aimPoint(world, a, 1.2);
-    round.devices.push({ id: round.nextObjId++, kind: 'turret', team: a.team, ownerId: a.id, x: p.x, y: p.y, hp: 120, cd: 0.6, angle: a.angle });
+    round.devices.push({
+      id: round.nextObjId++, kind: 'turret', team: a.team, ownerId: a.id, x: p.x, y: p.y,
+      hp: FERROLHO.turretHp, cd: 0.6, angle: a.angle, facing: a.angle, born: round.elapsed,
+    });
     return true;
   },
-  // Barreira de 3 blocos na frente (20 s): bloqueia passagem, tiros e habilidades; quebra a tiros.
+  // Calafetar: o mecanismo cai no chão e ergue uma parede de até 5 blocos
+  // (menor se o lugar for apertado) por 20 s, com 600 de vida.
   wall(world, round, a) {
     const p = aimPoint(world, a, 1.8);
     const cx = Math.floor(p.x);
     const cy = Math.floor(p.y);
     // Perpendicular à mira: se mira mais na horizontal, a parede fica em pé (eixo y).
     const vertical = Math.abs(Math.cos(a.angle)) > Math.abs(Math.sin(a.angle));
-    const tiles = [];
-    for (const k of [-1, 0, 1]) {
-      const tx = vertical ? cx : cx + k;
-      const ty = vertical ? cy + k : cy;
-      if (isSolidTile(world, tx, ty)) continue;
-      if (round.agents.some((x) => x.alive && Math.floor(x.x) === tx && Math.floor(x.y) === ty)) continue;
-      tiles.push({ x: tx, y: ty });
+    const free = (tx, ty) => !isSolidTile(world, tx, ty)
+      && !round.agents.some((x) => x.alive && Math.floor(x.x) === tx && Math.floor(x.y) === ty);
+    if (!free(cx, cy)) return false;
+    const tiles = [{ x: cx, y: cy }];
+    // Cresce do centro para os dois lados até 5 blocos, parando na parede.
+    const half = (FERROLHO.wallTiles - 1) / 2;
+    for (const dir of [-1, 1]) {
+      for (let k = 1; k <= half; k++) {
+        const tx = vertical ? cx : cx + dir * k;
+        const ty = vertical ? cy + dir * k : cy;
+        if (!free(tx, ty)) break;
+        tiles.push({ x: tx, y: ty });
+      }
     }
-    if (!tiles.length) return false;
     for (const t of tiles) world.dynSolid[t.y * world.width + t.x] = 1;
-    round.devices.push({ id: round.nextObjId++, kind: 'wall', team: a.team, ownerId: a.id, tiles, hp: 400, until: round.elapsed + 20 });
+    round.devices.push({
+      id: round.nextObjId++, kind: 'wall', team: a.team, ownerId: a.id, tiles, hp: FERROLHO.wallHp,
+      until: round.elapsed + FERROLHO.wallTime, born: round.elapsed, cx: cx + 0.5, cy: cy + 0.5, vertical,
+    });
     return true;
   },
   // Mina invisível: quando um inimigo chega perto, salta nele e explode (atinge quem está do lado).
@@ -1419,10 +1441,15 @@ const ABILITY_FX = {
     round.devices.push({ id: round.nextObjId++, kind: 'mine', team: a.team, ownerId: a.id, x: p.x, y: p.y, armAt: round.elapsed + 1, triggerAt: 0, targetId: null });
     return true;
   },
-  // Ultimate: zona (8 s) onde os inimigos não usam habilidades, não plantam nem desarmam.
-  lockdown(world, round, a) {
-    const p = aimPoint(world, a, 8);
-    addZone(round, { kind: 'lockdown', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 5, until: round.elapsed + 8 });
+  // Pacificador (ultimate, como a da Killjoy): mecanismo no chão que conta
+  // 10 s (todos veem) e paralisa os inimigos no raio por 10 s, sem arma na
+  // mão. Tem 100 de vida: dá para destruir antes.
+  peacekeeper(world, round, a) {
+    round.devices.push({
+      id: round.nextObjId++, kind: 'peacekeeper', team: a.team, ownerId: a.id, x: a.x, y: a.y,
+      hp: FERROLHO.peaceHp, fireAt: round.elapsed + FERROLHO.peaceCount, r: FERROLHO.peaceR,
+    });
+    round.events.push({ type: 'peaceArmed', x: a.x, y: a.y, ownerId: a.id });
     return true;
   },
 
@@ -1508,6 +1535,9 @@ function damageDevice(world, round, dv, amount) {
   if (dv.kind === 'wall') removeWall(world, round, dv);
   else if (dv.kind === 'decoy') endDecoy(world, round, dv, true);
   else {
+    // Trabuco destruído: volta a ficar disponível 25 s depois.
+    const owner = round.agents[dv.ownerId];
+    if (dv.kind === 'turret' && owner) { owner.ab.q = 0; owner.ab.qCd = FERROLHO.turretBack; }
     round.devices = round.devices.filter((d) => d !== dv);
     fx(round, { fx: 'burst', color: 0xf26a21, x: dv.x, y: dv.y, r: 1 });
   }
@@ -1660,7 +1690,7 @@ function updateAbilities(world, round, dt, rng) {
         applyDamage(round, owner, e, ICE.fieldDps * dt);
         slow(round, e, 0.6, 0.3);
         e.frostUntil = Math.max(e.frostUntil || 0, now + 0.4);
-      } else if (z.kind === 'lockdown' && enemy) e.silencedUntil = Math.max(e.silencedUntil, now + 0.2);
+      }
     }
   }
   updateBlizzards(round, dt);
@@ -1680,18 +1710,38 @@ function updateAbilities(world, round, dt, rng) {
       dv.cd -= dt;
       const owner = round.agents[dv.ownerId];
       let target = null;
-      let bestD = 10;
+      let bestD = FERROLHO.turretRange;
       for (const e of round.agents) {
         if (!e.alive || e.team === dv.team) continue;
         const d = Math.hypot(e.x - dv.x, e.y - dv.y);
+        // Só no arco de 180° para onde o Trabuco foi posto.
+        if (Math.abs(angleDiff(dv.facing, Math.atan2(e.y - dv.y, e.x - dv.x))) > FERROLHO.turretArc) continue;
         if (d < bestD && clearSight(world, round, dv.x, dv.y, e.x, e.y)) { bestD = d; target = e; }
       }
       if (target) dv.angle = Math.atan2(target.y - dv.y, target.x - dv.x);
-      if (target && dv.cd <= 0) {
-        dv.cd = 0.35;
-        round.events.push({ type: 'shot', team: dv.team, x0: dv.x, y0: dv.y, x1: target.x, y1: target.y });
-        if (rng() < 0.7) applyDamage(round, owner, target, 12);
+      if (target && dv.cd <= 0 && now - dv.born > 0.8) {
+        dv.cd = FERROLHO.turretRate;
+        // Som de tiro: quem estiver perto ouve; o Ferrolho ouve de qualquer lugar.
+        round.events.push({ type: 'shot', team: dv.team, ownerId: dv.ownerId, turret: true, x0: dv.x, y0: dv.y, x1: target.x, y1: target.y, hear: 14 });
+        if (rng() < 0.85) applyDamage(round, owner, target, FERROLHO.turretDmg);
       }
+    } else if (dv.kind === 'peacekeeper') {
+      if (now < dv.fireAt) continue;
+      // Pacificação: todo inimigo no raio (paredes não protegem) fica
+      // paralisado por 10 s, sem arma na mão.
+      let count = 0;
+      for (const e of round.agents) {
+        if (!e.alive || e.team === dv.team || Math.hypot(e.x - dv.x, e.y - dv.y) > dv.r) continue;
+        e.detainedUntil = now + FERROLHO.peaceTime;
+        e.equipped = null;
+        e.beam = false;
+        e.wantsAction = false;
+        e.moving = false;
+        count++;
+      }
+      round.devices = round.devices.filter((d) => d !== dv);
+      fx(round, { fx: 'pacify', color: 0x3fd0c9, x: dv.x, y: dv.y, r: dv.r });
+      round.events.push({ type: 'pacified', ownerId: dv.ownerId, count, x: dv.x, y: dv.y });
     } else if (dv.kind === 'mine') {
       if (now < dv.armAt) continue;
       if (!dv.triggerAt) {
@@ -1708,6 +1758,8 @@ function updateAbilities(world, round, dt, rng) {
         }
         round.devices = round.devices.filter((d) => d !== dv);
         fx(round, { fx: 'burst', color: 0xf26a21, x: cx, y: cy, r: 2.5 });
+        // Explosão: o Ferrolho ouve de qualquer lugar do mapa.
+        round.events.push({ type: 'boom', x: cx, y: cy, ownerId: dv.ownerId, hear: 22 });
       }
     }
   }
@@ -1741,7 +1793,10 @@ function botAbilities(world, round, a, target, rng) {
   }
   if (a.kind === 'ferrolho') {
     if (!round.devices.some((d) => d.kind === 'mine' && d.ownerId === a.id) && try_('c')) return;
-    if (round.bomb.state === 'planted' && Math.hypot(round.bomb.x - a.x, round.bomb.y - a.y) < 8) try_('x');
+    // Pacificador: bomba plantada perto, ou 2+ inimigos à vista.
+    const seen = visibleEnemies(world, round, a, true).filter((e) => Math.hypot(e.x - a.x, e.y - a.y) < FERROLHO.peaceR);
+    if ((round.bomb.state === 'planted' && Math.hypot(round.bomb.x - a.x, round.bomb.y - a.y) < 8) || seen.length >= 2) try_('x');
+    if (target && try_('e')) return;
   }
 }
 
@@ -2189,7 +2244,10 @@ function botsHear(world, round, from) {
  * Som atravessa parede; só conta inimigo fora da visão da equipe.
  */
 function hearsSound(world, round, listener, ev) {
-  if (!listener || ev.team === listener.team) return false;
+  if (!listener) return false;
+  // O Ferrolho ouve o Trabuco e a mina dele de qualquer lugar.
+  if (ev.ownerId != null && ev.ownerId === listener.id) return true;
+  if (ev.team === listener.team) return false;
   const range = ev.type === 'shot' ? ev.hear || CONFIG.shotHearRange : ev.type === 'step' ? CONFIG.stepHearRange : 0;
   const x = ev.type === 'shot' ? ev.x0 : ev.x;
   const y = ev.type === 'shot' ? ev.y0 : ev.y;
@@ -2275,7 +2333,7 @@ function applyPlayer(world, round, a, input, dt, rng) {
 
 /** A habilidade do slot pode ser usada agora? */
 function canUseAbility(round, a, slot) {
-  if (!a.alive || round.phase !== 'live' || a.silencedUntil > round.elapsed) return false;
+  if (!a.alive || round.phase !== 'live' || a.silencedUntil > round.elapsed || a.detainedUntil > round.elapsed) return false;
   if (!KITS[a.kind] || !KITS[a.kind][slot]) return false;
   return slot === 'x' ? a.ult >= CONFIG.ultKills : a.ab[slot] > 0;
 }
@@ -2847,6 +2905,11 @@ const labels = {
   statusSilenced: 'SEM HABILIDADES',
   statusOvercharge: 'SOBRECARGA',
   statusClone: 'CLONE DE ÁGUA',
+  statusDetained: 'PARALISADO',
+  statusChilled: 'GELADO',
+  pacified: '{n} INIMIGOS PARALISADOS',
+  pacifiedOne: '1 INIMIGO PARALISADO',
+  pacifiedNone: 'NENHUM INIMIGO PARALISADO',
 };
 
 const input = {
@@ -3389,6 +3452,46 @@ function synthWind(sampleRate) {
   return out;
 }
 
+/** Explosão curta (Mina Tectônica): estouro de ruído grave que decai. */
+function synthBoom(sampleRate) {
+  const len = Math.floor(sampleRate * 0.9);
+  const out = new Float32Array(len);
+  let st = 9001;
+  let lp = 0;
+  let peak = 1e-6;
+  const a = 1 - Math.exp((-2 * Math.PI * 420) / sampleRate);
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    st = (st * 1664525 + 1013904223) >>> 0;
+    lp += a * ((st / 4294967296) * 2 - 1 - lp);
+    const env = Math.min(1, t / 0.004) * Math.exp(-t / 0.22);
+    const v = env * (1.4 * lp + 0.8 * Math.sin(2 * Math.PI * (55 + 40 * Math.exp(-t / 0.08)) * t));
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.9;
+  return out;
+}
+
+/** Acionamento do Pacificador: dois tons eletrônicos subindo (~0,7 s). */
+function synthChime(sampleRate) {
+  const len = Math.floor(sampleRate * 0.7);
+  const out = new Float32Array(len);
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const f = t < 0.22 ? 660 : 990;
+    const t0 = t < 0.22 ? t : t - 0.22;
+    const env = Math.min(1, t0 / 0.01) * Math.exp(-t0 / (t < 0.22 ? 0.12 : 0.25));
+    const w = 2 * Math.PI * f * t;
+    const v = env * (Math.sin(w) + 0.35 * Math.sin(2 * w) + 0.15 * Math.sin(3.01 * w));
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.75;
+  return out;
+}
+
 /** Guarda um som sintetizado no banco de sons. */
 function storeSynth(name, data) {
   const buf = audio.ctx.createBuffer(1, data.length, audio.ctx.sampleRate);
@@ -3419,6 +3522,8 @@ function initAudio() {
   audio.buffers.beep = beepBuf;
   storeSynth('zap', synthZap(audio.ctx.sampleRate));
   storeSynth('wind', synthWind(audio.ctx.sampleRate));
+  storeSynth('boom', synthBoom(audio.ctx.sampleRate));
+  storeSynth('chime', synthChime(audio.ctx.sampleRate));
   for (const [name, url] of Object.entries(GameSounds)) {
     const comma = url.indexOf(',');
     if (comma < 0) continue;
@@ -3676,6 +3781,17 @@ function scheduleStandaloneRound() {
   }, 3500);
 }
 
+/**
+ * Alcance do som: o dono do Trabuco e da mina ouve de qualquer lugar do
+ * mapa (baixinho quando está longe).
+ */
+function ownerRange(ev, listener, range) {
+  if (!listener || ev.ownerId == null || ev.ownerId !== listener.id) return range;
+  const x = ev.x0 != null ? ev.x0 : ev.x;
+  const y = ev.y0 != null ? ev.y0 : ev.y;
+  return Math.max(range, Math.hypot(x - listener.x, y - listener.y) * 1.25 + 4);
+}
+
 function drainEvents() {
   for (const ev of round.events.splice(0)) {
     if (ev.type === 'shot' || ev.type === 'step') {
@@ -3688,7 +3804,7 @@ function drainEvents() {
       if (firstPellet) {
         const listener = focusAgent();
         const own = !!source && source.isPlayer;
-        playWorldSound(ev.beam ? 'zap' : 'shot', ev.x0, ev.y0, listener, (ev.hear || CONFIG.shotHearRange) * 1.6,
+        playWorldSound(ev.beam ? 'zap' : 'shot', ev.x0, ev.y0, listener, ownerRange(ev, listener, (ev.hear || CONFIG.shotHearRange) * 1.6),
           own ? AUDIO.ownShotVolume : AUDIO.shotVolume);
       }
       if (ev.type === 'shot' && seen && !ev.beam) spawnTracer(ev);
@@ -3699,6 +3815,17 @@ function drainEvents() {
       // Clarão nas duas pontas (todos veem) e som na saída.
       if (mapArt && mapArt.portalFlash) { mapArt.portalFlash(ev.x0, ev.y0); mapArt.portalFlash(ev.x1, ev.y1); }
       playWorldSound('portal', ev.x1, ev.y1, focusAgent(), 14, 0.45, 1.2);
+    } else if (ev.type === 'pacified') {
+      const me = round.agents.find((a) => a.isPlayer);
+      if (me && ev.ownerId === me.id) {
+        flashBanner(ev.count === 1 ? labels.pacifiedOne : ev.count ? format(labels.pacified, { n: ev.count }) : labels.pacifiedNone, 2200);
+      }
+      playWorldSound('chime', ev.x, ev.y, focusAgent(), 40, 0.7, 0.6, AUDIO.maxVoices, 0.8);
+    } else if (ev.type === 'peaceArmed') {
+      playWorldSound('chime', ev.x, ev.y, focusAgent(), 30, 0.55, 0.8);
+    } else if (ev.type === 'boom') {
+      const listener = focusAgent();
+      playWorldSound('boom', ev.x, ev.y, listener, ownerRange(ev, listener, ev.hear || 22), 0.7, 1.1);
     } else if (ev.type === 'wind') {
       playWorldSound('wind', ev.x, ev.y, focusAgent(), 30, 0.55, 0.8);
     } else if (ev.type === 'barrierHit') {
@@ -3945,29 +4072,59 @@ function makeDeviceMesh(dv) {
     return m;
   }
   const g = new THREE.Group();
-  if (dv.kind === 'wall') {
-    const mat = new THREE.MeshLambertMaterial({ color: 0x8a95a5 });
-    for (const t of dv.tiles) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.5, 0.98), mat);
-      b.position.set(t.x + 0.5, 0.75, t.y + 0.5);
-      b.userData.ownMat = true;
-      g.add(b);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 1.0), new THREE.MeshBasicMaterial({ color: 0x3fd0c9 }));
-      band.position.set(t.x + 0.5, 1.2, t.y + 0.5);
-      band.userData.ownMat = true;
-      g.add(band);
-    }
-  } else if (dv.kind === 'mine') {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.1, 8), new THREE.MeshBasicMaterial({ color: 0xf26a21 }));
-    m.position.y = 0.05;
+  const add = (geo, mat, x, y, z, parent = g) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
     m.userData.ownMat = true;
-    g.add(m);
+    parent.add(m);
+    return m;
+  };
+  if (dv.kind === 'wall') {
+    // Calafetar: blocos que sobem do chão (escala animada) + o mecanismo
+    // que o Ferrolho jogou, no meio.
+    const mat = new THREE.MeshLambertMaterial({ color: 0x8a95a5 });
+    const glow = new THREE.MeshBasicMaterial({ color: 0x3fd0c9 });
+    const blocks = new THREE.Group();
+    for (const t of dv.tiles) {
+      add(new THREE.BoxGeometry(0.98, 1.5, 0.98), mat, t.x + 0.5, 0.75, t.y + 0.5, blocks);
+      add(new THREE.BoxGeometry(1.0, 0.12, 1.0), glow, t.x + 0.5, 1.2, t.y + 0.5, blocks);
+      add(new THREE.BoxGeometry(0.06, 1.2, 1.0), glow, t.x + 0.5, 0.65, t.y + 0.5, blocks).rotation.y = dv.vertical ? 0 : Math.PI / 2;
+    }
+    g.add(blocks);
+    g.userData.blocks = blocks;
+    const puck = new THREE.Group();
+    add(new THREE.CylinderGeometry(0.3, 0.34, 0.12, 12), new THREE.MeshLambertMaterial({ color: 0x3a414c }), 0, 0.06, 0, puck);
+    add(new THREE.TorusGeometry(0.24, 0.035, 6, 20), glow, 0, 0.13, 0, puck).rotation.x = Math.PI / 2;
+    puck.position.set(dv.cx, 0, dv.cy);
+    g.add(puck);
+    g.userData.puck = puck;
+  } else if (dv.kind === 'mine') {
+    // Mina Tectônica: disco blindado com 4 garras e um LED que pisca.
+    const dark = new THREE.MeshLambertMaterial({ color: 0x2a2f38 });
+    add(new THREE.CylinderGeometry(0.24, 0.3, 0.1, 12), dark, 0, 0.05, 0);
+    add(new THREE.CylinderGeometry(0.16, 0.2, 0.08, 10), new THREE.MeshLambertMaterial({ color: 0x5d6673 }), 0, 0.13, 0);
+    for (let k = 0; k < 4; k++) {
+      const claw = add(new THREE.BoxGeometry(0.08, 0.05, 0.2), dark, Math.cos(k * Math.PI / 2) * 0.3, 0.04, Math.sin(k * Math.PI / 2) * 0.3);
+      claw.rotation.y = -k * Math.PI / 2 + Math.PI / 2;
+    }
+    g.userData.led = add(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3020 }), 0, 0.19, 0);
+  } else if (dv.kind === 'peacekeeper') {
+    // Pacificador: base, anel de energia que gira e haste com luz.
+    const dark = new THREE.MeshLambertMaterial({ color: 0x2a2f38 });
+    add(new THREE.CylinderGeometry(0.34, 0.42, 0.2, 14), dark, 0, 0.1, 0);
+    add(new THREE.CylinderGeometry(0.2, 0.26, 0.5, 12), new THREE.MeshLambertMaterial({ color: 0x5d6673 }), 0, 0.45, 0);
+    const ring = add(new THREE.TorusGeometry(0.36, 0.05, 8, 28), new THREE.MeshBasicMaterial({ color: 0x3fd0c9 }), 0, 0.55, 0);
+    ring.rotation.x = Math.PI / 2;
+    add(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), dark, 0, 0.95, 0);
+    g.userData.tip = add(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshBasicMaterial({ color: 0xf26a21 }), 0, 1.22, 0);
+    g.userData.ring = ring;
   }
   return g;
 }
 
 function spawnAbilityFx(ev) {
   if (ev.fx === 'zap') { spawnZap(ev); return; }
+  if (ev.fx === 'pacify') { spawnPacifyRing(ev); return; }
   if (ev.fx === 'flash') ev = Object.assign({}, ev, { fx: 'burst', r: ev.r || 3 });
   let fxObj = abilityFx.find((f) => f.userData.life <= 0 && f.userData.kind === ev.fx);
   if (!fxObj) {
@@ -4051,6 +4208,17 @@ function syncAbilityScene(dt) {
     } else if (dv.kind === 'mine') {
       m.position.set(dv.x, 0, dv.y);
       m.visible = dv.team === myTeam;
+      if (m.userData.led) m.userData.led.visible = Math.sin(t * 6) > 0;
+    } else if (dv.kind === 'wall') {
+      // Sobe do chão em 0,45 s depois que o mecanismo cai.
+      const k = Math.max(0.02, Math.min(1, (t - (dv.born || 0) - 0.15) / 0.45));
+      if (m.userData.blocks) m.userData.blocks.scale.set(1, k, 1);
+    } else if (dv.kind === 'peacekeeper') {
+      m.position.set(dv.x, 0, dv.y);
+      m.visible = visibleToMe(dv.x, dv.y, dv.team);
+      const left = dv.fireAt - t;
+      if (m.userData.ring) m.userData.ring.rotation.z = t * (2 + (10 - left) * 0.8);
+      if (m.userData.tip) m.userData.tip.visible = Math.sin(t * (4 + (10 - left) * 1.5)) > 0;
     }
   }
   for (const [id, m] of deviceMeshes) {
@@ -4130,6 +4298,19 @@ function shapeBolt(bolt, a, b, jitter) {
   bolt.visible = true;
 }
 
+// Onda do Pacificador: anel azul-elétrico que se abre até o raio todo.
+const pacifyRings = [];
+function spawnPacifyRing(ev) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64),
+    new THREE.MeshBasicMaterial({ color: 0x3fd0c9, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(ev.x, 0.15, ev.y);
+  ring.userData.life = 0.9;
+  ring.userData.r = ev.r;
+  scene.add(ring);
+  pacifyRings.push(ring);
+}
+
 const zaps = []; // raios curtos da Investida (somem em ~0,45 s)
 function spawnZap(ev) {
   const len = Math.hypot(ev.x1 - ev.x0, ev.y1 - ev.y0);
@@ -4147,6 +4328,7 @@ const decoyModels = new Map(); // id do clone → modelo (cópia da Faísca)
 const projMeshes = new Map(); // id do projétil → mesh
 const beamBolts = new Map(); // id do agente → raio do Curto Circuito
 const handOrbs = new Map(); // id do agente → esfera de energia na mão
+const stunBolts = new Map(); // id do agente → choque em volta de quem está paralisado
 const trailSparks = new Map(); // id da zona de rastro → raios entre os círculos
 const fading = []; // clones que estão se desfazendo
 let boltTmpA = null;
@@ -4246,6 +4428,14 @@ function syncFaiscaScene(dt) {
   if (!round) return;
   if (!boltTmpA) { boltTmpA = new THREE.Vector3(); boltTmpB = new THREE.Vector3(); }
   const t = round.elapsed;
+  for (let i = pacifyRings.length - 1; i >= 0; i--) {
+    const r = pacifyRings[i];
+    r.userData.life -= dt;
+    const k = 1 - Math.max(0, r.userData.life) / 0.9;
+    r.scale.setScalar(0.5 + k * r.userData.r);
+    r.material.opacity = 0.8 * (1 - k);
+    if (r.userData.life <= 0) { scene.remove(r); r.geometry.dispose(); r.material.dispose(); pacifyRings.splice(i, 1); }
+  }
   // Raios da Investida: correm ao longo do caminho do dash.
   for (const z of zaps) {
     if (z.userData.life <= 0) { z.visible = false; continue; }
@@ -4347,6 +4537,17 @@ function syncFaiscaScene(dt) {
         orb.userData.shell.scale.setScalar(1 + 0.2 * Math.sin(t * 25 + a.id));
       }
     }
+    // Paralisado (Pacificador): choques em volta do corpo.
+    let stun = stunBolts.get(a.id);
+    if (held && !stun) { stun = makeBolt(FAISCA_TEAL, 6); stunBolts.set(a.id, stun); }
+    if (stun) {
+      if (held && model && model.visible && Math.random() < 0.8) {
+        const a1 = Math.random() * Math.PI * 2;
+        const a2 = a1 + 1 + Math.random() * 2;
+        shapeBolt(stun, { x: a.x + Math.cos(a1) * 0.35, y: 0.2 + Math.random() * 1.1, z: a.y + Math.sin(a1) * 0.35 },
+          { x: a.x + Math.cos(a2) * 0.35, y: 0.2 + Math.random() * 1.1, z: a.y + Math.sin(a2) * 0.35 }, 0.18);
+      } else stun.visible = false;
+    }
     let bolt = beamBolts.get(a.id);
     const firing = volt && t - a.beamAt < 0.08 && a.beamEnd;
     if (firing && !bolt) { bolt = makeBolt(FAISCA_TEAL, 12); beamBolts.set(a.id, bolt); }
@@ -4380,6 +4581,38 @@ function showDamage(ev) {
   if (a) { item.x = a.x; item.y = a.y; }
   item.el.textContent = String(Math.max(1, Math.round(item.total)));
   item.el.className = item.total >= 50 ? 'dmg big' : 'dmg';
+}
+
+// Contagem do Pacificador em cima dele (quem vê o objeto vê a contagem).
+const peaceLabels = new Map();
+let peaceVec = null;
+function syncPeaceLabels() {
+  if (!hud.dmg || !round) return;
+  if (!peaceVec) peaceVec = new THREE.Vector3();
+  const rect = container.getBoundingClientRect();
+  const live = new Set();
+  for (const dv of round.devices) {
+    if (dv.kind !== 'peacekeeper') continue;
+    live.add(dv.id);
+    let el = peaceLabels.get(dv.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'pk' + (dv.team === (round.playerSide || 'attack') ? '' : ' enemy');
+      hud.dmg.append(el);
+      peaceLabels.set(dv.id, el);
+    }
+    const show = visibleToMe(dv.x, dv.y, dv.team);
+    el.style.display = show ? 'block' : 'none';
+    if (!show) continue;
+    el.textContent = String(Math.max(0, Math.ceil(dv.fireAt - round.elapsed)));
+    peaceVec.set(dv.x, 1.8, dv.y).project(camera);
+    const sx = (peaceVec.x * 0.5 + 0.5) * rect.width;
+    const sy = (-peaceVec.y * 0.5 + 0.5) * rect.height;
+    el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+  }
+  for (const [id, el] of peaceLabels) {
+    if (!live.has(id)) { el.remove(); peaceLabels.delete(id); }
+  }
 }
 
 function updateDamageTexts(dt) {
@@ -4811,6 +5044,7 @@ function syncScene(dt) {
   syncAbilityScene(dt);
   syncFaiscaScene(dt);
   syncPlaceMarker();
+  syncPeaceLabels();
   syncDrops(performance.now() / 1000);
   updateDamageTexts(dt);
   for (const t of tracers) {
@@ -5120,6 +5354,8 @@ function updateHud() {
   if (player && player.alive && round.phase === 'live') {
     const t = round.elapsed;
     if (player.clone) statuses.push(labels.statusClone + ' ' + Math.ceil(player.clone.until - t) + 's');
+    if (player.detainedUntil > t) statuses.push(labels.statusDetained + ' ' + Math.ceil(player.detainedUntil - t) + 's');
+    if (player.chillDebt > 0) statuses.push(labels.statusChilled);
     if (player.blindUntil > t) statuses.push(labels.statusBlind);
     if (player.confusedUntil > t) statuses.push(labels.statusConfused);
     if (player.slowUntil > t) statuses.push(labels.statusSlow);

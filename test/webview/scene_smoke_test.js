@@ -695,6 +695,41 @@ test('Névoa na cena: orbe de vórtice, onda, bola de neve, Nevasca e borda de g
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
+test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contagem e paralisia', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 2, playerSide: 'defense', playerAgent: 'ferrolho' });
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  const out = s.run(`(() => {
+    const me = round.agents.find((a) => a.isPlayer);
+    me.ab.e = 1; me.ab.c = 1; me.ult = 5;
+    useAbility(world, round, me, 'e', Math.random);
+    useAbility(world, round, me, 'c', Math.random);
+    useAbility(world, round, me, 'x', Math.random);
+    drainEvents(); syncScene(0.016);
+    const wall = round.devices.find((d) => d.kind === 'wall');
+    const wm = wall && deviceMeshes.get(wall.id);
+    const pk = round.devices.find((d) => d.kind === 'peacekeeper');
+    const label = peaceLabels.get(pk.id);
+    // Contagem chega a zero: paralisa quem estiver perto.
+    const foe = round.agents.find((a) => a.team !== me.team);
+    foe.x = pk.x + 3; foe.y = pk.y; foe.alive = true;
+    pk.fireAt = round.elapsed;
+    stepRound(world, round, 0.016, {}, Math.random); drainEvents(); syncScene(0.016);
+    return { scaleY: wm ? wm.userData.blocks.scale.y : -1, label: label && label.textContent,
+      detained: foe.detainedUntil > round.elapsed, rings: pacifyRings.length, banner: hud.banner ? hud.banner.textContent : '' };
+  })()`);
+  assert.ok(out.scaleY >= 0 && out.scaleY < 0.5, 'a parede começa baixa: ' + out.scaleY);
+  assert.equal(out.label, '10');
+  assert.equal(out.detained, true);
+  assert.equal(out.rings, 1);
+  // Jogador paralisado: borda de choque na tela.
+  s.run("round.agents.find((a) => a.isPlayer).detainedUntil = round.elapsed + 2; updateHud()");
+  assert.equal(s.run('hud.shock.style.opacity'), '1');
+  s.pump(5);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
 test('Estande de Treino: troca de mapa, bonecos 3D, número de dano e volta para a partida', () => {
   const s = loadScene();
   s.App.startTraining({ playerAgent: 'faisca' });

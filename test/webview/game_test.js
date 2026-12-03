@@ -1101,26 +1101,54 @@ test('Aurora: Dose Rápida cura 50 nela; Benevolência revive com vida cheia, ar
   assert.deepEqual([mate.ab.c, mate.ab.e], [1, 0]);
 });
 
-test('Ferrolho: Calafetar bloqueia a passagem e quebra a tiros; mina explode', () => {
+test('Ferrolho: Calafetar de 5 blocos (menos em lugar apertado), 600 de vida, 20 s; bots atiram nela', () => {
   const { round, me, foe } = abilityRound('ferrolho');
   me.ab.e = 1;
+  me.angle = 0;
   use(round, me, 'e');
   const wall = round.devices.find((d) => d.kind === 'wall');
-  assert.ok(wall && wall.tiles.length >= 1);
-  const t = wall.tiles.find((q) => q.y === 15) || wall.tiles[0];
+  assert.ok(wall.tiles.length <= 5 && wall.tiles.length >= 1);
+  assert.equal(wall.hp, 600);
+  assert.ok(Math.abs(wall.until - round.elapsed - 20) < 1e-9);
+  // Tiles contíguos, todos sólidos.
+  const t = wall.tiles[0];
   assert.equal(g.isSolidTile(world, t.x, t.y), true);
-  // Atira na parede até quebrar (400 de vida; Tempest 36 por tiro).
-  foe.weapon = 'tempest';
-  foe.x = 23.5; foe.y = t.y + 0.5;
-  foe.angle = Math.PI;
-  let shots = 0;
-  while (round.devices.includes(wall) && shots < 40) {
-    foe.cooldown = 0; foe.reload = 0; foe.ammo = 25;
-    g.tryFire(world, round, foe, () => 0.5, 0);
-    shots++;
-  }
-  assert.ok(!round.devices.includes(wall), 'parede quebrou com ' + shots + ' tiros');
-  assert.equal(g.isSolidTile(world, t.x, t.y), false);
+  // Num corredor estreito, a parede encolhe: nunca passa por cima de parede.
+  for (const q of wall.tiles) assert.equal(g.isSolidTile(world, q.x, q.y), true);
+  // Bot inimigo que vê a parede atira nela.
+  foe.weapon = 'tempest'; foe.ammo = 25; foe.reserve = 50;
+  foe.x = 24.5; foe.y = t.y + 0.5; foe.angle = Math.PI;
+  foe.bot.think = 0;
+  const hp0 = wall.hp;
+  for (let i = 0; i < 30; i++) g.stepRound(world, round, 0.05, { aim: Math.PI }, seeded(i));
+  assert.ok(wall.hp < hp0, 'o bot atirou na parede: ' + wall.hp);
+});
+
+test('Ferrolho: Trabuco 100 de vida, dano da torreta da Killjoy, volta 25 s depois de destruído', () => {
+  const { round, me, foe } = abilityRound('ferrolho');
+  me.angle = 0;
+  assert.equal(use(round, me, 'q'), true);
+  const tur = round.devices.find((d) => d.kind === 'turret');
+  assert.equal(tur.hp, 100);
+  foe.armor = 0; foe.hp = 100; foe.x = tur.x + 5; foe.y = tur.y; foe.angle = 0; // de costas para não reagir
+  const shots = [];
+  for (let i = 0; i < 40; i++) { g.stepRound(world, round, 0.05, {}, () => 0.1); shots.push(...round.events.filter((e) => e.turret)); round.events.length = 0; }
+  assert.ok(foe.hp < 90, 'atirou: ' + foe.hp); // ~50 de dano por segundo, depois de armar
+  assert.ok(shots.length >= 4 && shots.every((e) => e.ownerId === me.id));
+  // O Ferrolho ouve o Trabuco de qualquer lugar.
+  me.x = 3.5; me.y = 28.5;
+  assert.equal(g.hearsSound(world, round, me, shots[0]), true);
+  assert.equal(use(round, me, 'q'), false, 'um só por vez');
+  g.damageDevice(world, round, tur, 150);
+  assert.equal(round.devices.includes(tur), false);
+  tick(round, 24);
+  assert.equal(me.ab.q, 0);
+  tick(round, 1.2);
+  assert.equal(me.ab.q, 1, 'voltou depois de 25 s');
+});
+
+test('Ferrolho: mina explode e o Ferrolho ouve de qualquer lugar', () => {
+  const { round, me, foe } = abilityRound('ferrolho');
   me.ab.c = 1;
   me.angle = Math.PI;
   me.x = 26.5; me.y = 15.5;
@@ -1128,20 +1156,45 @@ test('Ferrolho: Calafetar bloqueia a passagem e quebra a tiros; mina explode', (
   const mine = round.devices.find((d) => d.kind === 'mine');
   foe.alive = true; foe.hp = 100; foe.armor = 0;
   foe.x = mine.x + 0.5; foe.y = mine.y;
-  tick(round, 1.6);
+  me.x = 3.5; me.y = 28.5;
+  let boom = null;
+  for (let i = 0; i < 32 && !boom; i++) { g.stepRound(world, round, 0.05, {}, seeded(i)); boom = round.events.find((e) => e.type === 'boom'); }
   assert.ok(foe.hp <= 20, 'mina acertou: ' + foe.hp);
+  assert.ok(boom && boom.ownerId === me.id);
+  assert.equal(g.hearsSound(world, round, me, Object.assign({ type: 'shot' }, boom)), true);
 });
 
-test('Ferrolho: Lacre impede plantar e usar habilidade', () => {
+test('Ferrolho: Pacificador conta 10 s e paralisa os inimigos no raio por 10 s', () => {
   const { round, me, foe } = abilityRound('ferrolho', 'defense');
   me.ult = 5;
-  use(round, me, 'x');
-  const z = round.zones.find((q) => q.kind === 'lockdown');
-  foe.x = z.x; foe.y = z.y;
-  tick(round, 0.1);
+  assert.equal(use(round, me, 'x'), true);
+  const pk = round.devices.find((d) => d.kind === 'peacekeeper');
+  assert.equal(pk.hp, 100);
+  foe.x = me.x + 6; foe.y = me.y; foe.angle = 0; foe.hp = 100;
+  foe.blindUntil = round.elapsed + 30; // cego: não atira no Pacificador durante o teste
+  const far = round.agents.find((a) => a.team === foe.team && a !== foe);
+  far.x = me.x + 25; far.y = me.y; far.alive = true;
+  tick(round, 9.8);
+  assert.equal(foe.detainedUntil > round.elapsed, false, 'ainda contando');
+  let pac = null;
+  for (let i = 0; i < 10 && !pac; i++) { g.stepRound(world, round, 0.05, {}, seeded(i)); pac = round.events.find((e) => e.type === 'pacified'); }
+  assert.ok(pac && pac.count >= 1);
+  assert.ok(foe.detainedUntil > round.elapsed + 9.5);
+  assert.equal(far.detainedUntil > round.elapsed, false, 'longe não pega');
+  // Paralisado: não anda, não atira, não usa habilidade nem planta.
+  assert.equal(g.speedMul(round, foe), 0);
   foe.ab.q = 1;
   assert.equal(g.useAbility(world, round, foe, 'q', seeded(1)), false);
+  foe.cooldown = 0; foe.ammo = 5;
   assert.equal(g.actionFor(world, round, foe), null);
+  // Dá para destruir antes de contar.
+  me.ult = 5;
+  use(round, me, 'x');
+  const pk2 = round.devices.find((d) => d.kind === 'peacekeeper');
+  const shot = g.traceShot(world, round, Object.assign({}, far, { x: pk2.x + 3, y: pk2.y, weapon: 'tempest' }), Math.PI);
+  assert.equal(shot.device, pk2);
+  g.damageDevice(world, round, pk2, 100);
+  assert.equal(round.devices.includes(pk2), false);
 });
 
 test('Arpão: Ressaca empurra e confunde; Bomba d’água dá dano; clone salva da morte', () => {
