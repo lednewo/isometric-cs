@@ -345,6 +345,10 @@
     "@menuSelectModeHint": {
         "description": "Isometric CS game text"
     },
+    "menuAgentsButton": "Agents",
+    "@menuAgentsButton": {
+        "description": "Menu button that opens the agent gallery (agents and their abilities)"
+    },
     "menuHowToPlay": "How to play",
     "@menuHowToPlay": {
         "description": "Isometric CS game text"

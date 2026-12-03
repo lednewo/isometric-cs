@@ -45,6 +45,10 @@ void main() {
       final play = find.text('PLAY');
       expect(play, findsOneWidget);
       expect(tester.getBottomLeft(play).dy, lessThan(size.height));
+      // AGENTES (galeria) também aparece, sem rolar.
+      final agents = find.text('AGENTES');
+      expect(agents, findsOneWidget);
+      expect(tester.getBottomLeft(agents).dy, lessThan(size.height));
     });
   }
 }

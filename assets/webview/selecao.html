@@ -315,6 +315,7 @@ button:focus-visible{outline:2px solid #3FD0C9;outline-offset:3px}
 #stage.small .mp b{font-size:34px}
 #stage.small .mp i{font-size:22px}
 #stage.small .mp em{font-size:16px}
+#stage.gallery .timer,#stage.gallery #lock,#stage.gallery .again,#stage.gallery .team,#stage.gallery .maps{display:none!important}
 </style>
 </head>
 <body>
@@ -324,7 +325,7 @@ button:focus-visible{outline:2px solid #3FD0C9;outline-offset:3px}
   <div class="scan"></div>
 
   <div class="top">
-    <p>SELEÇÃO DE AGENTE</p>
+    <p id="topLabel">SELEÇÃO DE AGENTE</p>
     <p id="modeLabel">OFFLINE BOTS · 5 × 5</p>
   </div>
   <div class="team" id="team" aria-live="polite"><p>SEU TIME</p><ol id="teamList"></ol></div>
@@ -600,7 +601,7 @@ function select(a){
   current = a; buildRoster(); render();
 }
 function lockIn(){
-  if (locked) return;
+  if (locked || gameMode === 'agents') return;
   locked = true; clearInterval(tick);
   stage.classList.add('locked');
   $('fx').innerHTML = ''; playFx(true);
@@ -645,9 +646,14 @@ function confirmMap(){
 // Você + os 4 agentes que sobraram, que ficam com os bots.
 let gameMode = 'offline-bots';
 // Estande de Treino: outro cabeçalho e sem escalação de bots.
+// Galeria AGENTES (menu): só para ver os agentes e as habilidades; sem
+// cronômetro, sem travar e sem avisar o app de nada além do `ready`.
 window.setMode = function (mode) {
-  gameMode = mode === 'training' ? 'training' : 'offline-bots';
-  $('modeLabel').textContent = gameMode === 'training' ? 'ESTANDE DE TREINO' : 'OFFLINE BOTS · 5 × 5';
+  gameMode = mode === 'training' || mode === 'agents' ? mode : 'offline-bots';
+  $('modeLabel').textContent = { training: 'ESTANDE DE TREINO', agents: 'CONHEÇA OS AGENTES' }[gameMode] || 'OFFLINE BOTS · 5 × 5';
+  $('topLabel').textContent = gameMode === 'agents' ? 'AGENTES' : 'SELEÇÃO DE AGENTE';
+  stage.classList.toggle('gallery', gameMode === 'agents');
+  if (gameMode === 'agents') clearInterval(tick);
 };
 function showTeam(){
   if (gameMode === 'training') return;

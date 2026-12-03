@@ -32,10 +32,15 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// `agent` é o `wireName` de [AgentKind]. Os bots ficam com os outros quatro
 /// agentes (decidido no `game.js`). Na partida, a página mostra a escolha
 /// do mapa depois do time e manda `map` ([GameMap]); no treino não há mapa.
+///
+/// Com [browseOnly] (botão AGENTES do menu) é só a galeria: a página não
+/// tem cronômetro nem TRAVAR (`setMode('agents')`) e a tela só volta ao
+/// menu.
 class AgentSelectView extends StatefulWidget {
   const AgentSelectView({
     required this.startingSide,
     this.mode = GameMode.offlineBots,
+    this.browseOnly = false,
     super.key,
   });
 
@@ -43,6 +48,9 @@ class AgentSelectView extends StatefulWidget {
 
   /// Para onde ir depois de travar: partida ou Estande de Treino.
   final GameMode mode;
+
+  /// Só para ver os agentes e as habilidades (sem partida).
+  final bool browseOnly;
 
   @override
   State<AgentSelectView> createState() => _AgentSelectViewState();
@@ -106,15 +114,25 @@ class _AgentSelectViewState extends State<AgentSelectView> {
         unawaited(_applyMode());
         _cubit.setWebReady();
       case 'agentLocked':
-        _cubit.lockAgent(payload['agent'], payload['map']);
+        // Na galeria não há partida para abrir.
+        if (!widget.browseOnly) {
+          _cubit.lockAgent(payload['agent'], payload['map']);
+        }
     }
   }
 
-  /// Estande de Treino: outro cabeçalho e sem escalação de bots.
+  /// Galeria (AGENTES) ou Estande de Treino: outro cabeçalho na página.
   Future<void> _applyMode() async {
-    if (widget.mode != GameMode.trainingRange) return;
+    final String pageMode;
+    if (widget.browseOnly) {
+      pageMode = 'agents';
+    } else if (widget.mode == GameMode.trainingRange) {
+      pageMode = 'training';
+    } else {
+      return;
+    }
     try {
-      await _web.runJavaScript("window.setMode?.('training');");
+      await _web.runJavaScript("window.setMode?.('$pageMode');");
     } on PlatformException {
       // Sem o cabeçalho do treino a seleção continua funcionando.
     }

@@ -7,4 +7,5 @@ class AppRoutes {
   static const String agentSelect = '/agent-select';
   static const String match = '/match';
   static const String training = '/training';
+  static const String agents = '/agents';
 }

@@ -28,6 +28,13 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) => const MenuView(),
     ),
     GoRoute(
+      path: AppRoutes.agents,
+      builder: (context, state) => const AgentSelectView(
+        startingSide: TeamSide.attack,
+        browseOnly: true,
+      ),
+    ),
+    GoRoute(
       path: AppRoutes.agentSelect,
       builder: (context, state) => AgentSelectView(
         startingSide:

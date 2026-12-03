@@ -40,3 +40,10 @@ test('seleção de mapa: os mapas do game.js, com miniatura, e o mapa vai para o
   }
   assert.match(html, /type: 'agentLocked', agent: current\.id, map: chosenMap/);
 });
+
+test('galeria AGENTES: setMode("agents") tira cronômetro e TRAVAR e não deixa travar', () => {
+  assert.match(html, /mode === 'agents' \? mode : 'offline-bots'/);
+  assert.match(html, /stage\.classList\.toggle\('gallery', gameMode === 'agents'\)/);
+  assert.match(html, /#stage\.gallery \.timer,#stage\.gallery #lock/);
+  assert.match(html, /if \(locked \|\| gameMode === 'agents'\) return;/);
+});

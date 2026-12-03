@@ -45,6 +45,8 @@ class _MenuViewState extends State<MenuView> {
     );
   }
 
+  void _showAgents() => unawaited(context.push(AppRoutes.agents));
+
   void _showRules() {
     final l10n = context.l10n;
     final rules = [
@@ -91,6 +93,7 @@ class _MenuViewState extends State<MenuView> {
                       onSelectMode: _cubit.selectMode,
                       onPlay: () => _play(state),
                       onShowRules: _showRules,
+                      onShowAgents: _showAgents,
                     );
                     final pad = compact ? AppSpacing.md : AppSpacing.xl;
                     return SingleChildScrollView(
@@ -241,6 +244,7 @@ class _Options extends StatelessWidget {
     required this.onSelectMode,
     required this.onPlay,
     required this.onShowRules,
+    required this.onShowAgents,
     required this.compact,
   });
 
@@ -248,6 +252,9 @@ class _Options extends StatelessWidget {
   final ValueChanged<GameMode> onSelectMode;
   final VoidCallback onPlay;
   final VoidCallback onShowRules;
+
+  /// AGENTES: a galeria com os agentes e as habilidades de cada um.
+  final VoidCallback onShowAgents;
 
   /// Tela baixa (celular deitado): espaçamentos e alturas menores.
   final bool compact;
@@ -298,23 +305,56 @@ class _Options extends StatelessWidget {
                   style: _gameText(12, color: GameColors.muted, spacing: 1),
                 ),
         ),
-        Center(
-          child: TextButton.icon(
-            onPressed: onShowRules,
-            style: TextButton.styleFrom(
-              foregroundColor: GameColors.muted,
-              visualDensity: compact
-                  ? VisualDensity.compact
-                  : VisualDensity.standard,
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: AppSpacing.xs,
+          children: [
+            _LinkButton(
+              compact: compact,
+              icon: Icons.groups_outlined,
+              label: l10n.menuAgentsButton,
+              onPressed: onShowAgents,
             ),
-            icon: const Icon(Icons.help_outline, size: 18),
-            label: Text(
-              l10n.menuHowToPlay.toUpperCase(),
-              style: _gameText(12, color: GameColors.muted),
+            _LinkButton(
+              compact: compact,
+              icon: Icons.help_outline,
+              label: l10n.menuHowToPlay,
+              onPressed: onShowRules,
             ),
-          ),
+          ],
         ),
       ],
+    );
+  }
+}
+
+/// Botão de texto discreto do menu (AGENTES, COMO JOGAR).
+class _LinkButton extends StatelessWidget {
+  const _LinkButton({
+    required this.compact,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final bool compact;
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: GameColors.muted,
+        visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
+      ),
+      icon: Icon(icon, size: 18),
+      label: Text(
+        label.toUpperCase(),
+        style: _gameText(12, color: GameColors.muted),
+      ),
     );
   }
 }

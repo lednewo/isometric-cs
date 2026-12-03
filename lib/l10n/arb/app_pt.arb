@@ -153,6 +153,7 @@
     "hudTrainingObjective": "Estande de Treino · dinheiro e habilidades infinitos",
     "menuSelectModeHint": "Escolha um modo de jogo para continuar",
     "menuHowToPlay": "Como jogar",
+    "menuAgentsButton": "Agentes",
     "menuRulesClose": "Entendi",
     "agentSelectBackTooltip": "Voltar ao menu",
     "agentSelectLoadFailed": "Não foi possível abrir a seleção de agentes.",
