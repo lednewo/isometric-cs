@@ -979,20 +979,86 @@ test('Faísca: Curto Circuito +30% de velocidade e raio de 60 por segundo na mã
   assert.equal(me.beam, false);
 });
 
-test('Névoa: fumaça bloqueia a visão; fosso confunde e deixa lento', () => {
+test('Névoa: Cortina Gélida vai no ponto tocado, 3 cargas, 20 s e fecha a visão', () => {
   const { round, me, foe } = abilityRound('nevoa');
-  foe.x = 31.5;
+  assert.equal(me.ab.q, 3, 'começa com 3');
+  foe.x = 25.5;
+  foe.angle = 0; // de costas, para não reagir
   assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y), true);
+  // Prepara (Q) e "atira" tocando num ponto do mapa.
+  tick(round, 0.05, { ability: 'q' });
+  tick(round, 0.05, { fire: true, point: { x: 22, y: 15.5 } });
+  const orb = round.zones.find((z) => z.kind === 'smoke');
+  assert.deepEqual([orb.x, orb.y], [22, 15.5]);
+  assert.equal(me.ab.q, 2);
+  assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y), false, 'fora não vê através');
+  assert.equal(g.clearSight(world, round, 22, 15.5, me.x, me.y), false, 'dentro não vê fora');
+  // Tiro atravessa: o inimigo atrás da orbe leva dano.
+  const shot = g.traceShot(world, round, me, 0);
+  assert.equal(shot.target, foe);
+  // Não volta no round; some em 20 s.
+  tick(round, 20.1);
+  assert.equal(round.zones.some((z) => z.kind === 'smoke'), false);
+  assert.equal(me.ab.q, 2);
+});
+
+test('Névoa: Frente Fria anda 30 m no cone, tira 20 por 5 s e deixa o tiro lento', () => {
+  const { round, me, foe } = abilityRound('nevoa');
+  me.ab.e = 1;
   me.angle = 0;
-  use(round, me, 'q');
-  assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y), false, 'fumaça entre os dois');
+  foe.hp = 100; foe.x = 26.5;
+  const weak = round.agents.find((a) => a.team === foe.team && a !== foe);
+  weak.x = 24.5; weak.y = 16.2; weak.hp = 18;
+  use(round, me, 'e');
+  tick(round, 0.7);
+  assert.equal(foe.hp, 80, 'perdeu 20');
+  assert.equal(weak.hp, 18, 'com 20 ou menos não perde');
+  assert.ok(foe.fireSlowUntil > round.elapsed && foe.frostUntil > round.elapsed);
+  tick(round, 5);
+  assert.equal(foe.hp, 100, 'a vida voltou');
+  assert.equal(round.projectiles.length, 0, 'a onda acabou');
+});
+
+test('Névoa: Geada é uma bola de neve que abre círculo gelado ao bater', () => {
+  const { round, me, foe } = abilityRound('nevoa');
   me.ab.c = 1;
-  round.zones.length = 0;
+  me.angle = 0;
+  foe.armor = 0; foe.hp = 100;
   use(round, me, 'c');
-  const pit = round.zones.find((z) => z.kind === 'pit');
-  foe.x = pit.x; foe.y = pit.y;
+  assert.equal(round.zones.some((z) => z.kind === 'frostfield'), false, 'ainda no ar');
+  for (let i = 0; i < 40 && !round.zones.some((z) => z.kind === 'frostfield'); i++) tick(round, 0.05);
+  const z = round.zones.find((q) => q.kind === 'frostfield');
+  assert.ok(z, 'bateu no inimigo');
+  foe.x = z.x; foe.y = z.y;
+  const hp = foe.hp;
+  tick(round, 1);
+  assert.ok(hp - foe.hp > 15 && hp - foe.hp < 25, 'dano ~20/s: ' + (hp - foe.hp));
+  assert.ok(foe.slowUntil > round.elapsed && foe.frostUntil > round.elapsed);
+});
+
+test('Névoa: Nevasca se espalha, segura a vida em 20, devolve ao sair e acaba fora dela', () => {
+  const { round, me, foe } = abilityRound('nevoa');
+  me.ult = 5;
+  assert.equal(use(round, me, 'x'), true);
+  const z = round.zones.find((q) => q.kind === 'blizzard');
+  assert.ok(z.tiles.size > 30, 'cobre o chão em volta: ' + z.tiles.size);
+  tick(round, 2.5); // cresceu
+  foe.x = me.x + 2; foe.y = me.y; foe.hp = 40; foe.blizDecay = 0;
+  // Visão: de fora não vê dentro; dentro, só bem perto.
+  const out = round.agents.find((a) => a.team === foe.team && a !== foe);
+  out.x = me.x + 12; out.y = me.y; out.alive = true;
+  assert.equal(g.clearSight(world, round, out.x, out.y, foe.x, foe.y), false);
+  assert.equal(g.clearSight(world, round, me.x, me.y, me.x + 1, me.y), true);
+  assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y), false, '2 m dentro já não vê');
+  tick(round, 3);
+  assert.ok(Math.abs(foe.hp - 20) < 0.01, 'não passa de 20: ' + foe.hp);
+  foe.x = me.x + 14; // saiu
   tick(round, 0.1);
-  assert.ok(foe.confusedUntil > round.elapsed && foe.slowUntil > round.elapsed);
+  assert.ok(Math.abs(foe.hp - 40) < 0.01, 'voltou: ' + foe.hp);
+  // Aliada não sofre; a Névoa fora dela por 5 s acaba com a tempestade.
+  me.x += 20;
+  tick(round, 5.2);
+  assert.equal(round.zones.some((q) => q.kind === 'blizzard'), false);
 });
 
 test('Aurora: Campo de Cura anda com ela, 2 usos, 40 por aliado e não cura ela', () => {

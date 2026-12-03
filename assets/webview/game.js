@@ -862,6 +862,7 @@ function applyDamage(round, shooter, target, amount) {
   }
   // Número de dano em cima do alvo (mostrado no Estande de Treino).
   round.events.push({ type: 'damage', targetId: target.id, amount: dmg });
+  target.blizClean = false; // Nevasca: levou outro dano, a vida perdida lá não volta
   // O colete absorve primeiro.
   const absorbed = Math.min(target.armor || 0, dmg);
   target.armor -= absorbed;
@@ -986,7 +987,7 @@ const KITS = Object.freeze({
 const ABILITY_NAMES = Object.freeze({
   dash: 'Investida', decoy: 'Impedância', orb: 'Relâmpago', voltage: 'Curto Circuito',
   reveal: 'Pulso Revelador', healfield: 'Campo de Cura', quickdose: 'Dose Rápida', revive: 'Benevolência',
-  smoke: 'Cortina Gélida', coldfront: 'Frente Fria', pit: 'Fosso do Diabo', storm: 'Tempestade',
+  smoke: 'Cortina Gélida', coldfront: 'Frente Fria', pit: 'Geada', storm: 'Nevasca',
   turret: 'Trabuco', wall: 'Calafetar', mine: 'Mina Tectônica', lockdown: 'Lacre',
   surge: 'Ressaca', waterbomb: "Bomba D'água", dive: 'Mergulho', clone: 'Clone de Água',
 });
@@ -1001,6 +1002,15 @@ const ABILITY_NAMES = Object.freeze({
 const ABILITY_INFO = Object.freeze({
   voltage: { instant: true },
   healfield: { charges: 2 },
+  smoke: { charges: 3, recharge: null, place: true },
+});
+
+// Névoa: orbe de visão (Cortina), onda fria, campo de geada e Nevasca.
+const ICE = Object.freeze({
+  orbR: 1.9, orbTime: 20,
+  waveSpeed: 15, waveRange: 30, chill: 20, chillTime: 5, fireSlow: 1.6,
+  fieldR: 2.2, fieldTime: 6, fieldDps: 20,
+  stormR: 7.5, stormGrow: 2.2, stormFuel: 5, stormDps: 10, stormFloor: 20, stormSight: 0.1,
 });
 
 // Campo de Cura (Aurora): anda com ela e cura cada aliado dentro (não ela).
@@ -1062,6 +1072,82 @@ function travel(world, a, dx, dy, dist) {
     path.push({ x: a.x, y: a.y });
   }
   return path;
+}
+
+/**
+ * Tiles de chão alcançáveis a partir de (x, y) andando até `r` metros
+ * (a Nevasca "se molda" às paredes). Map: índice do tile → distância.
+ */
+function stormTiles(world, x, y, r) {
+  const out = new Map();
+  const sx = Math.floor(x);
+  const sy = Math.floor(y);
+  if (isSolidTile(world, sx, sy)) return out;
+  const queue = [[sx, sy, 0]];
+  out.set(sy * world.width + sx, 0);
+  while (queue.length) {
+    const [cx, cy, d] = queue.shift();
+    for (const [dx, dy, cost] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]]) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      const nd = d + cost;
+      if (nd > r || isSolidTile(world, nx, ny)) continue;
+      if (dx && dy && (isSolidTile(world, cx + dx, cy) || isSolidTile(world, cx, cy + dy))) continue;
+      const k = ny * world.width + nx;
+      if (out.has(k) && out.get(k) <= nd) continue;
+      out.set(k, nd);
+      queue.push([nx, ny, nd]);
+    }
+  }
+  return out;
+}
+
+/** Raio que a Nevasca já cobriu (cresce do centro até o tamanho todo). */
+function stormReach(round, z) {
+  return Math.min(1, (round.elapsed - z.born) / ICE.stormGrow) * ICE.stormR;
+}
+
+/** A Nevasca (se houver) que cobre o ponto (x, y) agora. */
+function blizzardAt(round, x, y) {
+  if (!round.zones || !round.world) return null;
+  const k = Math.floor(y) * round.world.width + Math.floor(x);
+  for (const z of round.zones) {
+    if (z.kind !== 'blizzard') continue;
+    const d = z.tiles.get(k);
+    if (d != null && d <= stormReach(round, z)) return z;
+  }
+  return null;
+}
+
+/**
+ * A Nevasca corta a visão entre (x0, y0) e (x1, y1)? De fora não se vê
+ * dentro (nem através), de dentro não se vê fora, e dentro a visão vai só
+ * a 10% do alcance normal.
+ */
+function blizzardBlocks(round, x0, y0, x1, y1) {
+  if (!round.zones || !round.zones.some((z) => z.kind === 'blizzard')) return false;
+  const inA = blizzardAt(round, x0, y0);
+  const inB = blizzardAt(round, x1, y1);
+  if (inA && inB) return Math.hypot(x1 - x0, y1 - y0) > CONFIG.viewRange * ICE.stormSight;
+  if (inA || inB) return true;
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  const n = Math.ceil(len / 0.4);
+  for (let i = 1; i < n; i++) {
+    if (blizzardAt(round, x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n)) return true;
+  }
+  return false;
+}
+
+/** Frente Fria pegou o agente: tiro mais lento, -20 de vida que volta em 5 s. */
+function chill(round, e) {
+  const now = round.elapsed;
+  e.fireSlowUntil = Math.max(e.fireSlowUntil || 0, now + ICE.chillTime);
+  e.frostUntil = Math.max(e.frostUntil || 0, now + ICE.chillTime);
+  if (!(e.chillDebt > 0) && e.hp > ICE.chill) {
+    e.hp -= ICE.chill;
+    e.chillDebt = ICE.chill;
+  }
+  if (e.chillDebt > 0) e.chillUntil = now + ICE.chillTime;
 }
 
 /** Lança um projétil de habilidade na mira (Relâmpago, Geada). */
@@ -1263,36 +1349,39 @@ const ABILITY_FX = {
   },
 
   // ── Névoa ──
-  // Fumaça gelada (12 s): bloqueia a visão; quem atravessa leva dano e fica lento.
+  // Cortina Gélida: orbe de vórtice gelado no ponto que o jogador tocar
+  // (até dentro de estrutura). Fecha a visão dos dois lados por 20 s; tiro
+  // atravessa. 3 cargas, não voltam no round.
   smoke(world, round, a) {
-    const p = aimPoint(world, a, 10);
-    addZone(round, { kind: 'smoke', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 2.6, until: round.elapsed + 12 });
+    const p = a.placeAt || aimPoint(world, a, 10);
+    addZone(round, { kind: 'smoke', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: ICE.orbR, until: round.elapsed + ICE.orbTime });
     return true;
   },
-  // Rajada em linha reta (16 m) que atravessa paredes: cega por 2 s.
+  // Frente Fria: rajada de vento gelado que avança 30 m no formato da visão
+  // (bloqueada por paredes). Quem é pego atira mais devagar e perde 20 de
+  // vida por 5 s (que voltam depois); com 20 ou menos, não perde nada.
   coldfront(world, round, a) {
-    const dx = Math.cos(a.angle);
-    const dy = Math.sin(a.angle);
-    for (const e of enemiesOf(round, a)) {
-      const ox = e.x - a.x;
-      const oy = e.y - a.y;
-      const along = ox * dx + oy * dy;
-      if (along < 0 || along > 16) continue;
-      if (Math.abs(ox * dy - oy * dx) <= 0.9) e.blindUntil = Math.max(e.blindUntil, round.elapsed + 2);
-    }
-    fx(round, { fx: 'line', color: 0xbfe6ff, x0: a.x, y0: a.y, x1: a.x + dx * 16, y1: a.y + dy * 16, wide: true });
+    launch(round, a, { kind: 'wave', speed: ICE.waveSpeed, maxDist: ICE.waveRange, x: a.x, y: a.y, ox: a.x, oy: a.y, angle: a.angle, hit: new Set() });
+    round.events.push({ type: 'wind', x: a.x, y: a.y });
     return true;
   },
-  // Fosso congelante (6 s): quem entra fica confuso e lento por 5 s.
+  // Geada: bola de neve (mesma velocidade do Relâmpago). Ao bater em algo,
+  // abre um círculo gelado: 20 de dano por segundo e lentidão.
   pit(world, round, a) {
-    const p = aimPoint(world, a, 8);
-    addZone(round, { kind: 'pit', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 2, until: round.elapsed + 6 });
+    launch(round, a, { kind: 'snowball', speed: 9, maxDist: 20 });
     return true;
   },
-  // Ultimate: nevoeiro grande (10 s) que deixa os inimigos lentos.
+  // Nevasca (ultimate): tempestade de neve que se espalha pelo chão a
+  // partir da Névoa, seguindo as paredes. Ninguém vê através dela; dentro,
+  // a visão cai 90%. Inimigos dentro perdem 10 de vida por segundo (nunca
+  // abaixo de 20) e recuperam ao sair, se não levaram outro dano. Dura até
+  // a Névoa morrer ou ficar 5 s (somados) fora dela.
   storm(world, round, a) {
-    const p = aimPoint(world, a, 10);
-    addZone(round, { kind: 'storm', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 7, until: round.elapsed + 10 });
+    const tiles = stormTiles(world, a.x, a.y, ICE.stormR);
+    addZone(round, {
+      kind: 'blizzard', team: a.team, ownerId: a.id, x: a.x, y: a.y, r: ICE.stormR, until: Infinity,
+      tiles, born: round.elapsed, fuel: ICE.stormFuel,
+    });
     return true;
   },
 
@@ -1444,6 +1533,7 @@ function updateProjectiles(world, round, dt) {
     if (p.kind === 'orb' && round.agents[p.ownerId] && round.agents[p.ownerId].bot && round.elapsed - p.born > 0.5
       && round.agents.some((e) => e.alive && e.team !== p.team && Math.hypot(e.x - p.x, e.y - p.y) < 14
         && canSee(world, round, e, p.x, p.y, fovOf(e)))) { detonateOrb(world, round, p); continue; }
+    if (p.kind === 'wave') { updateWave(world, round, p, dt); continue; }
     if (p.stopped) continue;
     const step = p.speed * dt;
     const wall = raycastWall(world, p.x, p.y, p.dx, p.dy, step + 0.25);
@@ -1466,8 +1556,67 @@ function updateProjectiles(world, round, dt) {
   }
 }
 
+/**
+ * Frente Fria: a frente da onda avança e pega quem ela alcança, dentro do
+ * cone da visão de quem lançou e sem parede no caminho.
+ */
+function updateWave(world, round, p, dt) {
+  const prev = p.traveled;
+  p.traveled = Math.min(p.maxDist, p.traveled + p.speed * dt);
+  for (const e of round.agents) {
+    if (!e.alive || e.team === p.team || p.hit.has(e.id)) continue;
+    const d = Math.hypot(e.x - p.ox, e.y - p.oy);
+    if (d < prev - 0.6 || d > p.traveled + 0.4) continue;
+    if (d > 0.6 && Math.abs(angleDiff(p.angle, Math.atan2(e.y - p.oy, e.x - p.ox))) > CONFIG.playerFov) continue;
+    if (!lineOfSight(world, p.ox, p.oy, e.x, e.y)) continue;
+    p.hit.add(e.id);
+    chill(round, e);
+  }
+  p.x = p.ox + Math.cos(p.angle) * p.traveled;
+  p.y = p.oy + Math.sin(p.angle) * p.traveled;
+  if (p.traveled >= p.maxDist) round.projectiles = round.projectiles.filter((q) => q !== p);
+}
+
 /** O que cada projétil faz ao parar. A orbe só para e espera a detonação. */
-const PROJECTILE_HIT = {};
+const PROJECTILE_HIT = {
+  // Geada: círculo gelado onde a bola de neve bateu.
+  snowball(world, round, p) {
+    round.projectiles = round.projectiles.filter((q) => q !== p);
+    addZone(round, { kind: 'frostfield', team: p.team, ownerId: p.ownerId, x: p.x, y: p.y, r: ICE.fieldR, until: round.elapsed + ICE.fieldTime });
+    fx(round, { fx: 'burst', color: 0xe8f8ff, x: p.x, y: p.y, r: 1.4 });
+  },
+};
+
+/**
+ * Nevasca: gasta o fôlego quando a Névoa está fora; acaba se ela morrer.
+ * Inimigos dentro perdem vida até 20 e recuperam ao sair (se não levaram
+ * outro dano nesse meio-tempo).
+ */
+function updateBlizzards(round, dt) {
+  const now = round.elapsed;
+  for (const z of round.zones) {
+    if (z.kind !== 'blizzard') continue;
+    const owner = round.agents[z.ownerId];
+    if (!owner || !owner.alive) { z.until = now; continue; }
+    if (blizzardAt(round, owner.x, owner.y) !== z) {
+      z.fuel -= dt;
+      if (z.fuel <= 0) z.until = now;
+    }
+  }
+  for (const e of round.agents) {
+    const z = e.alive ? blizzardAt(round, e.x, e.y) : null;
+    if (z && z.until > now && e.team !== z.team) {
+      if (!(e.blizDecay > 0)) e.blizClean = true;
+      e.frostUntil = Math.max(e.frostUntil || 0, now + 0.4);
+      const take = Math.min(ICE.stormDps * dt, Math.max(0, e.hp - ICE.stormFloor));
+      if (take > 0) { e.hp -= take; e.blizDecay = (e.blizDecay || 0) + take; }
+    } else if (e.blizDecay > 0) {
+      // Saiu (ou acabou): a vida volta, se ninguém mais acertou.
+      if (e.alive && e.blizClean) e.hp = Math.min(CONFIG.hp, e.hp + e.blizDecay);
+      e.blizDecay = 0;
+    }
+  }
+}
 
 /** Atualiza recargas, zonas, objetos e o clone. Chamado a cada passo do round. */
 function updateAbilities(world, round, dt, rng) {
@@ -1479,6 +1628,11 @@ function updateAbilities(world, round, dt, rng) {
     }
     if (a.clone && now >= a.clone.until) endClone(round, a, false);
     if (a.voltUntil && now >= a.voltUntil) { a.voltUntil = 0; a.beam = false; }
+    // Frente Fria: os 20 de vida voltam depois de 5 s.
+    if (a.chillDebt > 0 && now >= a.chillUntil) {
+      if (a.alive) a.hp = Math.min(CONFIG.hp, a.hp + a.chillDebt);
+      a.chillDebt = 0;
+    }
   }
   updateProjectiles(world, round, dt);
   // Zonas que andam com o dono (Campo de Cura): somem se ele morrer.
@@ -1502,16 +1656,14 @@ function updateAbilities(world, round, dt, rng) {
         if (add > 0) { e.hp += add; z.healed.set(e.id, done + add); }
       }
       else if (z.kind === 'trail' && enemy) applyDamage(round, owner, e, 25 * dt);
-      else if (z.kind === 'smoke' && enemy) { applyDamage(round, owner, e, 6 * dt); slow(round, e, 0.6, 0.3); }
-      else if (z.kind === 'storm' && enemy) slow(round, e, 0.5, 0.3);
-      else if (z.kind === 'lockdown' && enemy) e.silencedUntil = Math.max(e.silencedUntil, now + 0.2);
-      else if (z.kind === 'pit' && enemy && !z.hit.has(e.id)) {
-        z.hit.add(e.id);
-        e.confusedUntil = Math.max(e.confusedUntil, now + 5);
-        slow(round, e, 0.55, 5);
-      }
+      else if (z.kind === 'frostfield' && enemy) {
+        applyDamage(round, owner, e, ICE.fieldDps * dt);
+        slow(round, e, 0.6, 0.3);
+        e.frostUntil = Math.max(e.frostUntil || 0, now + 0.4);
+      } else if (z.kind === 'lockdown' && enemy) e.silencedUntil = Math.max(e.silencedUntil, now + 0.2);
     }
   }
+  updateBlizzards(round, dt);
   round.zones = round.zones.filter((z) => z.until > now);
   // Objetos
   for (const dv of round.devices.slice()) {
@@ -1567,6 +1719,13 @@ function botAbilities(world, round, a, target, rng) {
   if (!kit || rng() > 0.12) return;
   const try_ = (slot) => (a.ab[slot] > 0 || (slot === 'x' && a.ult >= CONFIG.ultKills)) && useAbility(world, round, a, slot, rng);
   const hurt = a.hp < 55;
+  if (target && a.kind === 'nevoa' && a.ab.q > 0 && (hurt || rng() < 0.3)) {
+    // Cortina Gélida entre ela e o inimigo (fecha a linha de tiro).
+    a.placeAt = { x: (a.x + target.x) / 2, y: (a.y + target.y) / 2 };
+    const used = try_('q');
+    a.placeAt = null;
+    if (used) return;
+  }
   if (target) {
     // Com alvo na mira: habilidades de ataque.
     const offense = { faisca: ['x', 'c', 'e'], aurora: ['q'], nevoa: ['x', 'e', 'c'], ferrolho: ['q'], arpao: ['e', 'q'] }[a.kind] || [];
@@ -1892,7 +2051,8 @@ function tryFire(world, round, a, rng, spread) {
   if (a.ammo <= 0) { startReload(a); return false; }
   const w = weaponOf(a);
   a.ammo--;
-  a.cooldown = w.interval;
+  // Frente Fria: atira mais devagar por um tempo.
+  a.cooldown = w.interval * (a.fireSlowUntil > round.elapsed ? ICE.fireSlow : 1);
   // Desvio da arma; andando, soma a imprecisão por movimentação (IMP).
   const dev = spread + w.spread
     + (a.moving ? CONFIG.moveInaccuracy * (a.walking ? CONFIG.walkInaccuracy : 1)
@@ -2040,14 +2200,14 @@ function hearsSound(world, round, listener, ev) {
 
 /** Linha de visão que também é cortada pela fumaça (Cortina Gélida). */
 function clearSight(world, round, x0, y0, x1, y1) {
-  return lineOfSight(world, x0, y0, x1, y1) && !smokeBlocks(round, x0, y0, x1, y1);
+  return lineOfSight(world, x0, y0, x1, y1) && !smokeBlocks(round, x0, y0, x1, y1) && !blizzardBlocks(round, x0, y0, x1, y1);
 }
 
 function smokeBlocks(round, x0, y0, x1, y1) {
   if (!round.zones) return false;
   for (const z of round.zones) {
     if (z.kind !== 'smoke') continue;
-    if (segmentCircle(x0, y0, x1, y1, z.x, z.y, z.r * 0.85)) return true;
+    if (segmentCircle(x0, y0, x1, y1, z.x, z.y, z.r * 0.9)) return true;
   }
   return false;
 }
@@ -2100,7 +2260,10 @@ function applyPlayer(world, round, a, input, dt, rng) {
     // paralisado: não atira nem usa habilidade
   } else if (input.fire && a.equipped && !a.fireLock && round.phase === 'live') {
     // Atirar com a habilidade preparada: usa a habilidade (não gasta munição).
+    // As de posicionar (Cortina Gélida) vão no ponto tocado/clicado.
+    a.placeAt = input.point && Number.isFinite(input.point.x) ? { x: input.point.x, y: input.point.y } : null;
     useAbility(world, round, a, a.equipped, rng);
+    a.placeAt = null;
     a.equipped = null;
     a.fireLock = true; // a arma só volta a atirar depois de soltar o gatilho
   } else if (input.fire && !a.wantsAction && !a.fireLock && !a.equipped && a.beam && a.voltUntil > round.elapsed) {
@@ -2694,6 +2857,7 @@ const input = {
   reload: false,
   drop: false,
   pickup: false, // pegar a arma do chão (botão PEGAR / tecla V)
+  tapPoint: null, // toque que posiciona uma habilidade (Cortina Gélida)
   ability: null,
   walkToggle: false, // botão ANDAR (toque liga/desliga); no PC, segurar Shift
   keys: new Set(),
@@ -3199,6 +3363,32 @@ function synthZap(sampleRate) {
   return out;
 }
 
+/** Vento gelado (Frente Fria): sopro de ruído filtrado que cresce e some (~1,4 s). */
+function synthWind(sampleRate) {
+  const len = Math.floor(sampleRate * 1.4);
+  const out = new Float32Array(len);
+  let st = 4242;
+  let lp = 0;
+  let lp2 = 0;
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const k = t / 1.4;
+    st = (st * 1664525 + 1013904223) >>> 0;
+    const n = (st / 4294967296) * 2 - 1;
+    // Corte que sobe e desce: o "uuuush" do vento.
+    const cut = 500 + 1600 * Math.sin(Math.PI * k) + 300 * Math.sin(2 * Math.PI * 3 * t);
+    const a = 1 - Math.exp((-2 * Math.PI * cut) / sampleRate);
+    lp += a * (n - lp);
+    lp2 += a * (lp - lp2);
+    const env = Math.sin(Math.PI * Math.min(1, k * 1.15)) ** 1.5;
+    out[i] = lp2 * env;
+    peak = Math.max(peak, Math.abs(out[i]));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.8;
+  return out;
+}
+
 /** Guarda um som sintetizado no banco de sons. */
 function storeSynth(name, data) {
   const buf = audio.ctx.createBuffer(1, data.length, audio.ctx.sampleRate);
@@ -3228,6 +3418,7 @@ function initAudio() {
   beepBuf.getChannelData(0).set(beep);
   audio.buffers.beep = beepBuf;
   storeSynth('zap', synthZap(audio.ctx.sampleRate));
+  storeSynth('wind', synthWind(audio.ctx.sampleRate));
   for (const [name, url] of Object.entries(GameSounds)) {
     const comma = url.indexOf(',');
     if (comma < 0) continue;
@@ -3388,6 +3579,8 @@ function initializeScene() {
   hud.abilities = document.getElementById('hud-abilities');
   hud.blind = document.getElementById('hud-blind');
   hud.ultBar = document.getElementById('hud-ultbar');
+  hud.frost = document.getElementById('hud-frost');
+  hud.shock = document.getElementById('hud-shock');
   hud.dmg = document.getElementById('hud-dmg');
   hud.shop = document.getElementById('hud-shop');
   hud.walk = document.getElementById('btn-walk');
@@ -3459,6 +3652,7 @@ function frame(now) {
     input.drop = false;
     input.pickup = false;
     input.ability = null;
+    input.tapPoint = null;
     drainEvents();
     if (round.phase === 'ended' && !round.reported) {
       round.reported = true;
@@ -3505,6 +3699,8 @@ function drainEvents() {
       // Clarão nas duas pontas (todos veem) e som na saída.
       if (mapArt && mapArt.portalFlash) { mapArt.portalFlash(ev.x0, ev.y0); mapArt.portalFlash(ev.x1, ev.y1); }
       playWorldSound('portal', ev.x1, ev.y1, focusAgent(), 14, 0.45, 1.2);
+    } else if (ev.type === 'wind') {
+      playWorldSound('wind', ev.x, ev.y, focusAgent(), 30, 0.55, 0.8);
     } else if (ev.type === 'barrierHit') {
       spawnBarrierFx(ev);
     } else if (ev.type === 'fx') {
@@ -3651,8 +3847,8 @@ let cloneMarker = null;
 const ZONE_STYLE = {
   smoke: { color: 0xdbe9f5, opacity: 0.9, h: 2.3 },
   heal: { color: 0x7ee08a, opacity: 0.32, h: 0.06 },
-  pit: { color: 0x9cc8ff, opacity: 0.5, h: 0.06 },
-  storm: { color: 0xc8d8e8, opacity: 0.22, h: 1.4 },
+  frostfield: { color: 0xbfe8ff, opacity: 0.5, h: 0.06 },
+  blizzard: { color: 0xf4f8fb, opacity: 0.6, h: 2.2 },
   lockdown: { color: 0xf26a21, opacity: 0.22, h: 0.06 },
   trail: { color: 0x3fd0c9, opacity: 0.42, h: 0.05 },
 };
@@ -3664,7 +3860,67 @@ function disposeMesh(obj) {
   });
 }
 
+// Textura de vórtice para a Cortina Gélida (espiral azul-gelo), feita uma vez.
+let vortexTex = null;
+function vortexTexture() {
+  if (vortexTex) return vortexTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#cfeefa';
+  g.fillRect(0, 0, 128, 128);
+  for (let k = 0; k < 7; k++) {
+    g.strokeStyle = k % 2 ? 'rgba(120,190,230,0.75)' : 'rgba(255,255,255,0.9)';
+    g.lineWidth = 6 - k * 0.5;
+    g.beginPath();
+    for (let x = 0; x <= 128; x += 4) {
+      const y = 64 + Math.sin((x / 128) * Math.PI * 2 + k) * (14 + k * 6);
+      if (x === 0) g.moveTo(x, (y + k * 18) % 128); else g.lineTo(x, (y + k * 18) % 128);
+    }
+    g.stroke();
+  }
+  vortexTex = new THREE.CanvasTexture(c);
+  vortexTex.wrapS = vortexTex.wrapT = THREE.RepeatWrapping;
+  return vortexTex;
+}
+
+/** Nevasca: um bloco de neve por tile coberto (cresce do centro). */
+function makeBlizzardMesh(z) {
+  const tiles = [...z.tiles.entries()];
+  const geo = new THREE.BoxGeometry(1.02, 2.2, 1.02);
+  const mat = new THREE.MeshLambertMaterial({ color: 0xf4f8fb, emissive: 0x8899aa, transparent: true, opacity: 0.62, depthWrite: false });
+  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, tiles.length));
+  mesh.userData.ownMat = true;
+  mesh.userData.tiles = tiles;
+  mesh.frustumCulled = false;
+  const g = new THREE.Group();
+  g.add(mesh);
+  g.userData.mat = mat;
+  g.userData.base = 0.62;
+  g.userData.blizzard = mesh;
+  g.userData.dummy = new THREE.Object3D();
+  return g;
+}
+
 function makeZoneMesh(z) {
+  if (z.kind === 'blizzard') return makeBlizzardMesh(z);
+  if (z.kind === 'smoke') {
+    // Cortina Gélida: orbe de vórtice gelado (casca que gira + miolo).
+    const g = new THREE.Group();
+    const mat = new THREE.MeshLambertMaterial({ map: vortexTexture(), color: 0xe6f6ff, emissive: 0x3b6f8f, transparent: true, opacity: 0.92, depthWrite: false });
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(z.r, 24, 16), mat);
+    shell.position.y = z.r * 0.75;
+    shell.userData.ownMat = true;
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(z.r * 0.7, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+    inner.position.y = z.r * 0.75;
+    inner.userData.ownMat = true;
+    g.add(shell, inner);
+    g.userData.mat = mat;
+    g.userData.base = 0.92;
+    g.userData.spin = shell;
+    return g;
+  }
   const st = ZONE_STYLE[z.kind];
   const g = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color: st.color, transparent: true, opacity: st.opacity, depthWrite: false });
@@ -3757,9 +4013,27 @@ function syncAbilityScene(dt) {
     zoneIds.add(z.id);
     let m = zoneMeshes.get(z.id);
     if (!m) { m = makeZoneMesh(z); zoneMeshes.set(z.id, m); scene.add(m); }
-    m.position.set(z.x, 0, z.y);
+    m.position.set(z.kind === 'blizzard' ? 0 : z.x, 0, z.kind === 'blizzard' ? 0 : z.y);
     const left = z.until - t;
     m.userData.mat.opacity = m.userData.base * Math.min(1, left / 0.6) * (0.9 + 0.1 * Math.sin(t * 4));
+    if (m.userData.spin) { m.userData.spin.rotation.y = t * 1.7; m.userData.mat.map.offset.x = t * 0.15; }
+    if (m.userData.blizzard) {
+      // Só os tiles que a tempestade já alcançou; neve subindo e descendo.
+      const inst = m.userData.blizzard;
+      const reach = stormReach(round, z);
+      const d = m.userData.dummy;
+      inst.userData.tiles.forEach(([k, dist], i) => {
+        const on = dist <= reach;
+        const tx = k % world.width;
+        const ty = Math.floor(k / world.width);
+        const wob = 0.85 + 0.15 * Math.sin(t * 2 + k);
+        d.position.set(tx + 0.5, on ? 1.1 * wob : -5, ty + 0.5);
+        d.scale.set(1, on ? wob : 0.01, 1);
+        d.updateMatrix();
+        inst.setMatrixAt(i, d.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+    }
   }
   for (const [id, m] of zoneMeshes) {
     if (!zoneIds.has(id)) { scene.remove(m); disposeMesh(m); zoneMeshes.delete(id); }
@@ -3910,6 +4184,18 @@ function makeProjMesh(p) {
       new THREE.MeshBasicMaterial({ color: FAISCA_TEAL, transparent: true, opacity: 0.45, depthWrite: false }));
     [core, shell].forEach((m) => { m.userData.ownMat = true; g.add(m); });
     g.userData.bolts = [makeBolt(FAISCA_TEAL, 5), makeBolt(FAISCA_ORANGE, 5)];
+  } else if (p.kind === 'wave') {
+    // Frente Fria: faixa de vento gelado em arco (o cone da visão) que se abre.
+    const geo = new THREE.RingGeometry(0.82, 1, 40, 1, -CONFIG.playerFov, CONFIG.playerFov * 2);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.userData.ownMat = true;
+    const g2 = new THREE.Group();
+    g2.add(m);
+    g2.rotation.y = -p.angle;
+    g2.userData.wave = m;
+    scene.add(g2);
+    return g2;
   } else {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 8), new THREE.MeshLambertMaterial({ color: 0xf4fbff, emissive: 0x6fa8c8 }));
     m.userData.ownMat = true;
@@ -3936,6 +4222,24 @@ function visibleToMe(x, y, team) {
   if (team === myTeam || aliveCount(round, myTeam) === 0) return true;
   return round.agents.some((a) => a.alive && a.team === myTeam && !(a.blindUntil > round.elapsed)
     && canSee(world, round, a, x, y, fovOf(a)));
+}
+
+// Prévia de onde a Cortina Gélida vai cair (mouse, no PC).
+let placeMarker = null;
+function syncPlaceMarker() {
+  const me = round && round.agents.find((a) => a.isPlayer);
+  const on = !!me && me.alive && !!me.equipped && !!input.mouse
+    && !!abilityInfo(KITS[me.kind] && KITS[me.kind][me.equipped]).place;
+  if (!on) { if (placeMarker) placeMarker.visible = false; return; }
+  const pt = screenToGround(input.mouse.x, input.mouse.y);
+  if (!pt) return;
+  if (!placeMarker) {
+    placeMarker = new THREE.Mesh(new THREE.SphereGeometry(ICE.orbR, 18, 12),
+      new THREE.MeshBasicMaterial({ color: 0xcfeefa, transparent: true, opacity: 0.25, depthWrite: false, wireframe: true }));
+    scene.add(placeMarker);
+  }
+  placeMarker.position.set(pt.x, ICE.orbR * 0.75, pt.y);
+  placeMarker.visible = true;
 }
 
 function syncFaiscaScene(dt) {
@@ -3998,6 +4302,15 @@ function syncFaiscaScene(dt) {
     projIds.add(p.id);
     let m = projMeshes.get(p.id);
     if (!m) { m = makeProjMesh(p); projMeshes.set(p.id, m); }
+    if (m.userData.wave) {
+      // A onda nasce em quem lançou e o arco cresce até 30 m, sumindo no fim.
+      const r = Math.max(0.5, p.traveled);
+      m.position.set(p.ox, 0.5, p.oy);
+      m.userData.wave.scale.set(r, r, 1);
+      m.userData.wave.material.opacity = 0.6 * (1 - p.traveled / p.maxDist) + 0.05;
+      m.visible = true;
+      continue;
+    }
     const h = p.kind === 'orb' ? 1.0 + Math.sin(t * 5) * 0.08 : 0.9;
     m.position.set(p.x, h, p.y);
     m.visible = visibleToMe(p.x, p.y, p.team);
@@ -4497,6 +4810,7 @@ function syncScene(dt) {
   updateBarrier(dt);
   syncAbilityScene(dt);
   syncFaiscaScene(dt);
+  syncPlaceMarker();
   syncDrops(performance.now() / 1000);
   updateDamageTexts(dt);
   for (const t of tracers) {
@@ -4831,6 +5145,11 @@ function updateHud() {
   updateAbilityBar(player);
   const blind = player && player.alive ? Math.max(0, Math.min(1, (player.blindUntil - round.elapsed) / 0.6)) : 0;
   if (hudCache.blind !== blind) { hudCache.blind = blind; hud.blind.style.opacity = String(blind * 0.96); }
+  // Bordas da tela: gelo (Frente Fria, Geada, Nevasca) e choque (Pacificador).
+  const frost = player && player.alive && player.frostUntil > round.elapsed;
+  const shock = player && player.alive && player.detainedUntil > round.elapsed;
+  if (hudCache.frost !== frost && hud.frost) { hudCache.frost = frost; hud.frost.style.opacity = frost ? '1' : '0'; }
+  if (hudCache.shock !== shock && hud.shock) { hudCache.shock = shock; hud.shock.style.opacity = shock ? '1' : '0'; }
   // Barra de descarga da ultimate (Curto Circuito), embaixo, no centro.
   const volt = player && player.alive && player.voltUntil > round.elapsed ? (player.voltUntil - round.elapsed) / VOLTAGE.time : 0;
   const voltKey = volt > 0 ? Math.round(volt * 200) : 0;
@@ -4937,6 +5256,15 @@ function bindInput() {
   window.addEventListener('blur', clearInput);
 }
 
+/** Ponto do chão (mundo) sob uma posição da tela, ou null. */
+function screenToGround(clientX, clientY) {
+  const rect = container.getBoundingClientRect();
+  const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hit = new THREE.Vector3();
+  return raycaster.ray.intersectPlane(groundPlane, hit) ? { x: hit.x, y: hit.z } : null;
+}
+
 function onPointerDown(e) {
   e.preventDefault();
   unlockAudio();
@@ -4946,6 +5274,13 @@ function onPointerDown(e) {
   }
   container.setPointerCapture(e.pointerId);
   const rect = container.getBoundingClientRect();
+  // Habilidade de posicionar preparada (Cortina Gélida): o toque escolhe o
+  // ponto do mapa, em vez de abrir um joystick.
+  const me = round && round.agents.find((a) => a.isPlayer);
+  if (me && me.equipped && abilityInfo(KITS[me.kind] && KITS[me.kind][me.equipped]).place) {
+    const pt = screenToGround(e.clientX, e.clientY);
+    if (pt) { input.tapPoint = pt; return; }
+  }
   const role = e.clientX - rect.left < rect.width / 2 ? 'move' : 'aim';
   for (const p of input.pointers.values()) if (p.role === role) return; // um dedo por stick
   const p = { role, ox: e.clientX, oy: e.clientY, vx: 0, vy: 0, left: rect.left, top: rect.top };
@@ -4999,6 +5334,7 @@ function clearInput() {
   input.drop = false;
   input.pickup = false;
   input.ability = null;
+  input.tapPoint = null;
   if (input.mouse) input.mouse.down = false;
   if (hud.stickMove) { hud.stickMove.style.display = 'none'; hud.stickAim.style.display = 'none'; }
 }
@@ -5008,6 +5344,7 @@ function readInput() {
   let sy = 0;
   let aim = null;
   let fire = false;
+  let point = null; // ponto do chão sob o mouse ou o toque (habilidades de posicionar)
   for (const p of input.pointers.values()) {
     if (p.role === 'move') { sx = p.vx; sy = p.vy; }
     if (p.role === 'aim' && Math.hypot(p.vx, p.vy) > 0.2) {
@@ -5030,16 +5367,21 @@ function readInput() {
     );
     raycaster.setFromCamera(ndc, camera);
     const hit = new THREE.Vector3();
-    if (raycaster.ray.intersectPlane(groundPlane, hit)) aim = Math.atan2(hit.z - player.y, hit.x - player.x);
+    if (raycaster.ray.intersectPlane(groundPlane, hit)) {
+      aim = Math.atan2(hit.z - player.y, hit.x - player.x);
+      point = { x: hit.x, y: hit.z };
+    }
     if (input.mouse.down) fire = true;
   }
+  // Toque na tela com habilidade de posicionar preparada: usa ali.
+  if (input.tapPoint) { point = input.tapPoint; fire = true; }
   const move = screenToWorldVector(sx, sy);
   const mag = Math.hypot(move.x, move.y);
   if (mag > 1) { move.x /= mag; move.y /= mag; }
   // Teclado: Q/E/C/X habilidades; F planta/desarma.
   // Andar devagar e sem som: segurar Shift, ou o botão ANDAR ligado.
   const walk = input.walkToggle || k.has('ShiftLeft') || k.has('ShiftRight');
-  return { move, aim, fire, walk, action: input.action || k.has('KeyF'), reload: input.reload, drop: input.drop, pickup: input.pickup, ability: input.ability };
+  return { move, aim, fire, walk, action: input.action || k.has('KeyF'), reload: input.reload, drop: input.drop, pickup: input.pickup, ability: input.ability, point };
 }
 
 // ── Comandos Flutter → JS (validam tudo, ignoram o desconhecido) ────

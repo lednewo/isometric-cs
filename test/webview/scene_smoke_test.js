@@ -617,7 +617,7 @@ test('barra de habilidades: mostra o kit, usa pela tecla e desenha zonas e efeit
   assert.equal(s.run('round.agents[0].ammo'), ammo, 'não gastou munição');
   assert.equal(s.run("round.zones.some((z) => z.ownerId === 0 && z.kind === 'smoke')"), true);
   assert.ok(s.run('zoneMeshes.size') >= 1);
-  assert.match(s.run("document.getElementById('hud-abilities').innerHTML"), /30s|29s/);
+  assert.match(s.run("document.getElementById('hud-abilities').innerHTML"), /PRONTA ×2/, 'Cortina: sobram 2');
   // Ferrolho: canhão aparece; Faísca: clarão cega e a tela fica branca.
   s.run("round.agents[0].kind = 'ferrolho'; round.agents[0].ab.q = 1; useAbility(world, round, round.agents[0], 'q', Math.random)");
   s.pump(2);
@@ -666,6 +666,32 @@ test('Faísca na cena: clone 3D, orbe com raios, raio da mão e barra da ultimat
   s.pump(3);
   assert.equal(s.run("agentModels.get(round.agents.find((a) => a.isPlayer).team + ':faisca').userData.weaponRig.gun.visible"), true);
   assert.equal(s.run('hud.ultBar.style.display'), 'none');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('Névoa na cena: orbe de vórtice, onda, bola de neve, Nevasca e borda de gelo', () => {
+  const s = loadScene();
+  s.App.startTraining({ playerAgent: 'nevoa' });
+  s.pump(3);
+  const out = s.run(`(() => {
+    const me = round.agents.find((a) => a.isPlayer);
+    me.angle = 0;
+    me.placeAt = { x: me.x + 4, y: me.y }; useAbility(world, round, me, 'q', Math.random); me.placeAt = null;
+    useAbility(world, round, me, 'e', Math.random);
+    useAbility(world, round, me, 'c', Math.random);
+    me.ult = 5; useAbility(world, round, me, 'x', Math.random);
+    drainEvents(); syncScene(0.016); syncScene(0.016);
+    me.frostUntil = round.elapsed + 1; updateHud();
+    return { zones: zoneMeshes.size, projs: projMeshes.size, frost: hud.frost.style.opacity,
+      wave: [...projMeshes.values()].some((m) => !!m.userData.wave),
+      bliz: [...zoneMeshes.values()].some((m) => !!m.userData.blizzard) };
+  })()`);
+  assert.ok(out.zones >= 2);
+  assert.equal(out.projs, 2);
+  assert.equal(out.wave, true);
+  assert.equal(out.bliz, true);
+  assert.equal(out.frost, '1');
+  s.pump(10);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
