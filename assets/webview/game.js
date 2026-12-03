@@ -122,7 +122,8 @@ const weaponOf = (a) => WEAPONS[a.weapon] || WEAPONS[DEFAULT_WEAPON];
 
 // ── Mapas ──────────────────────────────────────────────────────────
 // Uma grade de tiles é a única fonte da verdade: gera a malha, a colisão,
-// o A* e a linha de visão. Tema: porto industrial. Três mapas, sorteados
+// o A* e a linha de visão. Três mapas (cada um com o seu tema visual no
+// map_art.js: Porto, Canal e Refinaria), sorteados
 // no começo de cada partida (`MAPS`).
 // Sólidos (bloqueiam passagem, tiro e visão): '#' prédio, 'x' caixa,
 // 'o' barril, 'n' contêiner.
@@ -2409,6 +2410,31 @@ function buildFloorTexture() {
 
 let mapGroup = null;
 let mapArt = null; // arte do mapa (map_art.js); sem ele, o visual simples abaixo
+let hemiLight = null;
+let sunLight = null;
+
+// Céu e luz padrão (Porto). Cada mapa pode trazer os seus (`mapArt.ambience`).
+const DEFAULT_AMBIENCE = Object.freeze({
+  background: 0x101820, sky: 0xe4ecff, ground: 0x2f3540, hemi: 1.55,
+  sun: 0xfff0da, sunIntensity: 1.35, sunPosition: [-6, 12, 4], fog: [0.02, 0.035, 0.06],
+});
+
+/** Aplica céu, luzes e cor da névoa de guerra do mapa (ou o padrão). */
+function applyAmbience(a) {
+  const amb = Object.assign({}, DEFAULT_AMBIENCE, a || {});
+  if (scene) scene.background = new THREE.Color(amb.background);
+  if (hemiLight) {
+    hemiLight.color.setHex(amb.sky);
+    hemiLight.groundColor.setHex(amb.ground);
+    hemiLight.intensity = amb.hemi;
+  }
+  if (sunLight) {
+    sunLight.color.setHex(amb.sun);
+    sunLight.intensity = amb.sunIntensity;
+    sunLight.position.set(amb.sunPosition[0], amb.sunPosition[1], amb.sunPosition[2]);
+  }
+  if (fog) fog.mesh.material.uniforms.uColor.value.setRGB(amb.fog[0], amb.fog[1], amb.fog[2]);
+}
 
 /**
  * Troca o mapa (sorteio da partida, ou Estande de Treino): refaz a malha do
@@ -2441,9 +2467,11 @@ function buildMap() {
   const addToMap = (o) => mapGroup.add(o);
   if (typeof MapArt !== 'undefined') {
     mapArt = MapArt.build(THREE, mapGroup, world, { isSolidTile, pixelRatio: Math.min(window.devicePixelRatio || 1, 2) });
+    applyAmbience(mapArt.ambience);
     return;
   }
   mapArt = null;
+  applyAmbience(null);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(world.width, world.height),
     new THREE.MeshLambertMaterial({ map: buildFloorTexture() }),
@@ -2865,13 +2893,16 @@ function initializeScene() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   container.prepend(renderer.domElement);
 
-  scene.add(new THREE.HemisphereLight(0xe4ecff, 0x2f3540, 1.55));
-  const sun = new THREE.DirectionalLight(0xfff0da, 1.35); // sol de fim de tarde
-  sun.position.set(-6, 12, 4);
-  scene.add(sun);
+  // Cores e intensidades vêm do mapa (applyAmbience).
+  hemiLight = new THREE.HemisphereLight(0xe4ecff, 0x2f3540, 1.55);
+  scene.add(hemiLight);
+  sunLight = new THREE.DirectionalLight(0xfff0da, 1.35);
+  sunLight.position.set(-6, 12, 4);
+  scene.add(sunLight);
 
   buildMap();
   buildFog();
+  applyAmbience(mapArt && mapArt.ambience); // a névoa só existe depois do buildFog
   initAudio();
   for (let i = 0; i < 10; i++) agentMeshes.push(createAgentMesh());
   agentMeshes.forEach((m) => { m.visible = false; });
