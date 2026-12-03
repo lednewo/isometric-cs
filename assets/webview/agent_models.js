@@ -294,7 +294,8 @@ const AgentModels = (() => {
     sat.position.x = 11;
     ring.add(sat);
 
-    // Cabeça: rosto, cabelo ruivo liso, tiara, monóculo e fone com antena.
+    // Cabeça: rosto, cabelo ruivo liso e tiara (sem óculos, fone e antena:
+    // o drone que eles comandavam ficou guardado em drone_suporte.js).
     const head = pivot(torso, 0, 31, 0);
     solid(chamferBox(26, 26, 24), C.skin, 0, 13, 1, [26, 26, 24], head);
     // Cabelo: casca em volta da cabeça (só o rosto fica de fora) + caimento até os ombros.
@@ -307,43 +308,8 @@ const AgentModels = (() => {
     solid(box(28, 3, 3), C.tiara, 0, 30.5, 6, [28, 3, 3], head);
     decal(box(3, 3, 1), C.teal, 0, 30.5, 7.8, head);
     decal(box(4, 2.5, 1), C.eye, -6, 15, 13.3, head);
-    decal(box(2.6, 2.2, 1), C.dark, 6, 15, 13.3, head);
-    const mono = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.9, 4, 12), C.metal);
-    mono.position.set(6, 15, 13.8);
-    head.add(mono);
-    decal(new THREE.CircleGeometry(3, 10), ghost(0x3fd0c9, 0.55), 6, 15, 13.9, head);
+    decal(box(4, 2.5, 1), C.eye, 6, 15, 13.3, head);
     decal(box(5, 1.5, 1), toon(0xc4776a), 0, 7.5, 13.3, head);
-    solid(box(4, 8, 6), C.gear, 14.8, 14, 2, [4, 8, 6], head);
-    const antenna = pivot(head, 15.5, 18, 2);
-    antenna.rotation.z = -0.3;
-    antenna.add(new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 14, 5), C.metal));
-    antenna.children[0].position.y = 7;
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(1.8, 8, 6), C.teal);
-    tip.position.y = 14.5;
-    antenna.add(tip);
-
-    // Drone batedor (habilidade): fica escondido; o jogo mostra quando a habilidade for usada.
-    const drone = pivot(body, 28, 70, -4);
-    drone.visible = false;
-    solid(chamferBox(12, 7, 12), C.gear, 0, 0, 0, [12, 7, 12], drone);
-    decal(box(7, 2.5, 1), C.teal, 0, 0, 6.2, drone);
-    decal(box(3, 3, 3), C.tiara, 0, -5, 0, drone);
-    const wings = [];
-    [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([sx, sz]) => {
-      const w = pivot(drone, sx * 5.5, 2, sz * 2.5);
-      const blade = new THREE.Mesh(box(24, 0.6, 6), ghost(0x9ff7f1, 0.4));
-      blade.position.x = sx * 12;
-      blade.rotation.y = sz * 0.25 * sx;
-      w.add(blade);
-      w.userData.side = sx;
-      w.userData.up = sz;
-      wings.push(w);
-    });
-    const scan = pivot(drone, 0, -3, 2);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(12, 34, 12, 1, true), ghost(0x3fd0c9, 0.14));
-    cone.position.y = -17;
-    scan.add(cone);
-    scan.rotation.x = 0.55;
 
     let phase = 0;
     let t = 0;
@@ -367,14 +333,8 @@ const AgentModels = (() => {
         halo.scale.setScalar(1 + 0.12 * Math.sin(t * 4));
       }
       head.rotation.z = walking ? 0.02 * s : 0.015 * Math.sin(t * 1.1);
-      tip.visible = Math.sin(t * 5) > -0.6;
-      if (drone.visible) {
-        drone.position.y = 70 + Math.sin(t * 2.4) * 2.5;
-        wings.forEach((w) => { w.rotation.z = w.userData.side * (0.35 * Math.sin(t * 60 + (w.userData.up > 0 ? 0 : Math.PI))); });
-        scan.rotation.z = Math.sin(t * 1.6) * 0.6;
-      }
     }
-    root.userData = { kind: 'aurora', pack, legs, drone, orb, animate };
+    root.userData = { kind: 'aurora', pack, legs, orb, animate };
     rigWeapon(root, { gunArm, freeArm: orbArm, stock, gripY: -29 });
     animate(0, 0, true);
     return root;
@@ -1185,5 +1145,7 @@ const AgentModels = (() => {
     return root;
   }
 
-  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, dummy, equip, droppedGun, weaponIds: Object.keys(GUN_BUILD) });
+  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, dummy, equip, droppedGun, weaponIds: Object.keys(GUN_BUILD),
+    // Peças para montar modelos fora deste arquivo (p. ex. drone_suporte.js).
+    parts: Object.freeze({ UNIT, toon, glow, ghost, box, chamferBox, solid, decal, pivot }) });
 })();

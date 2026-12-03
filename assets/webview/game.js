@@ -985,7 +985,7 @@ const KITS = Object.freeze({
 });
 const ABILITY_NAMES = Object.freeze({
   dash: 'Investida', decoy: 'Impedância', orb: 'Relâmpago', voltage: 'Curto Circuito',
-  reveal: 'Pulso Revelador', healfield: 'Campo de Cura', quickdose: 'Dose Rápida', revive: 'Segundo Fôlego',
+  reveal: 'Pulso Revelador', healfield: 'Campo de Cura', quickdose: 'Dose Rápida', revive: 'Benevolência',
   smoke: 'Cortina Gélida', coldfront: 'Frente Fria', pit: 'Fosso do Diabo', storm: 'Tempestade',
   turret: 'Trabuco', wall: 'Calafetar', mine: 'Mina Tectônica', lockdown: 'Lacre',
   surge: 'Ressaca', waterbomb: "Bomba D'água", dive: 'Mergulho', clone: 'Clone de Água',
@@ -1000,7 +1000,11 @@ const ABILITY_NAMES = Object.freeze({
  */
 const ABILITY_INFO = Object.freeze({
   voltage: { instant: true },
+  healfield: { charges: 2 },
 });
+
+// Campo de Cura (Aurora): anda com ela e cura cada aliado dentro (não ela).
+const HEALFIELD = Object.freeze({ r: 1.7, time: 5, perAlly: 40 });
 function abilityInfo(id) {
   return ABILITY_INFO[id] || {};
 }
@@ -1219,26 +1223,22 @@ const ABILITY_FX = {
     fx(round, { fx: 'cone', color: 0x3fd0c9, x: a.x, y: a.y, angle: a.angle, r: 14 });
     return true;
   },
-  // Área de cura no chão (5 s): aliados dentro recuperam vida.
+  // Campo de Cura: círculo no pé da Aurora que anda junto com ela (5 s).
+  // Cada aliado dentro recebe até 40 de vida por campo (ela não se cura).
   healfield(world, round, a) {
-    const p = aimPoint(world, a, 3);
-    addZone(round, { kind: 'heal', team: a.team, ownerId: a.id, x: p.x, y: p.y, r: 2.2, until: round.elapsed + 5 });
+    addZone(round, { kind: 'heal', team: a.team, ownerId: a.id, followId: a.id, x: a.x, y: a.y, r: HEALFIELD.r, until: round.elapsed + HEALFIELD.time, healed: new Map() });
     return true;
   },
-  // Cura instantânea: 50 de vida no aliado mais ferido perto (ou nela mesma).
+  // Dose Rápida: cura 50 de vida na própria Aurora.
   quickdose(world, round, a) {
-    let best = a.hp < CONFIG.hp ? a : null;
-    for (const f of round.agents) {
-      if (!f.alive || f.team !== a.team || f === a || f.hp >= CONFIG.hp) continue;
-      if (Math.hypot(f.x - a.x, f.y - a.y) > 3) continue;
-      if (!best || f.hp < best.hp) best = f;
-    }
-    if (!best) return false;
-    best.hp = Math.min(CONFIG.hp, best.hp + 50);
-    fx(round, { fx: 'burst', color: 0x7ee08a, x: best.x, y: best.y, r: 1.2 });
+    if (a.hp >= CONFIG.hp) return false;
+    a.hp = Math.min(CONFIG.hp, a.hp + 50);
+    fx(round, { fx: 'burst', color: 0x7ee08a, x: a.x, y: a.y, r: 1.2 });
     return true;
   },
-  // Ultimate: revive o aliado caído mais perto, onde ele morreu, com metade da vida.
+  // Benevolência (ultimate): revive o aliado caído mais perto, onde morreu,
+  // com a vida cheia, sem colete, com a arma que tinha e as habilidades que
+  // não tinha usado.
   revive(world, round, a) {
     let best = null;
     for (const f of round.agents) {
@@ -1246,14 +1246,15 @@ const ABILITY_FX = {
       if (!best || Math.hypot(f.deathX - a.x, f.deathY - a.y) < Math.hypot(best.deathX - a.x, best.deathY - a.y)) best = f;
     }
     if (!best) return false;
-    Object.assign(best, { alive: true, hp: CONFIG.hp / 2, armor: 0, x: best.deathX, y: best.deathY, hitBy: [], moving: false });
-    // A arma dele ainda no chão volta para a mão; se alguém pegou, volta de Sparrow.
+    Object.assign(best, { alive: true, hp: CONFIG.hp, armor: 0, x: best.deathX, y: best.deathY, hitBy: [], moving: false });
+    // A arma dele: se ainda está no chão, volta como estava; se alguém pegou,
+    // volta a mesma arma, cheia.
     const own = round.drops.findIndex((d) => d.ownerId === best.id);
     if (own >= 0) {
       const d = round.drops.splice(own, 1)[0];
       Object.assign(best, { weapon: d.weapon, ammo: d.ammo, reserve: d.reserve });
     } else {
-      Object.assign(best, { weapon: 'sparrow', ammo: WEAPONS.sparrow.mag, reserve: WEAPONS.sparrow.reserve });
+      Object.assign(best, { ammo: weaponOf(best).mag, reserve: weaponOf(best).reserve });
     }
     best.reload = 0;
     if (best.bot) best.bot.think = 0;
@@ -1480,13 +1481,26 @@ function updateAbilities(world, round, dt, rng) {
     if (a.voltUntil && now >= a.voltUntil) { a.voltUntil = 0; a.beam = false; }
   }
   updateProjectiles(world, round, dt);
+  // Zonas que andam com o dono (Campo de Cura): somem se ele morrer.
+  for (const z of round.zones) {
+    if (z.followId == null) continue;
+    const f = round.agents[z.followId];
+    if (!f || !f.alive) { z.until = now; continue; }
+    z.x = f.x;
+    z.y = f.y;
+  }
   // Zonas
   for (const z of round.zones) {
     for (const e of round.agents) {
       if (!e.alive || Math.hypot(e.x - z.x, e.y - z.y) > z.r) continue;
       const owner = round.agents[z.ownerId];
       const enemy = e.team !== z.team;
-      if (z.kind === 'heal' && !enemy) e.hp = Math.min(CONFIG.hp, e.hp + 15 * dt);
+      if (z.kind === 'heal' && !enemy && e.id !== z.ownerId) {
+        // Até 40 por aliado em cada campo, distribuídos nos 5 s.
+        const done = z.healed.get(e.id) || 0;
+        const add = Math.min(HEALFIELD.perAlly / HEALFIELD.time * dt, HEALFIELD.perAlly - done, CONFIG.hp - e.hp);
+        if (add > 0) { e.hp += add; z.healed.set(e.id, done + add); }
+      }
       else if (z.kind === 'trail' && enemy) applyDamage(round, owner, e, 25 * dt);
       else if (z.kind === 'smoke' && enemy) { applyDamage(round, owner, e, 6 * dt); slow(round, e, 0.6, 0.3); }
       else if (z.kind === 'storm' && enemy) slow(round, e, 0.5, 0.3);
@@ -1559,7 +1573,11 @@ function botAbilities(world, round, a, target, rng) {
     for (const slot of offense) if (try_(slot)) return;
   }
   if (a.kind === 'aurora') {
-    if (hurt && (try_('c') || try_('e'))) return;
+    if (hurt && try_('c')) return;
+    // Campo de Cura: aliados feridos colados nela.
+    const near = round.agents.filter((f) => f.alive && f.team === a.team && f !== a && f.hp < 70
+      && Math.hypot(f.x - a.x, f.y - a.y) < HEALFIELD.r);
+    if (near.length && try_('e')) return;
     if (round.agents.some((f) => !f.alive && f.team === a.team)) try_('x');
   }
   if (a.kind === 'ferrolho') {

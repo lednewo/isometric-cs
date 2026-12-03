@@ -995,23 +995,44 @@ test('Névoa: fumaça bloqueia a visão; fosso confunde e deixa lento', () => {
   assert.ok(foe.confusedUntil > round.elapsed && foe.slowUntil > round.elapsed);
 });
 
-test('Aurora: campo de cura cura aliados; segundo fôlego revive onde morreu', () => {
+test('Aurora: Campo de Cura anda com ela, 2 usos, 40 por aliado e não cura ela', () => {
   const { round, me } = abilityRound('aurora');
+  assert.equal(g.chargesOf('aurora', 'e'), 2);
+  const mates = round.agents.filter((a) => a.team === me.team && a !== me);
+  // 4 aliados colados nela, todos feridos; ela também ferida.
+  mates.forEach((m, k) => { m.x = me.x + [0.75, -0.75, 0, 0][k]; m.y = me.y + [0, 0, 0.75, -0.75][k]; m.hp = 30; });
   me.hp = 40;
-  me.ab.e = 1;
-  me.angle = Math.PI / 2;
-  use(round, me, 'e');
+  me.ab.e = 2;
+  assert.equal(use(round, me, 'e'), true);
+  assert.equal(me.ab.e, 1, 'sobrou um uso, sem espera');
+  tick(round, 6);
+  for (const m of mates) assert.ok(Math.abs(m.hp - 70) < 0.6, 'curou 40: ' + m.hp);
+  assert.equal(me.hp, 40, 'ela não se cura');
+  // O círculo anda com ela.
+  assert.equal(use(round, me, 'e'), true);
   const z = round.zones.find((q) => q.kind === 'heal');
-  me.x = z.x; me.y = z.y;
-  tick(round, 1);
-  assert.ok(me.hp > 50, 'curou: ' + me.hp);
+  me.x += 2;
+  tick(round, 0.1);
+  assert.ok(Math.abs(z.x - me.x) < 1e-9);
+});
+
+test('Aurora: Dose Rápida cura 50 nela; Benevolência revive com vida cheia, arma e habilidades', () => {
+  const { round, me } = abilityRound('aurora');
+  me.hp = 30;
+  me.ab.c = 1;
+  assert.equal(use(round, me, 'c'), true);
+  assert.equal(me.hp, 80);
   const mate = round.agents.find((a) => a.team === me.team && a !== me);
   mate.x = 10.5; mate.y = 3.5;
+  mate.weapon = 'warden'; mate.ammo = 12; mate.reserve = 30; mate.armor = 50;
+  mate.ab.c = 1; mate.ab.e = 0;
   g.applyDamage(round, round.agents.find((a) => a.team !== me.team), mate, 999);
   assert.equal(mate.alive, false);
   me.ult = 5;
   assert.equal(use(round, me, 'x'), true);
-  assert.deepEqual([mate.alive, mate.hp, mate.x, mate.y], [true, 50, 10.5, 3.5]);
+  assert.deepEqual([mate.alive, mate.hp, mate.armor, mate.x, mate.y], [true, 100, 0, 10.5, 3.5]);
+  assert.deepEqual([mate.weapon, mate.ammo, mate.reserve], ['warden', 12, 30]);
+  assert.deepEqual([mate.ab.c, mate.ab.e], [1, 0]);
 });
 
 test('Ferrolho: Calafetar bloqueia a passagem e quebra a tiros; mina explode', () => {
