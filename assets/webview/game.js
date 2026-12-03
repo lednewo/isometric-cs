@@ -1022,7 +1022,7 @@ const ICE = Object.freeze({
   // na hora até 50 de vida (decaimento), depois 10/s, sem nunca morrer disso
   // (fica no mínimo com 1). Ao sair, o decaimento segura 2,5 s e a vida volta
   // aos poucos. A Névoa pode ficar 15 s fora (volta a encher quando entra).
-  stormR: 10, stormGrow: 2.8, stormFuel: 15, stormEntry: 50, stormDps: 10, stormFloor: 1,
+  stormR: 7, stormGrow: 2.8, stormFuel: 15, stormEntry: 50, stormDps: 10, stormFloor: 1,
   stormLinger: 2.5, stormRegen: 10, stormSight: 0.1,
 });
 
