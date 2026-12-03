@@ -550,12 +550,13 @@ var MapArt = (function () {
     },
   };
 
-  function grime(ctx, color) {
-    const g = ctx.createLinearGradient(0, 40, 0, 64);
+  function grime(ctx, color, size = 64) {
+    const k = size / 64;
+    const g = ctx.createLinearGradient(0, 40 * k, 0, size);
     g.addColorStop(0, 'rgba(0,0,0,0)');
     g.addColorStop(1, color);
     ctx.fillStyle = g;
-    ctx.fillRect(0, 40, 64, 24);
+    ctx.fillRect(0, 40 * k, size, 24 * k);
   }
 
   function softDot(T, inner) {
@@ -1101,6 +1102,346 @@ var MapArt = (function () {
   }
 
   // ── Temas ──────────────────────────────────────────────────────────
+  // ── Paredes e telhados dos prédios (128 px por tile) ────────────────
+  // Desenhados em tons claros de cinza: a cor do prédio (cor da instância)
+  // tinge por cima e o detalhe sobrevive. Cada tema tem 3 fachadas
+  // (lisa, com janela, com porta/respiro), sorteadas por tile, e um
+  // telhado que emenda sem costura de um tile para o outro. A textura da
+  // fachada repete na vertical (um "andar" por 1,15 m) para não esticar nos
+  // prédios mais altos.
+  const FW = 128;
+  const FACADE_PICK = [0.5, 0.8]; // < 0,5 lisa, < 0,8 janela, resto porta/respiro
+
+  function wallCanvas(base) {
+    const c = canvas(FW, FW);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, FW, FW);
+    return { c, ctx };
+  }
+
+  /** Granulado fino (determinístico) para tirar o aspecto de cor chapada. */
+  function grain(ctx, seed, n, alpha, size = 1.5) {
+    for (let i = 0; i < n; i++) {
+      ctx.fillStyle = hash(i, seed, 1) < 0.5 ? `rgba(0,0,0,${alpha})` : `rgba(255,255,255,${alpha})`;
+      ctx.fillRect(hash(i, seed, 2) * FW, hash(i, seed, 3) * FW, size, size);
+    }
+  }
+
+  /** Escorridos de chuva/ferrugem que descem de `y0`. */
+  function streaks(ctx, seed, n, y0, color, maxLen) {
+    for (let i = 0; i < n; i++) {
+      const x = 4 + hash(i, seed, 4) * (FW - 8);
+      const len = maxLen * (0.4 + hash(i, seed, 5) * 0.6);
+      const w = 2 + hash(i, seed, 6) * 4;
+      const g = ctx.createLinearGradient(0, y0, 0, y0 + len);
+      g.addColorStop(0, color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y0, w, len);
+    }
+  }
+
+  function wallTex(T, c) { return texture(T, c, true); }
+
+  /** Janela com moldura, vidro escuro, divisórias e reflexo. */
+  function windowPane(ctx, x, y, w, h, cols, rows, frame) {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; // sombra do vão
+    ctx.fillRect(x - 2, y - 2, w + 6, h + 6);
+    ctx.fillStyle = frame;
+    ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+    const g = ctx.createLinearGradient(x, y, x + w, y + h);
+    g.addColorStop(0, '#2c3a46');
+    g.addColorStop(1, '#18222b');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = 'rgba(190,220,240,0.22)'; // reflexo diagonal
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.1, y + h);
+    ctx.lineTo(x + w * 0.45, y);
+    ctx.lineTo(x + w * 0.6, y);
+    ctx.lineTo(x + w * 0.25, y + h);
+    ctx.fill();
+    ctx.fillStyle = frame;
+    for (let i = 1; i < cols; i++) ctx.fillRect(x + (w * i) / cols - 1.5, y, 3, h);
+    for (let j = 1; j < rows; j++) ctx.fillRect(x, y + (h * j) / rows - 1.5, w, 3);
+  }
+
+  // Porto: painéis pré-moldados de concreto com juntas, parafusos e base.
+  function portoWall(T, kind) {
+    const { c, ctx } = wallCanvas('#d4d4d4');
+    for (let i = 0; i < 2; i++) { // dois painéis por tile, tons levemente diferentes
+      ctx.fillStyle = `rgba(${i ? 255 : 0},${i ? 255 : 0},${i ? 255 : 0},0.05)`;
+      ctx.fillRect(i * 64, 0, 64, FW);
+    }
+    grain(ctx, 11, 700, 0.07);
+    for (let i = 0; i < 40; i++) { // textura de forma (riscos verticais)
+      ctx.fillStyle = 'rgba(0,0,0,0.035)';
+      ctx.fillRect(hash(i, 12, 1) * FW, 0, 1, FW);
+    }
+    streaks(ctx, 13, 6, 4, 'rgba(40,36,30,0.22)', 70);
+    for (const x of [0, 64]) { // juntas verticais
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.fillRect(x, 0, 2, FW);
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      ctx.fillRect(x + 2, 0, 1, FW);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; // junta horizontal (entre andares)
+    ctx.fillRect(0, 0, FW, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(0, 2, FW, 1);
+    ctx.fillStyle = 'rgba(60,60,60,0.55)';
+    for (const x of [7, 57, 71, 121]) for (const y of [9, 96]) ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+    if (kind === 1) {
+      windowPane(ctx, 14, 30, 100, 30, 4, 1, '#e8e8e8');
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(10, 64, 108, 3); // peitoril
+    } else if (kind === 2) {
+      // Porta de enrolar (aço) com batentes zebrados.
+      ctx.fillStyle = '#5a5e63';
+      ctx.fillRect(26, 34, 76, 80);
+      for (let y = 40; y < 114; y += 5) {
+        ctx.fillStyle = 'rgba(255,255,255,0.32)';
+        ctx.fillRect(30, y, 68, 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(30, y + 2, 68, 1);
+      }
+      ctx.fillStyle = '#a7abb0';
+      ctx.fillRect(28, 34, 72, 7); // caixa da porta
+      for (const x of [22, 100]) {
+        ctx.fillStyle = '#e8e2c8';
+        ctx.fillRect(x, 34, 6, 80);
+        ctx.fillStyle = '#2a2a2a';
+        for (let y = 36; y < 114; y += 10) ctx.fillRect(x, y, 6, 5);
+      }
+      ctx.fillStyle = '#f4f0dc'; // placa
+      ctx.fillRect(48, 18, 32, 10);
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(52, 22, 24, 2);
+    }
+    ctx.fillStyle = '#9c9c9c'; // base (rodapé de concreto)
+    ctx.fillRect(0, 114, FW, 14);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillRect(0, 114, FW, 1);
+    grime(ctx, 'rgba(40,30,20,0.3)', FW);
+    return wallTex(T, c);
+  }
+
+  // Canal: tijolo aparente, janela de guilhotina, porta de madeira com
+  // bandeira, cano de descida; embasamento de pedra.
+  function canalWall(T, kind) {
+    const { c, ctx } = wallCanvas('#e2e0dc');
+    for (let row = 0; row < 14; row++) {
+      const off = row % 2 ? 8 : 0;
+      for (let i = -1; i < 9; i++) {
+        const v = 160 + Math.floor(hash(i, row, 5) * 70);
+        ctx.fillStyle = `rgb(${v},${v - 4},${v - 6})`;
+        ctx.fillRect(i * 16 + off + 1, row * 8 + 1, 14, 6);
+        ctx.fillStyle = 'rgba(255,255,255,0.15)';
+        ctx.fillRect(i * 16 + off + 1, row * 8 + 1, 14, 1);
+      }
+    }
+    grain(ctx, 21, 500, 0.08);
+    if (kind === 1) {
+      ctx.fillStyle = '#efece4'; // verga e peitoril de pedra
+      ctx.fillRect(36, 14, 56, 7);
+      windowPane(ctx, 42, 22, 44, 58, 2, 2, '#f4f4f0');
+      ctx.fillStyle = '#efece4';
+      ctx.fillRect(36, 82, 56, 6);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(36, 88, 56, 2);
+      ctx.fillStyle = 'rgba(90,140,70,0.85)'; // jardineira
+      ctx.fillRect(40, 76, 48, 6);
+      for (let i = 0; i < 10; i++) {
+        ctx.fillStyle = hash(i, 22, 1) < 0.5 ? 'rgba(210,80,90,0.9)' : 'rgba(240,220,90,0.9)';
+        ctx.fillRect(42 + hash(i, 22, 2) * 42, 72 + hash(i, 22, 3) * 4, 3, 3);
+      }
+    } else if (kind === 2) {
+      ctx.fillStyle = '#efece4'; // arco de pedra
+      ctx.beginPath();
+      ctx.arc(64, 44, 26, Math.PI, 0);
+      ctx.lineTo(90, 116);
+      ctx.lineTo(38, 116);
+      ctx.fill();
+      ctx.fillStyle = '#26303a'; // bandeira (vidro em leque)
+      ctx.beginPath();
+      ctx.arc(64, 44, 20, Math.PI, 0);
+      ctx.fill();
+      ctx.strokeStyle = '#efece4';
+      ctx.lineWidth = 2;
+      for (let k = 1; k < 4; k++) {
+        const a = Math.PI + (Math.PI * k) / 4;
+        ctx.beginPath(); ctx.moveTo(64, 44); ctx.lineTo(64 + Math.cos(a) * 20, 44 + Math.sin(a) * 20); ctx.stroke();
+      }
+      ctx.fillStyle = '#3a4a44'; // porta de madeira pintada
+      ctx.fillRect(44, 46, 40, 70);
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(49, 52, 13, 24); ctx.strokeRect(66, 52, 13, 24);
+      ctx.strokeRect(49, 82, 13, 28); ctx.strokeRect(66, 82, 13, 28);
+      ctx.fillStyle = '#e0c070';
+      ctx.fillRect(76, 84, 3, 3); // maçaneta
+    } else {
+      ctx.fillStyle = '#3c4044'; // cano de descida com braçadeiras
+      ctx.fillRect(108, 0, 6, FW);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillRect(109, 0, 1, FW);
+      ctx.fillStyle = '#2a2d30';
+      for (const y of [20, 64, 104]) ctx.fillRect(105, y, 12, 3);
+      for (let i = 0; i < 26; i++) { // musgo/hera num canto
+        ctx.fillStyle = hash(i, 23, 1) < 0.5 ? 'rgba(70,110,50,0.55)' : 'rgba(100,140,60,0.5)';
+        ctx.beginPath();
+        ctx.arc(8 + hash(i, 23, 2) * 30, 70 + hash(i, 23, 3) * 44, 3 + hash(i, 23, 4) * 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.fillStyle = '#b4aea4'; // embasamento de pedra
+    ctx.fillRect(0, 116, FW, 12);
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(i * 22 + (hash(i, 24, 1) * 6 | 0), 116, 1.5, 12);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(0, 116, FW, 1);
+    grime(ctx, 'rgba(30,45,30,0.35)', FW);
+    return wallTex(T, c);
+  }
+
+  // Refinaria: chapa ondulada com emenda rebitada, ferrugem e rodapé sujo;
+  // variações com veneziana + placa de aviso e com porta de correr.
+  function refinariaWall(T, kind) {
+    const { c, ctx } = wallCanvas('#dcdcdc');
+    for (let x = 0; x < FW; x += 8) { // ondas: sombreado suave
+      const g = ctx.createLinearGradient(x, 0, x + 8, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0.22)');
+      g.addColorStop(0.5, 'rgba(0,0,0,0.16)');
+      g.addColorStop(1, 'rgba(255,255,255,0.22)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, 8, FW);
+    }
+    grain(ctx, 31, 400, 0.06);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; // emenda horizontal com rebites
+    ctx.fillRect(0, 62, FW, 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillRect(0, 65, FW, 1);
+    ctx.fillStyle = 'rgba(70,70,70,0.7)';
+    for (let x = 4; x < FW; x += 16) { ctx.fillRect(x, 58, 2, 2); ctx.fillRect(x, 68, 2, 2); }
+    streaks(ctx, 32, 7, 0, 'rgba(140,62,20,0.45)', 50);
+    streaks(ctx, 33, 5, 66, 'rgba(140,62,20,0.4)', 40);
+    if (kind === 1) {
+      ctx.fillStyle = '#5c5f62'; // veneziana
+      ctx.fillRect(18, 18, 48, 32);
+      for (let y = 21; y < 48; y += 5) {
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.fillRect(20, y, 44, 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(20, y + 2, 44, 2);
+      }
+      ctx.fillStyle = '#f2c230'; // placa de aviso (triângulo)
+      ctx.beginPath(); ctx.moveTo(96, 16); ctx.lineTo(114, 46); ctx.lineTo(78, 46); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#1e1e1e';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#1e1e1e';
+      ctx.fillRect(94.5, 25, 3, 11);
+      ctx.fillRect(94.5, 39, 3, 3);
+      ctx.fillStyle = '#2e3236'; // tubo descendo pela parede
+      ctx.fillRect(44, 50, 7, 78);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillRect(45, 50, 1.5, 78);
+    } else if (kind === 2) {
+      ctx.fillStyle = '#8a8e92'; // porta de correr com trilho e travessa em X
+      ctx.fillRect(22, 26, 84, 90);
+      for (let x = 22; x < 106; x += 6) {
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.fillRect(x, 26, 2, 90);
+      }
+      ctx.strokeStyle = '#5a5e62';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(24, 28, 80, 86);
+      ctx.beginPath(); ctx.moveTo(26, 30); ctx.lineTo(102, 112); ctx.moveTo(102, 30); ctx.lineTo(26, 112); ctx.stroke();
+      ctx.fillStyle = '#2e3134';
+      ctx.fillRect(14, 20, 100, 5); // trilho
+      ctx.fillStyle = 'rgba(140,62,20,0.35)';
+      ctx.fillRect(22, 104, 84, 12);
+    }
+    ctx.fillStyle = 'rgba(60,40,25,0.55)'; // rodapé sujo de areia e óleo
+    ctx.fillRect(0, 118, FW, 10);
+    grime(ctx, 'rgba(90,60,30,0.4)', FW);
+    return wallTex(T, c);
+  }
+
+  // Telhados (emendam de um tile para o outro).
+  function portoRoof(T) { // manta asfáltica em faixas, com remendos e cascalho
+    const { c, ctx } = wallCanvas('#c6c6c6');
+    for (let b = 0; b < 4; b++) {
+      const v = (hash(b, 41, 1) - 0.5) * 0.1;
+      ctx.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`;
+      ctx.fillRect(0, b * 32, FW, 32);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; // sobreposição da manta
+      ctx.fillRect(0, b * 32 + 30, FW, 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillRect(0, b * 32 + 29, FW, 1);
+    }
+    grain(ctx, 42, 900, 0.1, 1.5);
+    ctx.fillStyle = 'rgba(0,0,0,0.12)'; // remendos
+    ctx.fillRect(20, 40, 26, 18);
+    ctx.fillRect(78, 84, 30, 14);
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(20.5, 40.5, 26, 18);
+    ctx.strokeRect(78.5, 84.5, 30, 14);
+    blot(ctx, 92, 30, 18, 'rgba(40,40,40,0.18)'); // mancha d'água parada
+    return texture(T, c, true);
+  }
+
+  function canalRoof(T) { // ardósia em escamas sobrepostas, com musgo
+    const { c, ctx } = wallCanvas('#9a9a9a');
+    for (let row = 0; row < 11; row++) {
+      const off = row % 2 ? 8 : 0;
+      for (let i = -1; i < 9; i++) {
+        const v = 128 + Math.floor(hash(i, row, 6) * 60);
+        const x = i * 16 + off;
+        const y = row * 12 - 2;
+        ctx.fillStyle = `rgb(${v},${v},${v + 4})`;
+        ctx.fillRect(x + 1, y, 14, 14);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)'; // sombra da fiada de cima
+        ctx.fillRect(x + 1, y + 12, 14, 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillRect(x + 1, y, 14, 1);
+      }
+    }
+    for (let i = 0; i < 10; i++) {
+      blot(ctx, 10 + hash(i, 43, 1) * 108, 10 + hash(i, 43, 2) * 108, 5 + hash(i, 43, 3) * 7, 'rgba(80,125,55,0.5)');
+    }
+    grain(ctx, 44, 400, 0.08);
+    return texture(T, c, true);
+  }
+
+  function refinariaRoof(T) { // telha de aço ondulada com emenda, ferrugem e areia acumulada
+    const { c, ctx } = wallCanvas('#cbcbcb');
+    for (let x = 0; x < FW; x += 8) {
+      const g = ctx.createLinearGradient(x, 0, x + 8, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0.2)');
+      g.addColorStop(0.5, 'rgba(0,0,0,0.18)');
+      g.addColorStop(1, 'rgba(255,255,255,0.2)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, 8, FW);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(0, 62, FW, 3);
+    ctx.fillStyle = 'rgba(70,70,70,0.6)';
+    for (let x = 4; x < FW; x += 16) ctx.fillRect(x, 60, 2, 2);
+    for (let i = 0; i < 6; i++) {
+      blot(ctx, 12 + hash(i, 45, 1) * 104, 12 + hash(i, 45, 2) * 104, 8 + hash(i, 45, 3) * 10, 'rgba(140,62,20,0.35)');
+    }
+    for (let i = 0; i < 4; i++) {
+      blot(ctx, 16 + hash(i, 46, 1) * 96, 16 + hash(i, 46, 2) * 96, 14 + hash(i, 46, 3) * 10, 'rgba(235,200,150,0.3)');
+    }
+    grain(ctx, 47, 500, 0.07);
+    return texture(T, c, true);
+  }
+
   const THEMES = {
     porto: {
       floor: {
@@ -1116,8 +1457,9 @@ var MapArt = (function () {
       lampColor: 0xffe2a8,
       lampGlow: 0xffb766,
       buildingColors: [0x8e949b, 0xa8775d, 0x6f8f92, 0xbcae92, 0x7f829e, 0x93a37a, 0x9c8a7a],
-      facade: TEX.panels,
-      roofTex: TEX.gravel,
+      facade: portoWall,
+      roofTex: portoRoof,
+      coping: 0xb9bdc2,
       crate: (T) => TEX.crate(T, '#b8894f', '#7a5428'),
       barrel: (T) => TEX.drum(T, false),
       barrelColors: [0xb8402e, 0x2e6fb8, 0xd6a82a, 0x3d8a4a],
@@ -1147,8 +1489,9 @@ var MapArt = (function () {
       lampColor: 0xfff0c8,
       lampGlow: 0xffd890,
       buildingColors: [0xb0553e, 0x9c4a3a, 0xc27b5a, 0x8a5a48, 0xc9ab84, 0xa86a50, 0x7f6a5c],
-      facade: TEX.brick,
-      roofTex: TEX.slate,
+      facade: canalWall,
+      roofTex: canalRoof,
+      coping: 0xd2c9b6,
       crate: (T) => TEX.crate(T, '#97704a', '#5e4024'),
       barrel: TEX.woodBarrel,
       barrelColors: [0x9a6a42, 0x8a5c38, 0xa8784c],
@@ -1178,8 +1521,9 @@ var MapArt = (function () {
       lampColor: 0xffc070,
       lampGlow: 0xff9a40,
       buildingColors: [0xd8cdb4, 0xb7a88a, 0xc56a3a, 0x9aa1a3, 0xe0b060, 0x8f8f86, 0xa8563a],
-      facade: TEX.corrugated,
-      roofTex: (T) => TEX.ribs(T, false, '#c8c8c8'),
+      facade: refinariaWall,
+      roofTex: refinariaRoof,
+      coping: 0x8d9296,
       crate: TEX.hazardCrate,
       barrel: (T) => TEX.drum(T, true),
       barrelColors: [0x222222, 0xb8402e, 0x2e6fb8, 0x3d6b3a],
@@ -1334,15 +1678,61 @@ var MapArt = (function () {
         const extra = [0, 0.45, 0.9, 1.5][Math.floor(hash(bx, by, 70) * 4)];
         const h = d <= 1 ? 1.15 : 1.15 + extra * Math.min(1, (d - 1) / 2);
         heightAt[y * W + x] = h;
+        // Cor por prédio (lote), não por tile: o detalhe vem da textura.
         const base = new T.Color(pick(theme.buildingColors, hash(bx, by, 71)));
-        base.multiplyScalar(0.92 + hash(x, y, 72) * 0.12);
-        buildings.push({ x: x + 0.5, y: h / 2, z: y + 0.5, w: 1, h, d: 1, color: base.getHex() });
+        base.multiplyScalar(0.94 + hash(bx, by, 72) * 0.1);
+        const r = hash(x, y, 73);
+        const kind = r < FACADE_PICK[0] ? 0 : r < FACADE_PICK[1] ? 1 : 2;
+        buildings.push({ x: x + 0.5, y: h / 2, z: y + 0.5, w: 1, h, d: 1, color: base.getHex(), kind, tx: x, ty: y });
       }
     }
-    const side = new T.MeshLambertMaterial({ map: theme.facade(T) });
-    const top = new T.MeshLambertMaterial({ map: theme.roofTex(T) });
-    const bMesh = instanced(T, new T.BoxGeometry(1, 1, 1), [side, side, top, top, side, side], buildings);
-    if (bMesh) scene.add(bMesh);
+    // Um lote instanciado por (fachada, altura): a altura define quantas
+    // vezes a fachada repete na vertical (um andar = 1,15 m), sem esticar.
+    const roofMat = new T.MeshLambertMaterial({ map: theme.roofTex(T) });
+    const sideMats = [0, 1, 2].map((k) => new T.MeshLambertMaterial({ map: theme.facade(T, k) }));
+    const boxByHeight = new Map();
+    const boxFor = (h) => {
+      const key = h.toFixed(3);
+      if (!boxByHeight.has(key)) {
+        const geo = new T.BoxGeometry(1, 1, 1);
+        const uv = geo.attributes.uv;
+        // Faces laterais (+x, −x, +z, −z): 4 vértices cada, nos grupos 0, 1, 4 e 5.
+        for (const face of [0, 1, 4, 5]) {
+          for (let v = face * 4; v < face * 4 + 4; v++) uv.setY(v, uv.getY(v) * (h / 1.15));
+        }
+        uv.needsUpdate = true;
+        boxByHeight.set(key, geo);
+      }
+      return boxByHeight.get(key);
+    };
+    const groups = new Map();
+    for (const b of buildings) {
+      const key = b.kind + ':' + b.h.toFixed(3);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(b);
+    }
+    for (const list of groups.values()) {
+      const side = sideMats[list[0].kind];
+      const m = instanced(T, boxFor(list[0].h), [side, side, roofMat, roofMat, side, side], list);
+      if (m) scene.add(m);
+    }
+
+    // Parapeito: arremate fino em volta do telhado, onde o vizinho não é
+    // prédio ou é mais baixo. Fica dentro do tile (nunca sobre o chão).
+    const coping = [];
+    const PW = 0.07;
+    for (const b of buildings) {
+      const { tx, ty, h } = b;
+      const lower = (nx, ny) => nx < 0 || ny < 0 || nx >= W || ny >= H ||
+        charAt(nx, ny) !== '#' || heightAt[ny * W + nx] < h - 0.01;
+      const color = new T.Color(theme.coping).lerp(new T.Color(b.color), 0.25).getHex();
+      const y = h + 0.035;
+      if (lower(tx, ty - 1)) coping.push({ x: tx + 0.5, y, z: ty + PW / 2, w: 1, h: 0.07, d: PW, color });
+      if (lower(tx, ty + 1)) coping.push({ x: tx + 0.5, y, z: ty + 1 - PW / 2, w: 1, h: 0.07, d: PW, color });
+      if (lower(tx - 1, ty)) coping.push({ x: tx + PW / 2, y, z: ty + 0.5, w: PW, h: 0.07, d: 1, color });
+      if (lower(tx + 1, ty)) coping.push({ x: tx + 1 - PW / 2, y, z: ty + 0.5, w: PW, h: 0.07, d: 1, color });
+    }
+    kit.boxes(coping);
 
     // Cobertura que bloqueia: caixas, barris e contêineres (enchem ~90% do tile).
     const crates = [];
