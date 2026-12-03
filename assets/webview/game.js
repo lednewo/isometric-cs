@@ -1037,7 +1037,7 @@ function chargesOf(kind, slot) {
 }
 
 // Curto Circuito (ultimate da Faísca): 10 s, +30% de velocidade, raio na mão.
-const VOLTAGE = Object.freeze({ time: 10, speed: 1.3, dps: 72, range: 11 });
+const VOLTAGE = Object.freeze({ time: 10, speed: 1.3, dps: 82.8, range: 11 });
 
 function speedMul(round, a) {
   if (a.detainedUntil > round.elapsed) return 0; // Pacificador: paralisado

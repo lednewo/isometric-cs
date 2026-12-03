@@ -980,7 +980,7 @@ test('Faísca: Curto Circuito +30% de velocidade e raio de 72 por segundo na mã
   foe.armor = 0; foe.hp = 100;
   const ammo = me.ammo;
   tick(round, 1, { fire: true, aim: 0 });
-  assert.ok(foe.hp < 100 - 62 && foe.hp > 100 - 82, 'raio de 72/s, vida: ' + foe.hp);
+  assert.ok(foe.hp < 100 - 72 && foe.hp > 100 - 93, 'raio de 82,8/s, vida: ' + foe.hp);
   assert.equal(me.ammo, ammo, 'o raio não gasta bala');
   tick(round, 9.5);
   assert.equal(me.voltUntil, 0);
