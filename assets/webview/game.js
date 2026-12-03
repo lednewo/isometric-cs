@@ -1008,7 +1008,7 @@ const ABILITY_INFO = Object.freeze({
 
 // Ferrolho: Trabuco (como a torreta da Killjoy), Calafetar e Pacificador.
 const FERROLHO = Object.freeze({
-  turretHp: 100, turretDmg: 5, turretRate: 0.1, turretRange: 14, turretArc: Math.PI / 2, turretBack: 25,
+  turretHp: 100, turretDmg: 5, turretRate: 0.1, turretBurst: 3, turretPause: 1, turretRange: 14, turretArc: Math.PI / 2, turretBack: 25,
   wallTiles: 5, wallHp: 600, wallTime: 20,
   peaceHp: 100, peaceCount: 10, peaceR: 10.4, peaceTime: 10,
 });
@@ -1763,7 +1763,10 @@ function updateAbilities(world, round, dt, rng) {
       }
       if (target) dv.angle = Math.atan2(target.y - dv.y, target.x - dv.x);
       if (target && dv.cd <= 0 && now - dv.born > 0.8) {
-        dv.cd = FERROLHO.turretRate;
+        // Rajada: 3 tiros seguidos (0,1 s entre eles) e 1 s até a próxima.
+        dv.shots = (dv.shots || 0) + 1;
+        if (dv.shots >= FERROLHO.turretBurst) { dv.shots = 0; dv.cd = FERROLHO.turretPause; }
+        else dv.cd = FERROLHO.turretRate;
         // Som de tiro: quem estiver perto ouve; o Ferrolho ouve de qualquer lugar.
         round.events.push({ type: 'shot', team: dv.team, ownerId: dv.ownerId, turret: true, x0: dv.x, y0: dv.y, x1: target.x, y1: target.y, hear: 14 });
         if (rng() < 0.85) applyDamage(round, owner, target, FERROLHO.turretDmg);

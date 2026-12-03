@@ -1176,8 +1176,22 @@ test('Ferrolho: Trabuco 100 de vida, dano da torreta da Killjoy, volta 25 s depo
   foe.armor = 0; foe.hp = 100; foe.x = tur.x + 5; foe.y = tur.y; foe.angle = 0; // de costas para não reagir
   const shots = [];
   for (let i = 0; i < 40; i++) { g.stepRound(world, round, 0.05, {}, () => 0.1); shots.push(...round.events.filter((e) => e.turret)); round.events.length = 0; }
-  assert.ok(foe.hp < 90, 'atirou: ' + foe.hp); // ~50 de dano por segundo, depois de armar
-  assert.ok(shots.length >= 4 && shots.every((e) => e.ownerId === me.id));
+  assert.ok(foe.hp < 95, 'atirou: ' + foe.hp);
+  assert.ok(shots.length >= 3 && shots.every((e) => e.ownerId === me.id));
+  // Cadência: rajadas de 3 (0,1 s entre tiros) e 1 s de pausa.
+  const times = [];
+  foe.hp = 100;
+  for (let i = 0; i < 80; i++) {
+    g.stepRound(world, round, 0.025, {}, () => 0.1);
+    for (const e of round.events) if (e.turret) times.push(round.elapsed);
+    round.events.length = 0;
+  }
+  const gaps = times.slice(1).map((t, k) => +(t - times[k]).toFixed(2));
+  assert.ok(times.length >= 3 && times.length <= 6, 'tiros em 2 s: ' + times.length);
+  const longs = gaps.filter((x) => x >= 0.9);
+  const shorts = gaps.filter((x) => x <= 0.15);
+  assert.ok(longs.length >= 1 && longs.every((x) => x <= 1.1), JSON.stringify(gaps));
+  assert.equal(shorts.length + longs.length, gaps.length, JSON.stringify(gaps));
   // O Ferrolho ouve o Trabuco de qualquer lugar.
   me.x = 3.5; me.y = 28.5;
   assert.equal(g.hearsSound(world, round, me, shots[0]), true);
