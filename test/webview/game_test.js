@@ -625,9 +625,9 @@ function freezeRound(opts = {}) {
 }
 
 test('loja: preços do arsenal e coletes 500/50 e 1000/100', () => {
-  assert.deepEqual([g.WEAPONS.sparrow.damage, g.WEAPONS.sparrow.mag, g.WEAPONS.sparrow.reserve], [20, 8, 16]);
-  assert.deepEqual([g.WEAPONS.wasp.damage, g.WEAPONS.wasp.mag, g.WEAPONS.wasp.reserve], [28, 10, 20]);
-  assert.equal(g.WEAPONS.falcon.damage, 101);
+  assert.deepEqual([g.WEAPONS.sparrow.damage, g.WEAPONS.sparrow.mag, g.WEAPONS.sparrow.reserve], [16, 8, 16]);
+  assert.deepEqual([g.WEAPONS.wasp.damage, g.WEAPONS.wasp.mag, g.WEAPONS.wasp.reserve], [22.4, 10, 20]);
+  assert.equal(g.WEAPONS.falcon.damage, 80.8);
   // Nomes da planilha (o id interno não muda).
   assert.deepEqual(['wasp', 'rattler', 'hurricane', 'warden', 'mule'].map((id) => g.WEAPONS[id].name),
     ['Hawk', 'Sunrise', 'Orchid', 'Hálux', 'Scorpion']);
