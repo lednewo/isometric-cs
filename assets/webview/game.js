@@ -1022,7 +1022,7 @@ const ICE = Object.freeze({
   // na hora até 50 de vida (decaimento), depois 10/s, sem nunca morrer disso
   // (fica no mínimo com 1). Ao sair, o decaimento segura 2,5 s e a vida volta
   // aos poucos. A Névoa pode ficar 15 s fora (volta a encher quando entra).
-  stormR: 7, stormGrow: 2.8, stormFuel: 15, stormEntry: 50, stormDps: 10, stormFloor: 1,
+  stormR: 5.6, stormGrow: 2.8, stormFuel: 15, stormEntry: 50, stormDps: 10, stormFloor: 1,
   stormLinger: 2.5, stormRegen: 10, stormSight: 0.1,
 });
 
@@ -5575,13 +5575,11 @@ function drawMinimap(now) {
   g.save();
   g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2); g.clip();
   g.fillStyle = '#0b0d10'; g.fillRect(0, 0, S, S);
-  if (inEnemyStorm(round, player)) {
-    // Dentro da Nevasca inimiga: minimap tomado pela neve.
-    for (let i = 0; i < 140; i++) {
-      const v = 90 + Math.floor(Math.random() * 120);
-      g.fillStyle = `rgba(${v}, ${v + 30}, ${v + 50}, 0.5)`;
-      g.fillRect(Math.random() * S, Math.random() * S, 2, 2);
-    }
+  const stormHere = player && player.alive && blizzardAt(round, player.x, player.y);
+  if (stormHere && stormHere.until > round.elapsed) {
+    // Dentro da Nevasca (de quem for, a Névoa também): minimap todo preto.
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, S, S);
     g.restore();
     return;
   }
