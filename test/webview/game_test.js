@@ -23,7 +23,7 @@ vm.runInNewContext(
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
     ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS,' +
     ' economyFor, resetEconomy,' +
-    ' KITS, useAbility, updateAbilities, tryFire,' +
+    ' KITS, useAbility, updateAbilities, tryFire, speedMul, damageDevice, recastAbility, ABILITY_NAMES, chargesOf,' +
     ' buildTrainingRows, createTrainingRound, MAPS, MAP_IDS, SITE_TILES, usePortals, bombBeepInterval };',
   sandbox,
 );
@@ -899,26 +899,84 @@ test('ultimate: carrega com 5 abates e zera depois de usar', () => {
   assert.equal(me.ult, 5);
   assert.equal(use(round, me, 'x'), true);
   assert.equal(me.ult, 0);
-  assert.ok(me.boostUntil > round.elapsed);
+  assert.ok(me.voltUntil > round.elapsed, 'Curto Circuito ligado');
 });
 
-test('Faísca: dash anda 5 m e o clarão cega quem olha para ele', () => {
-  const { round, me, foe } = abilityRound('faisca');
+test('Faísca: Investida anda 8 m e deixa círculos de choque 50% maiores', () => {
+  const { round, me } = abilityRound('faisca');
+  me.x = 4.5; me.y = 15.5; me.angle = 0;
   const x0 = me.x;
   use(round, me, 'q');
-  assert.ok(me.x - x0 > 3, 'dash avançou: ' + (me.x - x0));
-  me.x = 18.5;
+  const moved = me.x - x0;
+  assert.ok(moved > 7.5 || g.raycastWall(world, x0, 15.5, 1, 0, 9) < 8.5, 'dash avançou: ' + moved);
+  const trail = round.zones.filter((z) => z.kind === 'trail');
+  assert.ok(trail.length >= 2);
+  assert.ok(trail.every((z) => Math.abs(z.r - 1.05) < 1e-9));
+});
+
+test('Faísca: Impedância anda reto 10 s; morto a tiro, cega quem vê', () => {
+  const { round, me, foe } = abilityRound('faisca');
+  me.ab.e = 1;
+  me.angle = 0;
+  foe.angle = 0; // de costas, para não atirar no clone ainda
+  use(round, me, 'e');
+  const dv = round.devices.find((d) => d.kind === 'decoy');
+  assert.ok(dv && dv.hp === 1);
+  const x0 = dv.x;
+  tick(round, 0.5);
+  assert.ok(dv.x > x0 + 1, 'andou para a frente');
+  // O inimigo atira no clone: ele morre e quem olha para ele fica cego.
+  foe.angle = Math.atan2(dv.y - foe.y, dv.x - foe.x);
+  foe.blindUntil = 0;
+  g.damageDevice(world, round, dv, 20);
+  assert.equal(round.devices.includes(dv), false);
+  assert.ok(foe.blindUntil >= round.elapsed + 2.9, 'cego 3 s');
+  assert.equal(me.blindUntil > round.elapsed, false, 'a dona não fica cega');
+  // Sem levar tiro, some sozinho em 10 s.
+  me.ab.e = 1;
+  foe.alive = false; // ninguém atirando nele
+  use(round, me, 'e');
+  tick(round, 10.2);
+  assert.equal(round.devices.some((d) => d.kind === 'decoy'), false);
+});
+
+test('Faísca: Relâmpago voa devagar e só explode ao tocar de novo; cega quem olha', () => {
+  const { round, me, foe } = abilityRound('faisca');
   me.ab.c = 1;
-  foe.angle = 0; // olhando para onde o clarão cai
+  me.angle = 0;
+  foe.x = 26.5;
   use(round, me, 'c');
-  assert.ok(foe.blindUntil > round.elapsed);
-  // Quem está de costas para o clarão não fica cego.
+  const orb = round.projectiles.find((p) => p.kind === 'orb');
+  assert.ok(orb);
+  tick(round, 0.3);
+  assert.ok(orb.x > me.x + 2 && orb.x < me.x + 4.5, 'mais lenta que um tiro: ' + (orb.x - me.x));
+  assert.equal(foe.blindUntil > round.elapsed, false, 'ainda não explodiu');
   const other = round.agents.find((a) => a.team === foe.team && a !== foe);
-  other.x = 23.5; other.y = 16.5; other.angle = Math.PI; other.blindUntil = 0;
-  me.ab.c = 1;
-  use(round, me, 'c');
-  assert.equal(other.blindUntil, 0);
-  assert.equal(g.visibleToTeam(world, round, foe.team, me) || true, true);
+  other.x = orb.x + 2; other.y = 13.5; other.angle = 0; other.blindUntil = 0; // de costas
+  foe.angle = Math.PI; // olhando para a orbe
+  tick(round, 0.05, { ability: 'c' }); // tocar de novo na habilidade
+  assert.equal(round.projectiles.length, 0);
+  assert.ok(foe.blindUntil >= round.elapsed + 2.9);
+  assert.equal(other.blindUntil, 0, 'de costas não fica cego');
+});
+
+test('Faísca: Curto Circuito +30% de velocidade e raio de 60 por segundo na mão', () => {
+  const { round, me, foe } = abilityRound('faisca');
+  me.ult = 5;
+  tick(round, 0.05, { ability: 'x' }); // ultimate é instantânea
+  assert.ok(me.voltUntil > round.elapsed);
+  assert.ok(Math.abs(g.speedMul(round, me) - 1.3) < 1e-9);
+  assert.equal(me.beam, false, 'o raio entra com outro toque na ultimate');
+  tick(round, 0.05, { ability: 'x' });
+  assert.equal(me.beam, true);
+  foe.armor = 0; foe.hp = 100;
+  const ammo = me.ammo;
+  tick(round, 1, { fire: true, aim: 0 });
+  assert.ok(foe.hp < 100 - 50 && foe.hp > 100 - 70, 'vida: ' + foe.hp);
+  assert.equal(me.ammo, ammo, 'o raio não gasta bala');
+  tick(round, 9.5);
+  assert.equal(me.voltUntil, 0);
+  assert.equal(me.beam, false);
 });
 
 test('Névoa: fumaça bloqueia a visão; fosso confunde e deixa lento', () => {

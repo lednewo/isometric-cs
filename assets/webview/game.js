@@ -415,6 +415,7 @@ function createTrainingRound(world, options) {
     zones: [],
     devices: [],
     drops: [], // armas no chão (de quem morreu ou trocou)
+    projectiles: [], // habilidades em voo (Relâmpago, Geada)
     nextObjId: 1,
   };
 }
@@ -437,7 +438,7 @@ function updateDummies(round) {
   }
   // Habilidades infinitas no treino: tudo volta a ficar pronto.
   if (p) {
-    Object.assign(p.ab, { q: 1, qCd: 0, e: 1, c: 1 });
+    Object.assign(p.ab, { q: chargesOf(p.kind, 'q'), qCd: 0, e: chargesOf(p.kind, 'e'), c: chargesOf(p.kind, 'c') });
     p.ult = CONFIG.ultKills;
     p.reserve = weaponOf(p).reserve; // munição reserva sem fim no treino
   }
@@ -704,11 +705,13 @@ function createAgent(id, team, tile, isPlayer, name, kind, squad, slot, loadout)
     // O que foi comprado neste round (para vender de volta na fase de compra).
     bought: { weapon: null, armor: null, e: 0, c: 0 },
     // Habilidades: q = assinatura (recarrega), e/c = compradas, ult = abates.
-    ab: { q: 1, qCd: 0, e: loadout && loadout.e > 0 ? 1 : 0, c: loadout && loadout.c > 0 ? 1 : 0 },
+    ab: { q: chargesOf(kind, 'q'), qCd: 0, e: loadout && loadout.e > 0 ? loadout.e : 0, c: loadout && loadout.c > 0 ? loadout.c : 0 },
     ult: loadout && loadout.ult > 0 ? Math.min(CONFIG.ultKills, loadout.ult) : 0,
     // Efeitos (tempo do round em que acabam).
     slowUntil: 0, slowMul: 1, blindUntil: 0, confusedUntil: 0, markedUntil: 0,
-    boostUntil: 0, silencedUntil: 0, clone: null,
+    silencedUntil: 0, clone: null,
+    // Curto Circuito: fim da ultimate e se o raio está na mão (no lugar da arma).
+    voltUntil: 0, beam: false, beamAt: -1, beamEnd: null,
     // Habilidade preparada (o próximo tiro a usa) e trava do gatilho.
     equipped: null, fireLock: false,
     alive: true,
@@ -802,6 +805,7 @@ function createRound(world, options) {
     zones: [],
     devices: [],
     drops: [], // armas no chão (de quem morreu ou trocou)
+    projectiles: [], // habilidades em voo (Relâmpago, Geada)
     nextObjId: 1,
     time: CONFIG.roundTime,
     elapsed: 0,
@@ -850,12 +854,6 @@ function actionFor(world, round, a) {
 function applyDamage(round, shooter, target, amount) {
   if (!target.alive) return;
   let dmg = amount == null ? weaponOf(shooter).damage : amount;
-  // Sobrecarga (ultimate da Faísca): +40% de dano e empurra o alvo.
-  if (shooter.boostUntil > round.elapsed && shooter.team !== target.team) {
-    dmg *= 1.4;
-    const d = Math.hypot(target.x - shooter.x, target.y - shooter.y) || 1;
-    if (round.world) moveAgent(round.world, target, ((target.x - shooter.x) / d) * 0.35, ((target.y - shooter.y) / d) * 0.35);
-  }
   // Clone de Água (ultimate do Arpão): se o clone morreria, só ele morre e o
   // Arpão volta para onde ativou.
   if (target.clone && dmg >= target.hp + (target.armor || 0)) {
@@ -979,22 +977,45 @@ function botDropGoal(round, a) {
 // Cada agente: q = assinatura (grátis, recarrega), e = 200, c = 300,
 // x = ultimate (5 abates). Mira = direção para onde o agente olha.
 const KITS = Object.freeze({
-  faisca: { q: 'dash', e: 'leap', c: 'flash', x: 'overcharge' },
+  faisca: { q: 'dash', e: 'decoy', c: 'orb', x: 'voltage' },
   aurora: { q: 'reveal', e: 'healfield', c: 'quickdose', x: 'revive' },
   nevoa: { q: 'smoke', e: 'coldfront', c: 'pit', x: 'storm' },
   ferrolho: { q: 'turret', e: 'wall', c: 'mine', x: 'lockdown' },
   arpao: { q: 'surge', e: 'waterbomb', c: 'dive', x: 'clone' },
 });
 const ABILITY_NAMES = Object.freeze({
-  dash: 'Curto-Circuito', leap: 'Salto de Arco', flash: 'Clarão Estático', overcharge: 'Sobrecarga',
+  dash: 'Investida', decoy: 'Impedância', orb: 'Relâmpago', voltage: 'Curto Circuito',
   reveal: 'Pulso Revelador', healfield: 'Campo de Cura', quickdose: 'Dose Rápida', revive: 'Segundo Fôlego',
   smoke: 'Cortina Gélida', coldfront: 'Frente Fria', pit: 'Fosso do Diabo', storm: 'Tempestade',
   turret: 'Trabuco', wall: 'Calafetar', mine: 'Mina Tectônica', lockdown: 'Lacre',
   surge: 'Ressaca', waterbomb: "Bomba D'água", dive: 'Mergulho', clone: 'Clone de Água',
 });
 
+/**
+ * Regras de cada habilidade além do padrão (1 carga; a assinatura recarrega
+ * em `signatureCooldown`). `charges`: cargas por round/compra; `recharge`:
+ * segundos para a assinatura voltar (null = não volta no round);
+ * `instant`: usa ao tocar, sem precisar atirar; `place`: usa no ponto que o
+ * jogador toca/clica na tela.
+ */
+const ABILITY_INFO = Object.freeze({
+  voltage: { instant: true },
+});
+function abilityInfo(id) {
+  return ABILITY_INFO[id] || {};
+}
+function chargesOf(kind, slot) {
+  const id = KITS[kind] && KITS[kind][slot];
+  return (id && abilityInfo(id).charges) || 1;
+}
+
+// Curto Circuito (ultimate da Faísca): 10 s, +30% de velocidade, raio na mão.
+const VOLTAGE = Object.freeze({ time: 10, speed: 1.3, dps: 60, range: 11 });
+
 function speedMul(round, a) {
-  return a.slowUntil > round.elapsed ? a.slowMul : 1;
+  if (a.detainedUntil > round.elapsed) return 0; // Pacificador: paralisado
+  const base = a.slowUntil > round.elapsed ? a.slowMul : 1;
+  return base * (a.voltUntil > round.elapsed ? VOLTAGE.speed : 1);
 }
 
 function slow(round, a, mul, seconds) {
@@ -1039,6 +1060,90 @@ function travel(world, a, dx, dy, dist) {
   return path;
 }
 
+/** Lança um projétil de habilidade na mira (Relâmpago, Geada). */
+function launch(round, a, opts) {
+  const p = Object.assign({
+    id: round.nextObjId++, team: a.team, ownerId: a.id,
+    x: a.x + Math.cos(a.angle) * 0.5, y: a.y + Math.sin(a.angle) * 0.5,
+    dx: Math.cos(a.angle), dy: Math.sin(a.angle), traveled: 0, born: round.elapsed, stopped: false,
+  }, opts);
+  round.projectiles.push(p);
+  return p;
+}
+
+/** Relâmpago explode: cega por 3 s quem estiver olhando para a orbe (menos a dona). */
+function detonateOrb(world, round, p) {
+  round.projectiles = round.projectiles.filter((q) => q !== p);
+  for (const e of round.agents) {
+    if (!e.alive || e.id === p.ownerId || e.dummy) continue;
+    if (Math.hypot(e.x - p.x, e.y - p.y) > 16) continue;
+    if (canSee(world, round, e, p.x, p.y, fovOf(e))) e.blindUntil = Math.max(e.blindUntil, round.elapsed + 3);
+  }
+  fx(round, { fx: 'flash', color: 0xe8fbff, x: p.x, y: p.y, r: 3 });
+}
+
+/**
+ * Tocar de novo numa habilidade que já está no ar (Relâmpago): age nela.
+ * Retorna true se usou o toque.
+ */
+function recastAbility(world, round, a, slot) {
+  const orb = round.projectiles.find((p) => p.kind === 'orb' && p.ownerId === a.id && p.slot === slot);
+  if (orb) { detonateOrb(world, round, orb); return true; }
+  // Curto Circuito ativo: a ultimate põe ou tira o raio da mão.
+  if (slot === 'x' && a.voltUntil > round.elapsed) {
+    a.beam = !a.beam;
+    a.equipped = null;
+    return true;
+  }
+  return false;
+}
+
+/** Raio da mão (Curto Circuito): dano contínuo no primeiro alvo da mira. */
+function fireBeam(world, round, a, dt) {
+  const dx = Math.cos(a.angle);
+  const dy = Math.sin(a.angle);
+  let bestT = raycastWall(world, a.x, a.y, dx, dy, VOLTAGE.range);
+  let target = null;
+  let device = null;
+  const r2 = CONFIG.hitRadius * CONFIG.hitRadius;
+  for (const t of round.agents) {
+    if (!t.alive || t.team === a.team) continue;
+    const ox = t.x - a.x;
+    const oy = t.y - a.y;
+    const proj = ox * dx + oy * dy;
+    const perp2 = ox * ox + oy * oy - proj * proj;
+    if (proj < 0 || perp2 > r2) continue;
+    const hit = proj - Math.sqrt(r2 - perp2);
+    if (hit < bestT) { bestT = hit; target = t; }
+  }
+  for (const dv of round.devices) {
+    if (dv.team === a.team || !shootable(dv)) continue;
+    const ox = dv.x - a.x;
+    const oy = dv.y - a.y;
+    const proj = ox * dx + oy * dy;
+    const perp2 = ox * ox + oy * oy - proj * proj;
+    if (proj < 0 || perp2 > 0.25) continue;
+    const hit = proj - Math.sqrt(0.25 - perp2);
+    if (hit < bestT) { bestT = hit; target = null; device = dv; }
+  }
+  const amount = VOLTAGE.dps * dt;
+  if (target) applyDamage(round, a, target, amount);
+  else if (device) damageDevice(world, round, device, amount);
+  else hitWallTile(world, round, a.x + dx * (bestT + 0.05), a.y + dy * (bestT + 0.05), amount);
+  a.beamAt = round.elapsed;
+  a.beamEnd = { x: a.x + dx * bestT, y: a.y + dy * bestT };
+  // Barulho do raio: conta como tiro para quem ouve (a cada 0,25 s).
+  if (!(round.elapsed - (a.beamSoundAt || -1) < 0.25)) {
+    a.beamSoundAt = round.elapsed;
+    round.events.push({ type: 'shot', id: a.id, shooterId: a.id, pellet: 0, team: a.team, x0: a.x, y0: a.y, x1: a.beamEnd.x, y1: a.beamEnd.y, hear: 14, beam: true });
+  }
+}
+
+/** Objetos de habilidade que levam tiro (de quem é do outro time). */
+function shootable(dv) {
+  return dv.kind === 'turret' || dv.kind === 'decoy' || dv.kind === 'peacekeeper';
+}
+
 /**
  * Usa uma habilidade do agente. `slot`: 'q' | 'e' | 'c' | 'x'.
  * Retorna true se usou (gasta a carga, a recarga ou a ultimate).
@@ -1053,7 +1158,9 @@ function useAbility(world, round, a, slot, rng) {
   if (slot === 'x') a.ult = 0;
   else {
     a.ab[slot] -= 1;
-    if (slot === 'q') a.ab.qCd = CONFIG.signatureCooldown;
+    // Assinatura: volta depois de um tempo (a não ser que a regra diga outra coisa).
+    const recharge = 'recharge' in abilityInfo(id) ? abilityInfo(id).recharge : CONFIG.signatureCooldown;
+    if (slot === 'q' && a.ab.q <= 0 && recharge != null) a.ab.qCd = recharge;
   }
   round.events.push({ type: 'ability', agentId: a.id, id, slot });
   return true;
@@ -1061,52 +1168,41 @@ function useAbility(world, round, a, slot, rng) {
 
 const ABILITY_FX = {
   // ── Faísca ──
-  // Dash de 5 m na mira; o rastro elétrico dá dano em quem tocar (2 s).
+  // Investida: dash de 8 m na mira com choques; deixa círculos de
+  // curto-circuito no caminho (dano em quem pisar, 2 s).
   dash(world, round, a) {
     const dx = Math.cos(a.angle);
     const dy = Math.sin(a.angle);
-    const path = travel(world, a, dx, dy, 5);
-    for (let i = 0; i < path.length; i += 3) addZone(round, { kind: 'trail', team: a.team, ownerId: a.id, x: path[i].x, y: path[i].y, r: 0.7, until: round.elapsed + 2 });
-    fx(round, { fx: 'line', color: 0xffd24a, x0: path[0].x, y0: path[0].y, x1: a.x, y1: a.y });
+    const path = travel(world, a, dx, dy, 8);
+    for (let i = 0; i < path.length; i += 5) addZone(round, { kind: 'trail', team: a.team, ownerId: a.id, x: path[i].x, y: path[i].y, r: 1.05, until: round.elapsed + 2 });
+    const last = path[path.length - 1];
+    if (path.length % 5 !== 1) addZone(round, { kind: 'trail', team: a.team, ownerId: a.id, x: last.x, y: last.y, r: 1.05, until: round.elapsed + 2 });
+    fx(round, { fx: 'zap', color: 0x3fd0c9, x0: path[0].x, y0: path[0].y, x1: a.x, y1: a.y });
     return true;
   },
-  // Salto de 6 m que passa por cima das caixas (não das paredes).
-  leap(world, round, a) {
-    const dx = Math.cos(a.angle);
-    const dy = Math.sin(a.angle);
-    const x0 = a.x;
-    const y0 = a.y;
-    let land = null;
-    for (let t = 0.3; t <= 6; t += 0.2) {
-      const x = x0 + dx * t;
-      const y = y0 + dy * t;
-      const c = world.rows[Math.floor(y)] && world.rows[Math.floor(y)][Math.floor(x)];
-      if (c === undefined || c === '#') break;
-      if (!collides(world, x, y, CONFIG.agentRadius)) land = { x, y };
-    }
-    if (!land) return false;
-    a.x = land.x;
-    a.y = land.y;
-    fx(round, { fx: 'arc', color: 0x7fe6ff, x0, y0, x1: a.x, y1: a.y });
+  // Impedância: um clone idêntico da Faísca anda reto (para onde ela olhava)
+  // por 10 s. Tem 1 de vida; se morrer, cega por 3 s quem estiver vendo.
+  decoy(world, round, a) {
+    round.devices.push({
+      id: round.nextObjId++, kind: 'decoy', team: a.team, ownerId: a.id, agentKind: a.kind,
+      x: a.x + Math.cos(a.angle) * 0.4, y: a.y + Math.sin(a.angle) * 0.4, angle: a.angle,
+      hp: 1, until: round.elapsed + 10, moving: true,
+    });
     return true;
   },
-  // Granada de luz até 8 m: quem tem visão da explosão e está virado para ela fica cego 1,5 s.
-  flash(world, round, a) {
-    const p = aimPoint(world, a, 8);
-    for (const e of round.agents) {
-      if (!e.alive || e.team === a.team) continue;
-      const d = Math.hypot(e.x - p.x, e.y - p.y);
-      if (d > 8 || !lineOfSight(world, e.x, e.y, p.x, p.y)) continue;
-      const facing = Math.abs(angleDiff(e.angle, Math.atan2(p.y - e.y, p.x - e.x))) < 1.75 || d < 1.5;
-      if (facing) e.blindUntil = Math.max(e.blindUntil, round.elapsed + 1.5);
-    }
-    fx(round, { fx: 'burst', color: 0xffffff, x: p.x, y: p.y, r: 3 });
+  // Relâmpago: orbe elétrica que sai da mão, mais lenta que o tiro. Tocar de
+  // novo na habilidade explode: quem estiver olhando para ela fica cego 3 s.
+  orb(world, round, a) {
+    launch(round, a, { kind: 'orb', speed: 9, maxDist: 22, life: 6, slot: 'c' });
     return true;
   },
-  // Ultimate: 10 s de superforça (+40% de dano e empurra o alvo).
-  overcharge(world, round, a) {
-    a.boostUntil = round.elapsed + 10;
-    fx(round, { fx: 'burst', color: 0xffd24a, x: a.x, y: a.y, r: 1.6 });
+  // Curto Circuito (ultimate): 10 s com +30% de velocidade. Tocar de novo
+  // na ultimate troca a arma pelo raio da mão (60 de dano por segundo).
+  voltage(world, round, a) {
+    a.voltUntil = round.elapsed + VOLTAGE.time;
+    a.beam = !!a.bot; // o bot já sai com o raio na mão
+    a.equipped = null;
+    fx(round, { fx: 'burst', color: 0x3fd0c9, x: a.x, y: a.y, r: 1.6 });
     return true;
   },
 
@@ -1294,6 +1390,22 @@ function endClone(round, a, died) {
   round.events.push({ type: 'cloneEnd', agentId: a.id, died });
 }
 
+/**
+ * Fim do clone da Impedância. Morto a tiro: clarão que cega por 3 s quem
+ * estiver vendo o clone (menos a dona). No fim do tempo: só se desfaz.
+ */
+function endDecoy(world, round, dv, killed) {
+  round.devices = round.devices.filter((d) => d !== dv);
+  if (killed) {
+    for (const e of round.agents) {
+      if (!e.alive || e.id === dv.ownerId || e.dummy) continue;
+      if (canSee(world, round, e, dv.x, dv.y, fovOf(e))) e.blindUntil = Math.max(e.blindUntil, round.elapsed + 3);
+    }
+    fx(round, { fx: 'flash', color: 0xe8fbff, x: dv.x, y: dv.y, r: 2.4 });
+  }
+  round.events.push({ type: 'decoyEnd', id: dv.id, x: dv.x, y: dv.y, killed });
+}
+
 function removeWall(world, round, dv) {
   for (const t of dv.tiles) world.dynSolid[t.y * world.width + t.x] = 0;
   round.devices = round.devices.filter((d) => d !== dv);
@@ -1304,6 +1416,7 @@ function damageDevice(world, round, dv, amount) {
   dv.hp -= amount;
   if (dv.hp > 0) return;
   if (dv.kind === 'wall') removeWall(world, round, dv);
+  else if (dv.kind === 'decoy') endDecoy(world, round, dv, true);
   else {
     round.devices = round.devices.filter((d) => d !== dv);
     fx(round, { fx: 'burst', color: 0xf26a21, x: dv.x, y: dv.y, r: 1 });
@@ -1322,16 +1435,51 @@ function hitWallTile(world, round, x, y, amount) {
   }
 }
 
+/** Projéteis de habilidade: andam, batem na parede (ou num inimigo) e agem. */
+function updateProjectiles(world, round, dt) {
+  for (const p of round.projectiles.slice()) {
+    if (p.kind === 'orb' && round.elapsed - p.born >= p.life) { detonateOrb(world, round, p); continue; }
+    // Orbe de bot: explode quando algum inimigo estiver olhando para ela.
+    if (p.kind === 'orb' && round.agents[p.ownerId] && round.agents[p.ownerId].bot && round.elapsed - p.born > 0.5
+      && round.agents.some((e) => e.alive && e.team !== p.team && Math.hypot(e.x - p.x, e.y - p.y) < 14
+        && canSee(world, round, e, p.x, p.y, fovOf(e)))) { detonateOrb(world, round, p); continue; }
+    if (p.stopped) continue;
+    const step = p.speed * dt;
+    const wall = raycastWall(world, p.x, p.y, p.dx, p.dy, step + 0.25);
+    let hitAgent = null;
+    if (p.kind !== 'orb') {
+      hitAgent = round.agents.find((e) => e.alive && e.team !== p.team
+        && segmentCircle(p.x, p.y, p.x + p.dx * step, p.y + p.dy * step, e.x, e.y, CONFIG.hitRadius));
+    }
+    if (wall <= step + 0.2 || hitAgent || p.traveled + step >= p.maxDist) {
+      const t = Math.max(0, Math.min(step, wall - 0.25));
+      p.x += p.dx * (hitAgent ? Math.min(step, Math.hypot(hitAgent.x - p.x, hitAgent.y - p.y)) : t);
+      p.y += p.dy * (hitAgent ? Math.min(step, Math.hypot(hitAgent.x - p.x, hitAgent.y - p.y)) : t);
+      p.stopped = true;
+      if (PROJECTILE_HIT[p.kind]) PROJECTILE_HIT[p.kind](world, round, p, hitAgent);
+      continue;
+    }
+    p.x += p.dx * step;
+    p.y += p.dy * step;
+    p.traveled += step;
+  }
+}
+
+/** O que cada projétil faz ao parar. A orbe só para e espera a detonação. */
+const PROJECTILE_HIT = {};
+
 /** Atualiza recargas, zonas, objetos e o clone. Chamado a cada passo do round. */
 function updateAbilities(world, round, dt, rng) {
   const now = round.elapsed;
   for (const a of round.agents) {
     if (a.ab.q <= 0 && a.ab.qCd > 0) {
       a.ab.qCd -= dt;
-      if (a.ab.qCd <= 0) { a.ab.qCd = 0; a.ab.q = 1; }
+      if (a.ab.qCd <= 0) { a.ab.qCd = 0; a.ab.q = chargesOf(a.kind, 'q'); }
     }
     if (a.clone && now >= a.clone.until) endClone(round, a, false);
+    if (a.voltUntil && now >= a.voltUntil) { a.voltUntil = 0; a.beam = false; }
   }
+  updateProjectiles(world, round, dt);
   // Zonas
   for (const z of round.zones) {
     for (const e of round.agents) {
@@ -1355,6 +1503,13 @@ function updateAbilities(world, round, dt, rng) {
   for (const dv of round.devices.slice()) {
     if (dv.kind === 'wall') {
       if (now >= dv.until) removeWall(world, round, dv);
+    } else if (dv.kind === 'decoy') {
+      // Anda reto na velocidade de um agente; para na parede. Some em 10 s.
+      if (now >= dv.until) { endDecoy(world, round, dv, false); continue; }
+      const step = CONFIG.playerSpeed * dt;
+      const nx = dv.x + Math.cos(dv.angle) * step;
+      const ny = dv.y + Math.sin(dv.angle) * step;
+      if (!collides(world, nx, ny, CONFIG.agentRadius)) { dv.x = nx; dv.y = ny; dv.moving = true; } else dv.moving = false;
     } else if (dv.kind === 'turret') {
       dv.cd -= dt;
       const owner = round.agents[dv.ownerId];
@@ -1400,7 +1555,7 @@ function botAbilities(world, round, a, target, rng) {
   const hurt = a.hp < 55;
   if (target) {
     // Com alvo na mira: habilidades de ataque.
-    const offense = { faisca: ['x', 'c'], aurora: ['q'], nevoa: ['x', 'e', 'c'], ferrolho: ['q'], arpao: ['e', 'q'] }[a.kind] || [];
+    const offense = { faisca: ['x', 'c', 'e'], aurora: ['q'], nevoa: ['x', 'e', 'c'], ferrolho: ['q'], arpao: ['e', 'q'] }[a.kind] || [];
     for (const slot of offense) if (try_(slot)) return;
   }
   if (a.kind === 'aurora') {
@@ -1547,19 +1702,22 @@ function buyItem(stats, round, a, itemId) {
   const price = (item) => (round.infiniteCredits ? 0 : item.price);
   const weapon = WEAPONS[itemId];
   const armor = ARMORS[itemId];
-  // Habilidades compradas: 'ab_e' (200) e 'ab_c' (300), uma carga de cada.
+  // Habilidades compradas: 'ab_e' (200) e 'ab_c' (300). Cada compra enche
+  // as cargas da habilidade (1, ou mais: Campo de Cura tem 2).
   if (itemId === 'ab_e' || itemId === 'ab_c') {
     const slot = itemId.slice(3);
     const cost = round.infiniteCredits ? 0 : CONFIG.abilityPrices[slot];
+    const full = chargesOf(a.kind, slot);
     if (a.bought[slot] > 0) {
-      // Vende a carga comprada neste round.
+      // Vende o que foi comprado neste round.
       row.credits += cost;
+      a.ab[slot] = a.bought['had' + slot] || 0;
       a.bought[slot] = 0;
-      a.ab[slot] = 0;
     } else {
-      if (a.ab[slot] >= 1 || row.credits < cost) return false;
+      if (a.ab[slot] >= full || row.credits < cost) return false;
       row.credits -= cost;
-      a.ab[slot] = 1;
+      a.bought['had' + slot] = a.ab[slot];
+      a.ab[slot] = full;
       a.bought[slot] = 1; // comprado neste round (dá para vender)
     }
     row[slot] = a.ab[slot];
@@ -1694,10 +1852,10 @@ function traceShot(world, round, shooter, angle) {
     const hit = proj - Math.sqrt(r2 - perp2);
     if (hit < bestT) { bestT = hit; best = t; }
   }
-  // Canhões (Trabuco) inimigos também levam tiro.
+  // Objetos inimigos também levam tiro (Trabuco, clone da Impedância, Pacificador).
   let device = null;
   for (const dv of round.devices || []) {
-    if (dv.kind !== 'turret' || dv.team === shooter.team) continue;
+    if (!shootable(dv) || dv.team === shooter.team) continue;
     const ox = dv.x - shooter.x;
     const oy = dv.y - shooter.y;
     const proj = ox * dx + oy * dy;
@@ -1902,7 +2060,13 @@ function applyPlayer(world, round, a, input, dt, rng) {
   const mx = (input.move ? input.move.x : 0) * flip;
   const my = (input.move ? input.move.y : 0) * flip;
   // Tocar na habilidade só prepara (ou cancela); o próximo "tiro" a usa.
-  if (input.ability) toggleEquip(round, a, input.ability);
+  // Habilidade que já está no ar (Relâmpago) ou ativa (Curto Circuito): o
+  // toque age nela. Instantânea (ultimate da Faísca): usa na hora.
+  if (input.ability && round.phase === 'live' && recastAbility(world, round, a, input.ability)) {
+    // já usou o toque
+  } else if (input.ability && abilityInfo(KITS[a.kind] && KITS[a.kind][input.ability]).instant) {
+    if (canUseAbility(round, a, input.ability)) useAbility(world, round, a, input.ability, rng);
+  } else if (input.ability) toggleEquip(round, a, input.ability);
   if (a.equipped && !canUseAbility(round, a, a.equipped)) a.equipped = null;
   const mag = Math.min(1, Math.hypot(mx, my));
   a.moving = !a.wantsAction && mag > 0.05;
@@ -1913,11 +2077,16 @@ function applyPlayer(world, round, a, input, dt, rng) {
     moveAgent(world, a, mx * k, my * k);
   }
   if (!input.fire) a.fireLock = false;
-  if (input.fire && a.equipped && !a.fireLock && round.phase === 'live') {
+  const held = a.detainedUntil > round.elapsed; // Pacificador: sem arma na mão
+  if (held) {
+    // paralisado: não atira nem usa habilidade
+  } else if (input.fire && a.equipped && !a.fireLock && round.phase === 'live') {
     // Atirar com a habilidade preparada: usa a habilidade (não gasta munição).
     useAbility(world, round, a, a.equipped, rng);
     a.equipped = null;
     a.fireLock = true; // a arma só volta a atirar depois de soltar o gatilho
+  } else if (input.fire && !a.wantsAction && !a.fireLock && !a.equipped && a.beam && a.voltUntil > round.elapsed) {
+    fireBeam(world, round, a, dt); // Curto Circuito: raio contínuo enquanto segura
   } else if (input.fire && !a.wantsAction && !a.fireLock && !a.equipped) {
     tryFire(world, round, a, rng, CONFIG.playerSpread);
   }
@@ -2034,6 +2203,8 @@ function followPath(world, round, a, dt) {
 
 function updateBot(world, round, a, dt, rng) {
   const b = a.bot;
+  // Pacificador: paralisado, sem arma na mão.
+  if (a.detainedUntil > round.elapsed) { a.moving = false; a.wantsAction = false; return; }
   b.think -= dt;
   if (b.think <= 0) {
     b.think = 0.15;
@@ -2080,7 +2251,21 @@ function updateBot(world, round, a, dt, rng) {
       a.moving = true;
     } else if (b.reaction <= 0 && Math.abs(angleDiff(a.angle, desired)) < 0.12) {
       botAbilities(world, round, a, target, rng);
-      tryFire(world, round, a, rng, CONFIG.botSpread);
+      if (a.beam && a.voltUntil > round.elapsed) fireBeam(world, round, a, dt);
+      else tryFire(world, round, a, rng, CONFIG.botSpread);
+    }
+    return;
+  }
+  // Sem inimigo à vista: atira em objeto inimigo que estiver vendo (clone,
+  // Trabuco, Pacificador, Calafetar).
+  const obj = round.phase === 'live' && !(a.blindUntil > round.elapsed) ? botObjectTarget(world, round, a) : null;
+  if (obj) {
+    a.moving = false;
+    const desired = Math.atan2(obj.y - a.y, obj.x - a.x);
+    a.angle = rotateToward(a.angle, desired, CONFIG.botTurnRate * dt);
+    if (Math.abs(angleDiff(a.angle, desired)) < 0.12) {
+      if (a.beam && a.voltUntil > round.elapsed) fireBeam(world, round, a, dt);
+      else tryFire(world, round, a, rng, CONFIG.botSpread);
     }
     return;
   }
@@ -2099,6 +2284,39 @@ function updateBot(world, round, a, dt, rng) {
   }
   if (a.ammo < weaponOf(a).mag * 0.4) startReload(a);
   followPath(world, round, a, dt);
+}
+
+/** Objeto inimigo à vista para o bot atirar (o mais perto, no alcance da arma). */
+function botObjectTarget(world, round, a) {
+  if (a.detainedUntil > round.elapsed) return null;
+  const range = Math.min(weaponOf(a).range, CONFIG.viewRange);
+  let best = null;
+  let bestD = range;
+  for (const dv of round.devices) {
+    if (dv.team === a.team) continue;
+    let x = dv.x;
+    let y = dv.y;
+    if (dv.kind === 'wall') {
+      // Mira no bloco da parede mais perto.
+      let tb = null;
+      for (const t of dv.tiles) {
+        const d = Math.hypot(t.x + 0.5 - a.x, t.y + 0.5 - a.y);
+        if (!tb || d < tb.d) tb = { x: t.x + 0.5, y: t.y + 0.5, d };
+      }
+      if (!tb) continue;
+      x = tb.x; y = tb.y;
+      const d = tb.d;
+      // A parede tapa a si mesma: basta ver até a frente dela.
+      const fx_ = x - ((x - a.x) / d) * 0.6;
+      const fy_ = y - ((y - a.y) / d) * 0.6;
+      if (d < bestD && canSee(world, round, a, fx_, fy_, CONFIG.botFov)) { best = { x, y, dv }; bestD = d; }
+      continue;
+    }
+    if (!shootable(dv)) continue;
+    const d = Math.hypot(x - a.x, y - a.y);
+    if (d < bestD && canSee(world, round, a, x, y, CONFIG.botFov)) { best = { x, y, dv }; bestD = d; }
+  }
+  return best;
 }
 
 function separateAgents(world, round) {
@@ -2438,6 +2656,8 @@ const labels = {
   trainingObjective: 'Estande de Treino · dinheiro e habilidades infinitos',
   shopAbilities: 'HABILIDADES',
   abilityReady: 'PRONTA',
+  abilityActive: 'ATIVA',
+  abilityTapForBeam: 'TOQUE: RAIO',
   abilityEquipped: '{name} preparada: atire para usar',
   ultLabel: 'ULT',
   statusBlind: 'CEGO',
@@ -2936,6 +3156,38 @@ function synthBeep(sampleRate) {
   return out;
 }
 
+/** Estalo elétrico (Investida, raio do Curto Circuito): ruído picotado agudo. */
+function synthZap(sampleRate) {
+  const len = Math.floor(sampleRate * 0.28);
+  const out = new Float32Array(len);
+  let st = 777;
+  let hp = 0;
+  let prev = 0;
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    st = (st * 1664525 + 1013904223) >>> 0;
+    const n = (st / 4294967296) * 2 - 1;
+    hp = 0.6 * (hp + n - prev);
+    prev = n;
+    // Rajadas curtas de faísca + zumbido de 120 Hz.
+    const gate = Math.sin(2 * Math.PI * 38 * t) > -0.2 ? 1 : 0.25;
+    const env = Math.min(1, t / 0.005) * Math.exp(-t / 0.12);
+    const v = env * (0.8 * hp * gate + 0.35 * Math.sign(Math.sin(2 * Math.PI * 120 * t)));
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.8;
+  return out;
+}
+
+/** Guarda um som sintetizado no banco de sons. */
+function storeSynth(name, data) {
+  const buf = audio.ctx.createBuffer(1, data.length, audio.ctx.sampleRate);
+  buf.getChannelData(0).set(data);
+  audio.buffers[name] = buf;
+}
+
 function initAudio() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx || typeof GameSounds === 'undefined') return;
@@ -2957,6 +3209,7 @@ function initAudio() {
   const beepBuf = audio.ctx.createBuffer(1, beep.length, audio.ctx.sampleRate);
   beepBuf.getChannelData(0).set(beep);
   audio.buffers.beep = beepBuf;
+  storeSynth('zap', synthZap(audio.ctx.sampleRate));
   for (const [name, url] of Object.entries(GameSounds)) {
     const comma = url.indexOf(',');
     if (comma < 0) continue;
@@ -3116,6 +3369,7 @@ function initializeScene() {
   hud.pickup = document.getElementById('btn-pickup');
   hud.abilities = document.getElementById('hud-abilities');
   hud.blind = document.getElementById('hud-blind');
+  hud.ultBar = document.getElementById('hud-ultbar');
   hud.dmg = document.getElementById('hud-dmg');
   hud.shop = document.getElementById('hud-shop');
   hud.walk = document.getElementById('btn-walk');
@@ -3222,10 +3476,10 @@ function drainEvents() {
       if (firstPellet) {
         const listener = focusAgent();
         const own = !!source && source.isPlayer;
-        playWorldSound('shot', ev.x0, ev.y0, listener, (ev.hear || CONFIG.shotHearRange) * 1.6,
+        playWorldSound(ev.beam ? 'zap' : 'shot', ev.x0, ev.y0, listener, (ev.hear || CONFIG.shotHearRange) * 1.6,
           own ? AUDIO.ownShotVolume : AUDIO.shotVolume);
       }
-      if (ev.type === 'shot' && seen) spawnTracer(ev);
+      if (ev.type === 'shot' && seen && !ev.beam) spawnTracer(ev);
       else if ((ev.type === 'step' || firstPellet) && hearsSound(world, round, focusAgent(), ev)) {
         spawnSoundPing(ev.type === 'shot' ? ev.x0 : ev.x, ev.type === 'shot' ? ev.y0 : ev.y, ev.type);
       }
@@ -3237,6 +3491,8 @@ function drainEvents() {
       spawnBarrierFx(ev);
     } else if (ev.type === 'fx') {
       spawnAbilityFx(ev);
+      if (ev.fx === 'zap') playWorldSound('zap', ev.x1, ev.y1, focusAgent(), 16, 0.5, 1.2);
+      if (ev.fx === 'flash') playWorldSound('zap', ev.x, ev.y, focusAgent(), 18, 0.6, 1.2, AUDIO.maxVoices, 0.7);
     } else if (ev.type === 'damage' && round.mode === 'training') {
       showDamage(ev);
       const dm = agentModels.get('dummy:' + ev.targetId);
@@ -3345,20 +3601,24 @@ function updateAbilityBar(player) {
     hud.abilities.style.display = show ? 'flex' : 'none';
   }
   if (!show) return;
+  const volt = player.voltUntil > round.elapsed;
   const state = ['q', 'e', 'c', 'x'].map((slot) => {
-    if (slot === 'x') return Math.min(player.ult, CONFIG.ultKills) + '/' + CONFIG.ultKills;
-    if (slot === 'q' && player.ab.q <= 0) return Math.ceil(player.ab.qCd) + 's';
-    return player.ab[slot] > 0 ? '1' : '0';
+    if (slot === 'x') return volt ? (player.beam ? 'beam' : 'volt') : Math.min(player.ult, CONFIG.ultKills) + '/' + CONFIG.ultKills;
+    if (slot === 'q' && player.ab.q <= 0) return player.ab.qCd > 0 ? Math.ceil(player.ab.qCd) + 's' : '0';
+    return String(player.ab[slot]);
   });
   const key = player.kind + '|' + state.join('|') + '|' + (player.silencedUntil > round.elapsed) + '|' + player.equipped;
   if (hudCache.abBar === key) return;
   hudCache.abBar = key;
   hud.abilities.innerHTML = ['q', 'e', 'c', 'x'].map((slot, i) => {
-    const ready = slot === 'x' ? player.ult >= CONFIG.ultKills : player.ab[slot] > 0;
-    const sub = slot === 'x' ? (ready ? labels.abilityReady : labels.ultLabel + ' ' + state[i]) :
-      slot === 'q' && !ready ? state[i] : ready ? labels.abilityReady : '—';
+    const ready = slot === 'x' ? player.ult >= CONFIG.ultKills || volt : player.ab[slot] > 0;
+    // Mais de uma carga: mostra quantas (×3, ×2).
+    const count = slot !== 'x' && player.ab[slot] > 1 ? ' ×' + player.ab[slot] : '';
+    const sub = slot === 'x' ? (volt ? (player.beam ? labels.abilityActive : labels.abilityTapForBeam)
+      : ready ? labels.abilityReady : labels.ultLabel + ' ' + state[i]) :
+      slot === 'q' && !ready ? (state[i] === '0' ? '—' : state[i]) : ready ? labels.abilityReady + count : '—';
     const cls = 'ab' + (slot === 'x' ? ' ult' : '') + (ready && player.silencedUntil <= round.elapsed ? ' on' : '') +
-      (player.equipped === slot ? ' eq' : '');
+      (player.equipped === slot || (slot === 'x' && volt && player.beam) ? ' eq' : '');
     return `<div class="${cls}" data-slot="${slot}" role="button"><span class="key">${slot.toUpperCase()}</span>` +
       `<b>${escapeHtml(ABILITY_NAMES[KITS[player.kind][slot]])}</b><i>${escapeHtml(sub)}</i></div>`;
   }).join('');
@@ -3376,7 +3636,7 @@ const ZONE_STYLE = {
   pit: { color: 0x9cc8ff, opacity: 0.5, h: 0.06 },
   storm: { color: 0xc8d8e8, opacity: 0.22, h: 1.4 },
   lockdown: { color: 0xf26a21, opacity: 0.22, h: 0.06 },
-  trail: { color: 0xffd24a, opacity: 0.55, h: 0.05 },
+  trail: { color: 0x3fd0c9, opacity: 0.42, h: 0.05 },
 };
 
 function disposeMesh(obj) {
@@ -3433,6 +3693,8 @@ function makeDeviceMesh(dv) {
 }
 
 function spawnAbilityFx(ev) {
+  if (ev.fx === 'zap') { spawnZap(ev); return; }
+  if (ev.fx === 'flash') ev = Object.assign({}, ev, { fx: 'burst', r: ev.r || 3 });
   let fxObj = abilityFx.find((f) => f.userData.life <= 0 && f.userData.kind === ev.fx);
   if (!fxObj) {
     if (abilityFx.length >= 24) return;
@@ -3536,6 +3798,233 @@ function syncAbilityScene(dt) {
   }
   cloneMarker.visible = !!cloned;
   if (cloned) cloneMarker.position.set(cloned.clone.x, 0.6, cloned.clone.y);
+}
+
+// ── Raios elétricos (Faísca) ────────────────────────────────────────
+// Linha em zigue-zague que se refaz a cada quadro: dá o tremido do raio.
+// Duas linhas por raio: miolo claro e brilho na cor da Faísca.
+const FAISCA_TEAL = 0x3fd0c9;
+const FAISCA_ORANGE = 0xf26a21;
+
+function makeBolt(color, points = 9) {
+  const g = new THREE.Group();
+  for (const [c, o] of [[0xe8fbff, 1], [color, 0.75]]) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(points * 3), 3));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false }));
+    line.userData.ownMat = true;
+    line.frustumCulled = false;
+    g.add(line);
+  }
+  g.userData.points = points;
+  scene.add(g);
+  return g;
+}
+
+/** Refaz o zigue-zague do raio entre a e b (vetores {x,y,z}, em metros). */
+function shapeBolt(bolt, a, b, jitter) {
+  const n = bolt.userData.points;
+  bolt.children.forEach((line, k) => {
+    const pos = line.geometry.attributes.position;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const j = i === 0 || i === n - 1 ? 0 : jitter * (k ? 1.4 : 1);
+      pos.setXYZ(i, a.x + (b.x - a.x) * t + (Math.random() - 0.5) * j,
+        a.y + (b.y - a.y) * t + (Math.random() - 0.5) * j,
+        a.z + (b.z - a.z) * t + (Math.random() - 0.5) * j);
+    }
+    pos.needsUpdate = true;
+  });
+  bolt.visible = true;
+}
+
+const zaps = []; // raios curtos da Investida (somem em ~0,45 s)
+function spawnZap(ev) {
+  const len = Math.hypot(ev.x1 - ev.x0, ev.y1 - ev.y0);
+  for (let k = 0; k < 4; k++) {
+    let z = zaps.find((q) => q.userData.life <= 0);
+    if (!z) { if (zaps.length >= 16) return; z = makeBolt(k % 2 ? FAISCA_ORANGE : FAISCA_TEAL, 14); zaps.push(z); }
+    z.userData.life = 0.45;
+    z.userData.ev = ev;
+    z.userData.h = 0.4 + k * 0.25;
+    z.userData.len = len;
+  }
+}
+
+const decoyModels = new Map(); // id do clone → modelo (cópia da Faísca)
+const projMeshes = new Map(); // id do projétil → mesh
+const beamBolts = new Map(); // id do agente → raio do Curto Circuito
+const handOrbs = new Map(); // id do agente → esfera de energia na mão
+const trailSparks = new Map(); // id da zona de rastro → raios entre os círculos
+const fading = []; // clones que estão se desfazendo
+let boltTmpA = null;
+let boltTmpB = null;
+
+/** Modelo do clone: o mesmo agente, com materiais próprios (para sumir sozinho). */
+function makeDecoyModel(dv) {
+  const build = typeof AgentModels !== 'undefined' && AgentModels[dv.agentKind];
+  const m = build ? build() : new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.2, 10), new THREE.MeshLambertMaterial({ color: 0x4a5260 }));
+  m.traverse((o) => {
+    if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.userData.ownMat = true; }
+  });
+  if (m.userData && m.userData.weaponRig && AgentModels.equip) {
+    const owner = round.agents[dv.ownerId];
+    if (owner) AgentModels.equip(m, owner.weapon);
+  }
+  scene.add(m);
+  return m;
+}
+
+function setModelOpacity(m, k) {
+  m.traverse((o) => {
+    if (!o.material) return;
+    if (o.userData.baseOpacity == null) o.userData.baseOpacity = o.material.opacity;
+    o.material.opacity = o.userData.baseOpacity * k;
+  });
+}
+
+function makeProjMesh(p) {
+  const g = new THREE.Group();
+  if (p.kind === 'orb') {
+    // Raio globular: núcleo branco, casca azul-elétrica e faíscas laranja.
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10),
+      new THREE.MeshBasicMaterial({ color: FAISCA_TEAL, transparent: true, opacity: 0.45, depthWrite: false }));
+    [core, shell].forEach((m) => { m.userData.ownMat = true; g.add(m); });
+    g.userData.bolts = [makeBolt(FAISCA_TEAL, 5), makeBolt(FAISCA_ORANGE, 5)];
+  } else {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 8), new THREE.MeshLambertMaterial({ color: 0xf4fbff, emissive: 0x6fa8c8 }));
+    m.userData.ownMat = true;
+    g.add(m);
+  }
+  scene.add(g);
+  return g;
+}
+
+/** Esfera de energia que fica na mão no lugar da arma (Curto Circuito). */
+function makeHandOrb() {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 8),
+    new THREE.MeshBasicMaterial({ color: FAISCA_TEAL, transparent: true, opacity: 0.5, depthWrite: false }));
+  [core, shell].forEach((m) => { m.userData.ownMat = true; g.add(m); });
+  g.userData.shell = shell;
+  scene.add(g);
+  return g;
+}
+
+function visibleToMe(x, y, team) {
+  const myTeam = round.playerSide || 'attack';
+  if (team === myTeam || aliveCount(round, myTeam) === 0) return true;
+  return round.agents.some((a) => a.alive && a.team === myTeam && !(a.blindUntil > round.elapsed)
+    && canSee(world, round, a, x, y, fovOf(a)));
+}
+
+function syncFaiscaScene(dt) {
+  if (!round) return;
+  if (!boltTmpA) { boltTmpA = new THREE.Vector3(); boltTmpB = new THREE.Vector3(); }
+  const t = round.elapsed;
+  // Raios da Investida: correm ao longo do caminho do dash.
+  for (const z of zaps) {
+    if (z.userData.life <= 0) { z.visible = false; continue; }
+    z.userData.life -= dt;
+    const ev = z.userData.ev;
+    shapeBolt(z, { x: ev.x0, y: z.userData.h, z: ev.y0 }, { x: ev.x1, y: z.userData.h * 0.8, z: ev.y1 }, 0.5);
+    z.children.forEach((l) => { l.material.opacity = Math.max(0, z.userData.life / 0.45); });
+  }
+  // Curto-circuito entre os círculos da Investida.
+  const trails = round.zones.filter((zz) => zz.kind === 'trail');
+  const seen = new Set();
+  for (const zz of trails) {
+    seen.add(zz.id);
+    let bolt = trailSparks.get(zz.id);
+    if (!bolt) { bolt = makeBolt(zz.id % 2 ? FAISCA_ORANGE : FAISCA_TEAL, 7); trailSparks.set(zz.id, bolt); }
+    const next = trails.find((o) => o.ownerId === zz.ownerId && o.id > zz.id);
+    const ang = t * 9 + zz.id;
+    const a = { x: zz.x + Math.cos(ang) * zz.r * 0.8, y: 0.12, z: zz.y + Math.sin(ang) * zz.r * 0.8 };
+    const b = next ? { x: next.x, y: 0.12, z: next.y } : { x: zz.x - Math.cos(ang) * zz.r * 0.8, y: 0.12, z: zz.y - Math.sin(ang) * zz.r * 0.8 };
+    if (Math.random() < 0.7) shapeBolt(bolt, a, b, 0.35); else bolt.visible = false;
+  }
+  for (const [id, bolt] of trailSparks) {
+    if (!seen.has(id)) { scene.remove(bolt); disposeMesh(bolt); trailSparks.delete(id); }
+  }
+  // Clones da Impedância.
+  const live = new Set();
+  for (const dv of round.devices) {
+    if (dv.kind !== 'decoy') continue;
+    live.add(dv.id);
+    let m = decoyModels.get(dv.id);
+    if (!m) { m = makeDecoyModel(dv); decoyModels.set(dv.id, m); }
+    m.visible = visibleToMe(dv.x, dv.y, dv.team);
+    m.position.set(dv.x, 0, dv.y);
+    m.rotation.set(0, Math.PI / 2 - dv.angle, 0, 'YXZ');
+    if (m.userData.animate) m.userData.animate(dt, dv.moving ? CONFIG.playerSpeed : 0, true);
+    // Último segundo: começa a se desfazer.
+    setModelOpacity(m, Math.max(0.15, Math.min(1, dv.until - t)));
+  }
+  for (const [id, m] of decoyModels) {
+    if (live.has(id)) continue;
+    decoyModels.delete(id);
+    fading.push({ m, life: 0.6 });
+  }
+  for (let i = fading.length - 1; i >= 0; i--) {
+    const f = fading[i];
+    f.life -= dt;
+    f.m.scale.set(1 + (0.6 - f.life) * 0.6, Math.max(0.05, f.life / 0.6), 1 + (0.6 - f.life) * 0.6);
+    setModelOpacity(f.m, Math.max(0, f.life / 0.6));
+    if (f.life <= 0) { scene.remove(f.m); disposeMesh(f.m); fading.splice(i, 1); }
+  }
+  // Projéteis (Relâmpago, Geada).
+  const projIds = new Set();
+  for (const p of round.projectiles) {
+    projIds.add(p.id);
+    let m = projMeshes.get(p.id);
+    if (!m) { m = makeProjMesh(p); projMeshes.set(p.id, m); }
+    const h = p.kind === 'orb' ? 1.0 + Math.sin(t * 5) * 0.08 : 0.9;
+    m.position.set(p.x, h, p.y);
+    m.visible = visibleToMe(p.x, p.y, p.team);
+    if (m.userData.bolts) {
+      m.userData.bolts.forEach((bolt, k) => {
+        if (!m.visible || Math.random() < 0.35) { bolt.visible = false; return; }
+        const a1 = Math.random() * Math.PI * 2;
+        const a2 = a1 + Math.PI * (0.6 + Math.random() * 0.8);
+        shapeBolt(bolt, { x: p.x + Math.cos(a1) * 0.4, y: h + (Math.random() - 0.5) * 0.4, z: p.y + Math.sin(a1) * 0.4 },
+          { x: p.x + Math.cos(a2) * 0.4, y: h + (Math.random() - 0.5) * 0.4, z: p.y + Math.sin(a2) * 0.4 }, 0.12 + k * 0.05);
+      });
+      m.children[1].scale.setScalar(1 + 0.15 * Math.sin(t * 20));
+    }
+  }
+  for (const [id, m] of projMeshes) {
+    if (projIds.has(id)) continue;
+    if (m.userData.bolts) m.userData.bolts.forEach((b) => { scene.remove(b); disposeMesh(b); });
+    scene.remove(m); disposeMesh(m); projMeshes.delete(id);
+  }
+  // Curto Circuito: arma some, esfera na mão; raio enquanto atira.
+  for (const a of round.agents) {
+    const model = agentModels.get(a.team + ':' + a.kind);
+    const volt = a.alive && a.voltUntil > t && a.beam;
+    const held = a.alive && a.detainedUntil > t;
+    const rig = model && model.userData.weaponRig;
+    if (rig && rig.gun) rig.gun.visible = !volt && !held;
+    let orb = handOrbs.get(a.id);
+    if (volt && !orb) { orb = makeHandOrb(); handOrbs.set(a.id, orb); }
+    if (orb) {
+      orb.visible = volt && !!model && model.visible;
+      if (orb.visible) {
+        const mz = muzzleOf(a.id);
+        if (mz) orb.position.copy(mz); else orb.position.set(a.x + Math.cos(a.angle) * 0.4, 0.9, a.y + Math.sin(a.angle) * 0.4);
+        orb.userData.shell.scale.setScalar(1 + 0.2 * Math.sin(t * 25 + a.id));
+      }
+    }
+    let bolt = beamBolts.get(a.id);
+    const firing = volt && t - a.beamAt < 0.08 && a.beamEnd;
+    if (firing && !bolt) { bolt = makeBolt(FAISCA_TEAL, 12); beamBolts.set(a.id, bolt); }
+    if (bolt) {
+      if (firing && orb && orb.visible) {
+        shapeBolt(bolt, { x: orb.position.x, y: orb.position.y, z: orb.position.z }, { x: a.beamEnd.x, y: 0.9, z: a.beamEnd.y }, 0.45);
+      } else bolt.visible = false;
+    }
+  }
 }
 
 // ── Números de dano (Estande de Treino) ───────────────────────────
@@ -3989,6 +4478,7 @@ function syncScene(dt) {
   if (mapArt) mapArt.update(dt, performance.now() / 1000);
   updateBarrier(dt);
   syncAbilityScene(dt);
+  syncFaiscaScene(dt);
   syncDrops(performance.now() / 1000);
   updateDamageTexts(dt);
   for (const t of tracers) {
@@ -4298,7 +4788,6 @@ function updateHud() {
   if (player && player.alive && round.phase === 'live') {
     const t = round.elapsed;
     if (player.clone) statuses.push(labels.statusClone + ' ' + Math.ceil(player.clone.until - t) + 's');
-    if (player.boostUntil > t) statuses.push(labels.statusOvercharge + ' ' + Math.ceil(player.boostUntil - t) + 's');
     if (player.blindUntil > t) statuses.push(labels.statusBlind);
     if (player.confusedUntil > t) statuses.push(labels.statusConfused);
     if (player.slowUntil > t) statuses.push(labels.statusSlow);
@@ -4324,6 +4813,14 @@ function updateHud() {
   updateAbilityBar(player);
   const blind = player && player.alive ? Math.max(0, Math.min(1, (player.blindUntil - round.elapsed) / 0.6)) : 0;
   if (hudCache.blind !== blind) { hudCache.blind = blind; hud.blind.style.opacity = String(blind * 0.96); }
+  // Barra de descarga da ultimate (Curto Circuito), embaixo, no centro.
+  const volt = player && player.alive && player.voltUntil > round.elapsed ? (player.voltUntil - round.elapsed) / VOLTAGE.time : 0;
+  const voltKey = volt > 0 ? Math.round(volt * 200) : 0;
+  if (hudCache.volt !== voltKey && hud.ultBar) {
+    hudCache.volt = voltKey;
+    hud.ultBar.style.display = volt > 0 ? 'block' : 'none';
+    if (hud.ultBar.firstElementChild) hud.ultBar.firstElementChild.style.width = (volt * 100).toFixed(1) + '%';
+  }
   hud.progress.style.display = progress >= 0 ? 'block' : 'none';
   if (progress >= 0) hud.progress.firstChild.style.width = Math.min(100, progress * 100) + '%';
 

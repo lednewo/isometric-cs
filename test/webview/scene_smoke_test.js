@@ -629,6 +629,46 @@ test('barra de habilidades: mostra o kit, usa pela tecla e desenha zonas e efeit
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
+test('Faísca na cena: clone 3D, orbe com raios, raio da mão e barra da ultimate', () => {
+  const s = loadScene();
+  s.App.startTraining({ playerAgent: 'faisca' });
+  s.pump(3);
+  const out = s.run(`(() => {
+    const me = round.agents.find((a) => a.isPlayer);
+    me.angle = 0;
+    useAbility(world, round, me, 'q', Math.random);
+    me.ab.e = 1; useAbility(world, round, me, 'e', Math.random);
+    me.ab.c = 1; useAbility(world, round, me, 'c', Math.random);
+    drainEvents(); syncScene(0.016); syncScene(0.016);
+    const r = { decoys: decoyModels.size, projs: projMeshes.size, sparks: trailSparks.size, zaps: zaps.length };
+    me.ult = 5; useAbility(world, round, me, 'x', Math.random);
+    me.beam = true;
+    fireBeam(world, round, me, 0.016);
+    syncScene(0.016); updateHud();
+    const rg = agentModels.get(me.team + ':faisca').userData.weaponRig;
+    r.gunHidden = rg.gun.visible === false;
+    r.dbg = [me.voltUntil, round.elapsed, me.beam, me.alive, !!rg.gun];
+    r.orb = handOrbs.get(me.id) && handOrbs.get(me.id).visible;
+    r.bolt = beamBolts.get(me.id) && beamBolts.get(me.id).visible;
+    r.bar = hud.ultBar.style.display;
+    return r;
+  })()`);
+  assert.equal(out.decoys, 1);
+  assert.equal(out.projs, 1);
+  assert.ok(out.sparks >= 2);
+  assert.ok(out.zaps >= 1);
+  assert.equal(out.gunHidden, true, JSON.stringify(out.dbg));
+  assert.equal(out.orb, true);
+  assert.equal(out.bolt, true);
+  assert.equal(out.bar, 'block');
+  // Ultimate acaba: arma volta e a barra some.
+  s.run('round.agents.find((a) => a.isPlayer).voltUntil = round.elapsed + 0.01');
+  s.pump(3);
+  assert.equal(s.run("agentModels.get(round.agents.find((a) => a.isPlayer).team + ':faisca').userData.weaponRig.gun.visible"), true);
+  assert.equal(s.run('hud.ultBar.style.display'), 'none');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
 test('Estande de Treino: troca de mapa, bonecos 3D, número de dano e volta para a partida', () => {
   const s = loadScene();
   s.App.startTraining({ playerAgent: 'faisca' });

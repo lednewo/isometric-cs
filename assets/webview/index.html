@@ -82,6 +82,17 @@
       #hud-abilities i { font-style: normal; font-size: 10px; color: #9aa3af; font-variant-numeric: tabular-nums; }
       #hud-abilities .ab.on i { color: #eef1f4; }
       #hud-blind { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; }
+      /* Bordas de efeito na tela: gelo (Névoa) e choque (Pacificador) */
+      #hud-frost, #hud-shock { position: absolute; inset: 0; opacity: 0; pointer-events: none; z-index: 3; transition: opacity .25s; }
+      #hud-frost { box-shadow: inset 0 0 70px 22px #d9f3ffd9, inset 0 0 150px 40px #8fd3f066;
+                   background: radial-gradient(ellipse at center, transparent 58%, #e8f8ff55 82%, #ffffffaa 100%); }
+      #hud-shock { box-shadow: inset 0 0 60px 18px #3fd0c9cc, inset 0 0 130px 30px #f26a2155; animation: shock .12s steps(2) infinite; }
+      @keyframes shock { 0% { filter: hue-rotate(0deg); } 100% { filter: hue-rotate(40deg) brightness(1.4); } }
+      /* Barra de descarga da ultimate (Curto Circuito) */
+      #hud-ultbar { position: absolute; left: 50%; bottom: calc(max(10px, var(--sb)) + 4px); width: 240px; height: 9px; margin-left: -120px;
+                    border-radius: 5px; background: #0b0d10aa; border: 1px solid #3fd0c988; display: none; pointer-events: none; overflow: hidden; }
+      #hud-ultbar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #f26a21, #3fd0c9 40%, #e8fbff);
+                      box-shadow: 0 0 10px #3fd0c9; }
       /* Números de dano (Estande de Treino) */
       #hud-dmg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
       #hud-dmg .dmg { position: absolute; left: 0; top: 0; font-size: 18px; font-weight: 800; color: #ffd24a;
@@ -97,7 +108,7 @@
 
       /* Pegar arma do chão (aparece perto de uma; troca pela da mão) */
       #btn-pickup { height: 40px; padding: 0 12px; border-radius: 8px; display: none; font-size: 11px; letter-spacing: .12em;
-                    right: calc(max(20px, var(--sr)) + 62px); bottom: calc(max(12px, var(--sb)) + 154px);
+                    left: 50%; transform: translateX(-50%); bottom: calc(max(12px, var(--sb)) + 28px);
                     background: #eef1f4e6; border-color: #ffffff; color: #0b0d10; font-weight: 700; }
 
       /* Minimapa (canto de cima, à esquerda) e botão ANDAR (passos sem som) */
@@ -224,6 +235,9 @@
       <div id="hud-abilities" aria-label="Habilidades"></div>
       <div id="hud-dmg"></div>
       <div id="hud-blind"></div>
+      <div id="hud-frost" aria-hidden="true"></div>
+      <div id="hud-shock" aria-hidden="true"></div>
+      <div id="hud-ultbar" aria-hidden="true"><i></i></div>
       <div class="btn" id="btn-score" role="button" aria-label="Placar" aria-expanded="false">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r=".6" fill="#fff"/><circle cx="7" cy="12" r=".6" fill="#fff"/><circle cx="7" cy="18" r=".6" fill="#fff"/></svg>
