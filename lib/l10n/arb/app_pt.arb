@@ -226,6 +226,7 @@
     "hudArmor": "Colete",
     "hudDropBomb": "SOLTAR BOMBA",
     "hudWalk": "ANDAR",
+    "hudPickupWeapon": "PEGAR",
     "hudBombPickup": "Passe por cima da bomba para pegar",
     "hudShopAbilities": "HABILIDADES",
     "hudAbilityReady": "PRONTA",

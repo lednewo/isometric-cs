@@ -244,6 +244,35 @@ test('minimapa: você no centro, setas do time e círculo dos passos', () => {
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
+test('arma no chão: modelo deitado na cena e botão PEGAR com o nome', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 2, playerSide: 'attack' });
+  s.pump(30);
+  const out = s.run(`(() => {
+    round.phase = 'live';
+    const me = round.agents.find((a) => a.isPlayer);
+    me.alive = true;
+    const foe = round.agents.find((a) => a.team === 'defense');
+    foe.weapon = 'warden'; foe.x = me.x + 0.4; foe.y = me.y;
+    killAgent(round, foe, me.id);
+    syncDrops(1); updateHud();
+    const mesh = dropMeshes.get(round.drops[0].id);
+    return { meshes: dropMeshes.size, inScene: !!mesh && mesh.parent === scene, ring: dropRing.visible,
+      btn: hud.pickup.style.display, text: hud.pickup.textContent };
+  })()`);
+  assert.equal(out.meshes, 1);
+  assert.equal(out.inScene, true);
+  assert.equal(out.ring, true);
+  assert.equal(out.btn, 'flex');
+  assert.equal(out.text, 'PEGAR ' + 'Hálux'.toUpperCase());
+  // PEGAR: a arma some da cena e a do jogador aparece no chão.
+  s.run('input.pickup = true'); // o mesmo que a tecla V ou o botão PEGAR
+  s.pump(2);
+  assert.equal(s.run("round.agents.find((a) => a.isPlayer).weapon"), 'warden');
+  assert.equal(s.run('dropMeshes.size'), 1);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
 test('startRound aceita o agente do jogador e ignora agente inválido', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 3, playerSide: 'defense', playerAgent: 'arpao' });

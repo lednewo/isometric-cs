@@ -32,6 +32,9 @@ const CONFIG = Object.freeze({
   // Com o jogador no ataque, os bots esperam este tempo antes de buscar a
   // bomba no começo do round (dá a chance de o jogador pegar).
   bombGrabDelay: 4,
+  // Armas no chão: alcance para pegar (jogador) e até onde o bot vai buscar.
+  weaponPickupRange: 1.1,
+  botPickupRange: 12,
   // Quem soltou a bomba não pega de volta logo em seguida.
   bombDropBlock: 1.5,
   agentRadius: 0.32,
@@ -411,6 +414,7 @@ function createTrainingRound(world, options) {
     infiniteCredits: true,
     zones: [],
     devices: [],
+    drops: [], // armas no chão (de quem morreu ou trocou)
     nextObjId: 1,
   };
 }
@@ -797,6 +801,7 @@ function createRound(world, options) {
     // Habilidades em campo: zonas (fumaça, cura...) e objetos (canhão, parede, mina).
     zones: [],
     devices: [],
+    drops: [], // armas no chão (de quem morreu ou trocou)
     nextObjId: 1,
     time: CONFIG.roundTime,
     elapsed: 0,
@@ -889,12 +894,85 @@ function killAgent(round, target, killerId) {
   target.wantsAction = false;
   target.moving = false;
   if (target.hasBomb) dropBomb(round, target, false);
+  // A arma cai junto do corpo, com as balas que tinha (bonecos de treino não).
+  if (!target.dummy) dropWeapon(round, target, target.x, target.y);
   // Assistência: quem acertou o alvo nesta vida, sem ser quem matou nem aliado dele.
   // Morte pela bomba não dá assistência.
   const assistIds = killerId == null ? []
     : target.hitBy.filter((id) => id !== killerId && round.agents[id].team !== target.team);
   target.hitBy = [];
   round.events.push({ type: 'kill', killerId, victimId: target.id, assistIds });
+}
+
+// ── Armas no chão ───────────────────────────────────────────────────
+// Quem morre deixa cair a arma que tinha na mão (a principal; se só tinha a
+// pistola, a pistola), com o tambor e o pente exatamente como estavam.
+// Qualquer um pega e troca: a arma que tinha cai no lugar.
+
+/** Força de uma arma para os bots escolherem: dano de um disparo (× bagos). */
+function weaponScore(id) {
+  const w = WEAPONS[id];
+  return w ? w.damage * (w.pellets || 1) : 0;
+}
+
+function dropWeapon(round, a, x, y) {
+  if (!WEAPONS[a.weapon]) return null;
+  const id = round.nextObjId++;
+  const drop = {
+    id, weapon: a.weapon, ammo: a.ammo, reserve: a.reserve, x, y,
+    // Cai virada para um lado qualquer (fixo por arma, sem sorteio).
+    angle: (id * 2.399963) % (Math.PI * 2),
+    ownerId: a.id,
+  };
+  round.drops.push(drop);
+  round.events.push({ type: 'weaponDrop', dropId: id, weapon: a.weapon, x, y });
+  return drop;
+}
+
+/** A arma no chão mais perto de `a`, dentro do alcance de pegar. */
+function nearestDrop(round, a, range = CONFIG.weaponPickupRange) {
+  let best = null;
+  let bestD = range;
+  for (const d of round.drops) {
+    const dist = Math.hypot(d.x - a.x, d.y - a.y);
+    if (dist <= bestD) { best = d; bestD = dist; }
+  }
+  return best;
+}
+
+/** Pega a arma do chão e deixa a sua no lugar (troca). */
+function pickupWeapon(round, a, drop) {
+  const i = round.drops.indexOf(drop);
+  if (i < 0 || !a.alive) return false;
+  round.drops.splice(i, 1);
+  dropWeapon(round, a, drop.x, drop.y);
+  a.weapon = drop.weapon;
+  a.ammo = drop.ammo;
+  a.reserve = drop.reserve;
+  a.reload = 0;
+  a.cooldown = Math.max(a.cooldown || 0, 0.25); // tempo de pôr a arma na mão
+  if (a.bot) { a.bot.dropGoal = null; a.bot.goalKey = null; }
+  round.events.push({ type: 'pickup', id: a.id, weapon: a.weapon });
+  return true;
+}
+
+/** Bot: a melhor arma no chão (mais dano que a dele) que vale ir buscar. */
+function botDropGoal(round, a) {
+  if (round.phase !== 'live' || a.hasBomb) return null;
+  const mine = weaponScore(a.weapon);
+  let best = null;
+  for (const d of round.drops) {
+    if (weaponScore(d.weapon) <= mine) continue;
+    if (Math.hypot(d.x - a.x, d.y - a.y) > CONFIG.botPickupRange) continue;
+    // Um colega já vai buscar esta (e está mais perto): deixa para ele.
+    const rival = round.agents.find((o) => o !== a && o.alive && o.bot && o.bot.dropGoal === d.id
+      && Math.hypot(d.x - o.x, d.y - o.y) <= Math.hypot(d.x - a.x, d.y - a.y));
+    if (rival) continue;
+    if (!best || weaponScore(d.weapon) > weaponScore(best.weapon)
+      || (weaponScore(d.weapon) === weaponScore(best.weapon)
+        && Math.hypot(d.x - a.x, d.y - a.y) < Math.hypot(best.x - a.x, best.y - a.y))) best = d;
+  }
+  return best;
 }
 
 // ── Habilidades ─────────────────────────────────────────────────────
@@ -1073,6 +1151,15 @@ const ABILITY_FX = {
     }
     if (!best) return false;
     Object.assign(best, { alive: true, hp: CONFIG.hp / 2, armor: 0, x: best.deathX, y: best.deathY, hitBy: [], moving: false });
+    // A arma dele ainda no chão volta para a mão; se alguém pegou, volta de Sparrow.
+    const own = round.drops.findIndex((d) => d.ownerId === best.id);
+    if (own >= 0) {
+      const d = round.drops.splice(own, 1)[0];
+      Object.assign(best, { weapon: d.weapon, ammo: d.ammo, reserve: d.reserve });
+    } else {
+      Object.assign(best, { weapon: 'sparrow', ammo: WEAPONS.sparrow.mag, reserve: WEAPONS.sparrow.reserve });
+    }
+    best.reload = 0;
     if (best.bot) best.bot.think = 0;
     fx(round, { fx: 'burst', color: 0x7ee08a, x: best.x, y: best.y, r: 2 });
     return true;
@@ -1803,6 +1890,11 @@ function applyPlayer(world, round, a, input, dt, rng) {
     a.angle = input.aim; // sem ajuda de mira: o tiro vai para onde o jogador mira
   }
   if (input.drop) dropBomb(round, a, true);
+  // Pegar a arma do chão (botão PEGAR / tecla V): troca pela que tem na mão.
+  if (input.pickup && round.phase === 'live') {
+    const d = nearestDrop(round, a);
+    if (d) pickupWeapon(round, a, d);
+  }
   a.wantsAction = !!input.action && actionFor(world, round, a) !== null;
   if (input.reload) startReload(a);
   // Confuso (Ressaca, Fosso do Diabo): o movimento sai invertido.
@@ -1884,6 +1976,11 @@ function nearestBotTo(round, team, p) {
 function chooseBotGoal(world, round, a, rng) {
   const b = a.bot;
   const bomb = round.bomb;
+  // Arma melhor no chão por perto: vai pegar (menos quem tem de desarmar).
+  const mustDefuse = a.team === 'defense' && bomb.state === 'planted' && nearestBotTo(round, 'defense', bomb) === a;
+  const drop = mustDefuse ? null : botDropGoal(round, a);
+  b.dropGoal = drop ? drop.id : null;
+  if (drop) return { x: drop.x, y: drop.y };
   if (a.team === 'attack') {
     // Bomba no chão: o bot mais perto vai buscar. No começo do round, se o
     // jogador ataca, os bots esperam um pouco para ele poder pegar primeiro.
@@ -1992,6 +2089,13 @@ function updateBot(world, round, a, dt, rng) {
     a.wantsAction = true;
     a.moving = false;
     return;
+  }
+  if (b.dropGoal != null) {
+    const d = round.drops.find((x) => x.id === b.dropGoal);
+    if (d && Math.hypot(d.x - a.x, d.y - a.y) <= CONFIG.weaponPickupRange) {
+      pickupWeapon(round, a, d);
+      return;
+    }
   }
   if (a.ammo < weaponOf(a).mag * 0.4) startReload(a);
   followPath(world, round, a, dt);
@@ -2304,6 +2408,7 @@ const labels = {
   roundOver: 'Fim do round',
   bombKill: 'BOMBA',
   dropBomb: 'SOLTAR BOMBA',
+  pickupWeapon: 'PEGAR',
   bombPickup: 'Passe por cima da bomba para pegar',
   scoreTitle: 'PLACAR',
   scoreAllies: 'SEU TIME',
@@ -2350,6 +2455,7 @@ const input = {
   action: false,
   reload: false,
   drop: false,
+  pickup: false, // pegar a arma do chão (botão PEGAR / tecla V)
   ability: null,
   walkToggle: false, // botão ANDAR (toque liga/desliga); no PC, segurar Shift
   keys: new Set(),
@@ -3007,6 +3113,7 @@ function initializeScene() {
   hud.score = document.getElementById('hud-score');
   hud.shopBtn = document.getElementById('btn-shop');
   hud.drop = document.getElementById('btn-drop');
+  hud.pickup = document.getElementById('btn-pickup');
   hud.abilities = document.getElementById('hud-abilities');
   hud.blind = document.getElementById('hud-blind');
   hud.dmg = document.getElementById('hud-dmg');
@@ -3078,6 +3185,7 @@ function frame(now) {
     stepRound(world, round, dt, readInput(), Math.random);
     input.reload = false;
     input.drop = false;
+    input.pickup = false;
     input.ability = null;
     drainEvents();
     if (round.phase === 'ended' && !round.reported) {
@@ -3830,11 +3938,58 @@ function syncBomb(dt, bomb) {
   }
 }
 
+// ── Armas no chão (3D) ──────────────────────────────────────────────
+// Cada arma caída vira o modelo dela deitado de lado no chão. A que você
+// pode pegar ganha um anel branco que pulsa.
+const dropMeshes = new Map();
+let dropRing = null;
+
+function dropMeshFor(d) {
+  let m = typeof AgentModels !== 'undefined' && AgentModels.droppedGun ? AgentModels.droppedGun(d.weapon) : null;
+  if (!m) { // sem agent_models.js: uma caixinha no lugar
+    m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.14), new THREE.MeshLambertMaterial({ color: 0x2a2f38 }));
+    m.position.y = 0.04;
+    const g = new THREE.Group(); g.add(m); m = g;
+  }
+  m.rotation.y = -d.angle;
+  m.position.set(d.x, 0, d.y);
+  scene.add(m);
+  return m;
+}
+
+function syncDrops(t) {
+  const live = new Set();
+  for (const d of round ? round.drops : []) {
+    live.add(d.id);
+    if (!dropMeshes.has(d.id)) dropMeshes.set(d.id, dropMeshFor(d));
+  }
+  for (const [id, m] of dropMeshes) {
+    if (live.has(id)) continue;
+    scene.remove(m);
+    m.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    dropMeshes.delete(id);
+  }
+  if (!dropRing) {
+    dropRing = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.42, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
+    dropRing.rotation.x = -Math.PI / 2;
+    scene.add(dropRing);
+  }
+  const player = round && round.agents.find((a) => a.isPlayer);
+  const near = player && player.alive && round.phase === 'live' ? nearestDrop(round, player) : null;
+  dropRing.visible = !!near;
+  if (near) {
+    dropRing.position.set(near.x, 0.03, near.y);
+    dropRing.material.opacity = 0.45 + 0.3 * Math.sin(t * 6);
+  }
+}
+
 function syncScene(dt) {
   updateCamera(Math.min(1, dt * 8));
   if (mapArt) mapArt.update(dt, performance.now() / 1000);
   updateBarrier(dt);
   syncAbilityScene(dt);
+  syncDrops(performance.now() / 1000);
   updateDamageTexts(dt);
   for (const t of tracers) {
     if (t.userData.life <= 0) continue;
@@ -4121,6 +4276,14 @@ function updateHud() {
     hudCache.drop = carrying;
     hud.drop.style.display = carrying ? 'flex' : 'none';
   }
+  // Botão de pegar arma: aparece perto de uma arma no chão, com o nome dela.
+  const near = player && player.alive && round.phase === 'live' ? nearestDrop(round, player) : null;
+  const pickText = near ? `${labels.pickupWeapon} ${WEAPONS[near.weapon].name.toUpperCase()}` : '';
+  if (hudCache.pickup !== pickText) {
+    hudCache.pickup = pickText;
+    hud.pickup.style.display = near ? 'flex' : 'none';
+    hud.pickup.textContent = pickText;
+  }
   // Botão da loja só na fase de compra; a loja fecha quando o round começa.
   const buying = (round.phase === 'freeze' || training) && !!player && player.alive;
   if (hudCache.shopBtn !== buying) {
@@ -4214,6 +4377,7 @@ function bindInput() {
   hold(hud.action, () => { input.action = true; }, () => { input.action = false; });
   hold(hud.reload, () => { input.reload = true; }, () => {});
   hold(hud.drop, () => { input.drop = true; }, () => {});
+  hold(hud.pickup, () => { input.pickup = true; }, () => {});
   hold(hud.walk, () => {
     input.walkToggle = !input.walkToggle;
     hud.walk.classList.toggle('on', input.walkToggle);
@@ -4245,6 +4409,7 @@ function bindInput() {
     input.keys.add(e.code);
     if (e.code === 'KeyR') input.reload = true;
     if (e.code === 'KeyG') input.drop = true;
+    if (e.code === 'KeyV') input.pickup = true;
     const slot = { KeyQ: 'q', KeyE: 'e', KeyC: 'c', KeyX: 'x' }[e.code];
     if (slot && !e.repeat) input.ability = slot;
     if (e.code === 'Tab') { e.preventDefault(); setScoreboard(true); }
@@ -4317,6 +4482,7 @@ function clearInput() {
   input.action = false;
   input.reload = false;
   input.drop = false;
+  input.pickup = false;
   input.ability = null;
   if (input.mouse) input.mouse.down = false;
   if (hud.stickMove) { hud.stickMove.style.display = 'none'; hud.stickAim.style.display = 'none'; }
@@ -4358,7 +4524,7 @@ function readInput() {
   // Teclado: Q/E/C/X habilidades; F planta/desarma.
   // Andar devagar e sem som: segurar Shift, ou o botão ANDAR ligado.
   const walk = input.walkToggle || k.has('ShiftLeft') || k.has('ShiftRight');
-  return { move, aim, fire, walk, action: input.action || k.has('KeyF'), reload: input.reload, drop: input.drop, ability: input.ability };
+  return { move, aim, fire, walk, action: input.action || k.has('KeyF'), reload: input.reload, drop: input.drop, pickup: input.pickup, ability: input.ability };
 }
 
 // ── Comandos Flutter → JS (validam tudo, ignoram o desconhecido) ────
@@ -4493,6 +4659,7 @@ function setLabels(payload) {
   if (hud.scoreBtn) hud.scoreBtn.setAttribute('aria-label', labels.scoreButton);
   if (hud.shopBtn) hud.shopBtn.setAttribute('aria-label', labels.shopButton);
   if (hud.drop) hud.drop.textContent = labels.dropBomb;
+  hudCache.pickup = null; // o texto do PEGAR é refeito com o rótulo novo
   const walkLabel = document.getElementById('btn-walk-label');
   if (walkLabel) walkLabel.textContent = labels.walk;
   if (scoreOpen) renderScoreboard();

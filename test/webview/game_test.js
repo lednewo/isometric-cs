@@ -17,7 +17,7 @@ vm.runInNewContext(
     '\n;this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
-    ' canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, wallCorners, SOLID_TILES, FLOOR_TILES,' +
+    ' canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, pickupWeapon, nearestDrop, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
     ' ensureStats, recordKill, rankSquad, killAgent,' +
     ' awardRound, startRoundEconomy,' +
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
@@ -1215,4 +1215,60 @@ test('bipe da bomba fica mais rápido conforme o tempo acaba', () => {
     assert.ok(i < prev, `intervalo cai com o tempo (t=${t})`);
     prev = i;
   }
+});
+
+test('arma no chão: quem morre deixa a arma com as balas exatas', () => {
+  const round = liveRound('attack');
+  const [a, b] = round.agents.filter((x) => x.team === 'defense');
+  a.weapon = 'warden'; a.ammo = 17; a.reserve = 42;
+  g.killAgent(round, a, round.agents.find((x) => x.isPlayer).id);
+  assert.equal(round.drops.length, 1);
+  assert.deepEqual([round.drops[0].weapon, round.drops[0].ammo, round.drops[0].reserve], ['warden', 17, 42]);
+  // Só com a pistola: cai a pistola.
+  b.weapon = 'sparrow'; b.ammo = 3; b.reserve = 8;
+  g.killAgent(round, b, null);
+  assert.deepEqual(Array.from(round.drops.map((d) => d.weapon)), ['warden', 'sparrow']);
+});
+
+test('arma no chão: o jogador pega com PEGAR e a dele fica no lugar', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  for (const x of round.agents) if (x.bot) x.bot.think = 1e9;
+  me.weapon = 'sparrow'; me.ammo = 5; me.reserve = 16;
+  const foe = round.agents.find((x) => x.team === 'defense');
+  foe.weapon = 'leviathan'; foe.ammo = 1; foe.reserve = 2;
+  foe.x = me.x + 0.5; foe.y = me.y;
+  g.killAgent(round, foe, me.id);
+  g.stepRound(world, round, 0.01, {}, seeded(1));
+  assert.equal(me.weapon, 'sparrow', 'sem apertar PEGAR, nada muda');
+  g.stepRound(world, round, 0.01, { pickup: true }, seeded(1));
+  assert.deepEqual([me.weapon, me.ammo, me.reserve], ['leviathan', 1, 2]);
+  assert.equal(round.drops.length, 1);
+  assert.deepEqual([round.drops[0].weapon, round.drops[0].ammo, round.drops[0].reserve], ['sparrow', 5, 16]);
+  // Longe demais: não pega.
+  me.x += 5;
+  g.stepRound(world, round, 0.01, { pickup: true }, seeded(1));
+  assert.equal(me.weapon, 'leviathan');
+});
+
+test('arma no chão: o bot busca a de mais dano por perto e troca', () => {
+  assert.ok(g.weaponScore('leviathan') > g.weaponScore('warden'));
+  assert.equal(g.weaponScore('mule'), g.WEAPONS.mule.damage * g.WEAPONS.mule.pellets);
+  const round = liveRound('defense');
+  const bot = round.agents.find((x) => x.team === 'defense' && x.bot);
+  // Ninguém à vista para não ter tiroteio: todo o resto longe, num canto.
+  for (const x of round.agents) {
+    if (x === bot) continue;
+    x.x = 3.5; x.y = 3.5; if (x.bot) x.bot.think = 1e9;
+  }
+  bot.weapon = 'sparrow'; bot.ammo = 8; bot.reserve = 16;
+  const fake = (weapon, dx) => g.dropWeapon(round, { id: 99, weapon, ammo: 4, reserve: 9 }, bot.x + dx, bot.y);
+  fake('warden', 1.5);
+  fake('leviathan', -1.5);
+  fake('wasp', 0.3); // pistola fraca bem do lado: não interessa
+  bot.bot.think = 0;
+  for (let i = 0; i < 200 && bot.weapon === 'sparrow'; i++) g.stepRound(world, round, 0.02, {}, seeded(2));
+  assert.equal(bot.weapon, 'leviathan');
+  assert.deepEqual([bot.ammo, bot.reserve], [4, 9]);
+  assert.ok(round.drops.some((d) => d.weapon === 'sparrow'), 'a Sparrow dele ficou no chão');
 });

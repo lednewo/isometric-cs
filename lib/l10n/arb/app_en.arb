@@ -673,6 +673,10 @@
         "description": "Isometric CS game text"
     },
     "hudWalk": "WALK",
+    "hudPickupWeapon": "PICK UP",
+    "@hudPickupWeapon": {
+        "description": "Isometric CS game text: button to pick up a weapon from the ground (followed by its name)"
+    },
     "@hudWalk": {
         "description": "Isometric CS game text: button to walk silently"
     },

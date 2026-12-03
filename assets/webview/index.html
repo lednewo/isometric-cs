@@ -95,6 +95,11 @@
       #btn-drop { height: 40px; padding: 0 12px; border-radius: 8px; display: none; font-size: 11px; letter-spacing: .12em;
                   right: calc(max(20px, var(--sr)) + 62px); bottom: calc(max(12px, var(--sb)) + 106px); background: #c0392bcc; border-color: #ff7a6a; }
 
+      /* Pegar arma do chão (aparece perto de uma; troca pela da mão) */
+      #btn-pickup { height: 40px; padding: 0 12px; border-radius: 8px; display: none; font-size: 11px; letter-spacing: .12em;
+                    right: calc(max(20px, var(--sr)) + 62px); bottom: calc(max(12px, var(--sb)) + 154px);
+                    background: #eef1f4e6; border-color: #ffffff; color: #0b0d10; font-weight: 700; }
+
       /* Minimapa (canto de cima, à esquerda) e botão ANDAR (passos sem som) */
       #hud-minimap { position: absolute; top: max(8px, var(--st)); left: max(10px, var(--sl));
                      width: var(--mini); height: var(--mini); border-radius: 50%; border: 2px solid #ffffff38;
@@ -211,6 +216,7 @@
       <div class="btn" id="btn-action"></div>
       <div class="btn" id="btn-reload">R</div>
       <div class="btn" id="btn-drop" role="button">SOLTAR BOMBA</div>
+      <div class="btn" id="btn-pickup" role="button" aria-label="Pegar a arma do chão (V)">PEGAR</div>
       <canvas id="hud-minimap" aria-label="Minimapa"></canvas>
       <div class="btn" id="btn-walk" role="button" aria-label="Andar sem fazer barulho (Shift)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

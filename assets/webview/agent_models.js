@@ -1119,6 +1119,36 @@ const AgentModels = (() => {
     return true;
   }
 
+  // ── Arma caída no chão ─────────────────────────────────────────────
+  // A mesma arma da mão, deitada de lado (como cai de verdade): o cano fica
+  // na horizontal e a lateral da arma vira para cima. Raiz no chão (y = 0);
+  // o cano aponta para +x antes de girar a raiz.
+  function droppedGun(id) {
+    if (!GUN_BUILD[id]) return null;
+    const g = new THREE.Group();
+    GUN_BUILD[id](g);
+    g.scale.set(GUN_SCALE.w, GUN_SCALE.l, GUN_SCALE.h);
+    // Eixos da arma: frente = −y, cima = +z, lado = x. Deitada: lado → cima
+    // (+Y do mundo), frente → +X, cima da arma → +Z. Meia-volta em (1,1,0).
+    const lay = new THREE.Group();
+    lay.quaternion.setFromAxisAngle(new THREE.Vector3(1, -1, 0).normalize(), Math.PI);
+    lay.add(g);
+    const root = new THREE.Group();
+    const holder = new THREE.Group();
+    holder.scale.setScalar(UNIT);
+    holder.add(lay);
+    root.add(holder);
+    // Encosta no chão: a parte mais baixa da arma fica em y = 0.
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(holder);
+    holder.position.y = -box.min.y + 0.005;
+    // Centraliza no ponto onde caiu.
+    holder.position.x -= (box.min.x + box.max.x) / 2;
+    holder.position.z -= (box.min.z + box.max.z) / 2;
+    root.userData = { kind: 'droppedGun', weaponId: id };
+    return root;
+  }
+
   // ── Boneco de treino (Estande de Treino) ───────────────────────────
   // Saco de pancada num poste com alvo laranja no peito; balança quando apanha.
   function dummy() {
@@ -1155,5 +1185,5 @@ const AgentModels = (() => {
     return root;
   }
 
-  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, dummy, equip, weaponIds: Object.keys(GUN_BUILD) });
+  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, dummy, equip, droppedGun, weaponIds: Object.keys(GUN_BUILD) });
 })();
