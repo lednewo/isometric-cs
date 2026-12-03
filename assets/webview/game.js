@@ -432,6 +432,7 @@ function updateDummies(round) {
       Object.assign(d, {
         alive: true, hp: CONFIG.hp, armor: 0, x: d.home.x, y: d.home.y, respawnAt: 0, hitBy: [],
         blindUntil: 0, confusedUntil: 0, slowUntil: 0, markedUntil: 0, silencedUntil: 0,
+        blizDecay: 0, blizIn: false, blizLeftAt: null,
       });
       round.events.push({ type: 'dummyReset', agentId: d.id });
     }
@@ -862,7 +863,6 @@ function applyDamage(round, shooter, target, amount) {
   }
   // Número de dano em cima do alvo (mostrado no Estande de Treino).
   round.events.push({ type: 'damage', targetId: target.id, amount: dmg });
-  target.blizClean = false; // Nevasca: levou outro dano, a vida perdida lá não volta
   // O colete absorve primeiro.
   const absorbed = Math.min(target.armor || 0, dmg);
   target.armor -= absorbed;
@@ -1010,7 +1010,7 @@ const ABILITY_INFO = Object.freeze({
 const FERROLHO = Object.freeze({
   turretHp: 100, turretDmg: 5, turretRate: 0.1, turretRange: 14, turretArc: Math.PI / 2, turretBack: 25,
   wallTiles: 5, wallHp: 600, wallTime: 20,
-  peaceHp: 100, peaceCount: 10, peaceR: 13, peaceTime: 10,
+  peaceHp: 100, peaceCount: 10, peaceR: 10.4, peaceTime: 10,
 });
 
 // Névoa: orbe de visão (Cortina), onda fria, campo de geada e Nevasca.
@@ -1018,7 +1018,12 @@ const ICE = Object.freeze({
   orbR: 1.9, orbTime: 20,
   waveSpeed: 15, waveRange: 30, chill: 20, chillTime: 5, fireSlow: 1.6,
   fieldR: 2.2, fieldTime: 6, fieldDps: 20,
-  stormR: 10, stormGrow: 2.8, stormFuel: 5, stormDps: 10, stormFloor: 20, stormSight: 0.1,
+  // Nevasca = Poço Peçonhento da Viper, em gelo: ao entrar o inimigo perde
+  // na hora até 50 de vida (decaimento), depois 10/s, sem nunca morrer disso
+  // (fica no mínimo com 1). Ao sair, o decaimento segura 2,5 s e a vida volta
+  // aos poucos. A Névoa pode ficar 15 s fora (volta a encher quando entra).
+  stormR: 10, stormGrow: 2.8, stormFuel: 15, stormEntry: 50, stormDps: 10, stormFloor: 1,
+  stormLinger: 2.5, stormRegen: 10, stormSight: 0.1,
 });
 
 // Campo de Cura (Aurora): anda com ela e cura cada aliado dentro (não ela).
@@ -1132,10 +1137,13 @@ function blizzardAt(round, x, y) {
  * dentro (nem através), de dentro não se vê fora, e dentro a visão vai só
  * a 10% do alcance normal.
  */
-function blizzardBlocks(round, x0, y0, x1, y1) {
+function blizzardBlocks(round, x0, y0, x1, y1, viewer) {
   if (!round.zones || !round.zones.some((z) => z.kind === 'blizzard')) return false;
   const inA = blizzardAt(round, x0, y0);
   const inB = blizzardAt(round, x1, y1);
+  // A Névoa dentro da própria Nevasca vê a zona inteira com clareza (e nada
+  // fora dela), como a Viper no Poço.
+  if (viewer && inA && inA.ownerId === viewer.id) return inB !== inA;
   if (inA && inB) return Math.hypot(x1 - x0, y1 - y0) > CONFIG.viewRange * ICE.stormSight;
   if (inA || inB) return true;
   const len = Math.hypot(x1 - x0, y1 - y0);
@@ -1187,6 +1195,9 @@ function detonateOrb(world, round, p) {
 function recastAbility(world, round, a, slot) {
   const orb = round.projectiles.find((p) => p.kind === 'orb' && p.ownerId === a.id && p.slot === slot);
   if (orb) { detonateOrb(world, round, orb); return true; }
+  // Nevasca no ar: tocar de novo na ultimate dissipa antes (como a Viper).
+  const storm = slot === 'x' && round.zones.find((z) => z.kind === 'blizzard' && z.ownerId === a.id && z.until > round.elapsed);
+  if (storm) { storm.until = round.elapsed; a.equipped = null; return true; }
   // Curto Circuito ativo: a ultimate põe ou tira o raio da mão.
   if (slot === 'x' && a.voltUntil > round.elapsed) {
     a.beam = !a.beam;
@@ -1379,11 +1390,13 @@ const ABILITY_FX = {
     launch(round, a, { kind: 'snowball', speed: 9, maxDist: 20 });
     return true;
   },
-  // Nevasca (ultimate): tempestade de neve que se espalha pelo chão a
-  // partir da Névoa, seguindo as paredes. Ninguém vê através dela; dentro,
-  // a visão cai 90%. Inimigos dentro perdem 10 de vida por segundo (nunca
-  // abaixo de 20) e recuperam ao sair, se não levaram outro dano. Dura até
-  // a Névoa morrer ou ficar 5 s (somados) fora dela.
+  // Nevasca (ultimate, o Poço Peçonhento da Viper em gelo): tempestade que
+  // se espalha pelo chão a partir da Névoa, seguindo as paredes. Ninguém vê
+  // através dela; dentro, a visão cai 90% — menos para a Névoa, que vê a
+  // zona inteira (e nada fora). Inimigos dentro levam decaimento (veja
+  // ICE), ficam sem minimap e não revelam ninguém. Dura enquanto a Névoa
+  // está dentro; fora, 15 s (enche de novo quando ela volta). Acaba se ela
+  // morrer ou tocar de novo na ultimate.
   storm(world, round, a) {
     const tiles = stormTiles(world, a.x, a.y, ICE.stormR);
     addZone(round, {
@@ -1618,41 +1631,64 @@ const PROJECTILE_HIT = {
 };
 
 /**
- * Nevasca: gasta o fôlego quando a Névoa está fora; acaba se ela morrer.
- * Inimigos dentro perdem vida até 20 e recuperam ao sair (se não levaram
- * outro dano nesse meio-tempo).
+ * Nevasca: enquanto a Névoa está dentro, dura; fora, gasta 15 s de fôlego
+ * (que enche de novo quando ela volta). Acaba se ela morrer. Inimigos dentro
+ * levam o decaimento da Viper: na entrada, até 50 na hora; depois 10/s,
+ * nunca abaixo de 1. Saiu: segura 2,5 s e a vida perdida volta aos poucos.
  */
 function updateBlizzards(round, dt) {
   const now = round.elapsed;
   for (const z of round.zones) {
-    if (z.kind !== 'blizzard') continue;
+    if (z.kind !== 'blizzard' || z.until <= now) continue;
     const owner = round.agents[z.ownerId];
     if (!owner || !owner.alive) { z.until = now; continue; }
-    if (blizzardAt(round, owner.x, owner.y) !== z) {
+    if (blizzardAt(round, owner.x, owner.y) === z) z.fuel = ICE.stormFuel;
+    else {
       z.fuel -= dt;
       if (z.fuel <= 0) z.until = now;
     }
   }
   for (const e of round.agents) {
-    const z = e.alive ? blizzardAt(round, e.x, e.y) : null;
+    if (!e.alive) { e.blizDecay = 0; e.blizIn = false; e.blizShow = 0; continue; }
+    const z = blizzardAt(round, e.x, e.y);
     if (z && z.until > now && e.team !== z.team) {
-      if (!(e.blizDecay > 0)) e.blizClean = true;
       e.frostUntil = Math.max(e.frostUntil || 0, now + 0.4);
-      const take = Math.min(ICE.stormDps * dt, Math.max(0, e.hp - ICE.stormFloor));
-      if (take > 0) { e.hp -= take; e.blizDecay = (e.blizDecay || 0) + take; }
-      // Número de dano a cada 10 tirados (ou o resto, ao bater no piso de 20).
+      let take = ICE.stormDps * dt;
+      let entry = 0;
+      if (!e.blizIn) {
+        e.blizIn = true;
+        entry = Math.max(0, ICE.stormEntry - (e.blizDecay || 0));
+      }
+      const room = Math.max(0, e.hp - ICE.stormFloor);
+      entry = Math.min(entry, room);
+      take = Math.min(take, room - entry);
+      e.hp -= entry + take;
+      e.blizDecay = (e.blizDecay || 0) + entry + take;
+      e.blizLeftAt = null;
+      // Números de dano: o golpe da entrada e depois a cada 10.
+      if (entry >= 0.5) round.events.push({ type: 'damage', targetId: e.id, amount: Math.round(entry), storm: true });
       e.blizShow = (e.blizShow || 0) + take;
       if (e.blizShow >= ICE.stormDps - 1e-6 || (take === 0 && e.blizShow >= 0.5)) {
         round.events.push({ type: 'damage', targetId: e.id, amount: Math.round(e.blizShow), storm: true });
         e.blizShow = 0;
       }
-    } else if (e.blizDecay > 0) {
-      // Saiu (ou acabou): a vida volta, se ninguém mais acertou.
-      if (e.alive && e.blizClean) e.hp = Math.min(CONFIG.hp, e.hp + e.blizDecay);
-      e.blizDecay = 0;
-      e.blizShow = 0;
+    } else {
+      if (e.blizIn) { e.blizIn = false; e.blizLeftAt = now; e.blizShow = 0; }
+      if (e.blizDecay > 0 && e.blizLeftAt != null && now - e.blizLeftAt >= ICE.stormLinger) {
+        const back = Math.min(e.blizDecay, ICE.stormRegen * dt);
+        e.hp = Math.min(CONFIG.hp, e.hp + back);
+        e.blizDecay -= back;
+        if (e.blizDecay < 1e-6) { e.blizDecay = 0; e.blizLeftAt = null; }
+      }
     }
   }
+}
+
+/** Inimigo de quem tem a Nevasca em volta dele (fica sem minimap). */
+function inEnemyStorm(round, a) {
+  if (!a || !a.alive) return false;
+  const z = blizzardAt(round, a.x, a.y);
+  return !!z && z.until > round.elapsed && z.team !== a.team;
 }
 
 /** Atualiza recargas, zonas, objetos e o clone. Chamado a cada passo do round. */
@@ -2151,7 +2187,7 @@ function canSee(world, round, viewer, x, y, halfFov) {
   if (d > CONFIG.viewRange) return false;
   if (halfFov != null && d > CONFIG.nearSense &&
       Math.abs(angleDiff(viewer.angle, Math.atan2(y - viewer.y, x - viewer.x))) > halfFov) return false;
-  return clearSight(world, round, viewer.x, viewer.y, x, y);
+  return clearSight(world, round, viewer.x, viewer.y, x, y, viewer);
 }
 
 function visibleEnemies(world, round, a, useFov) {
@@ -2264,8 +2300,8 @@ function hearsSound(world, round, listener, ev) {
 }
 
 /** Linha de visão que também é cortada pela fumaça (Cortina Gélida). */
-function clearSight(world, round, x0, y0, x1, y1) {
-  return lineOfSight(world, x0, y0, x1, y1) && !smokeBlocks(round, x0, y0, x1, y1) && !blizzardBlocks(round, x0, y0, x1, y1);
+function clearSight(world, round, x0, y0, x1, y1, viewer) {
+  return lineOfSight(world, x0, y0, x1, y1) && !smokeBlocks(round, x0, y0, x1, y1) && !blizzardBlocks(round, x0, y0, x1, y1, viewer);
 }
 
 function smokeBlocks(round, x0, y0, x1, y1) {
@@ -4023,14 +4059,14 @@ function vortexTexture() {
 
 /**
  * Nevasca: um bloco por tile coberto (cresce do centro), com o mesmo
- * vórtice denso da Cortina Gélida, só que branco. De fora não se vê nada
+ * vórtice denso da Cortina Gélida, em azul-gelo (o Poço da Viper em gelo). De fora não se vê nada
  * dentro; quem está dentro a vê oca (os blocos somem para ele e fica a
  * neve caindo + a tela branca além de 10% da visão).
  */
 function makeBlizzardMesh(z) {
   const tiles = [...z.tiles.entries()];
   const geo = new THREE.BoxGeometry(1.02, 2.6, 1.02);
-  const mat = new THREE.MeshLambertMaterial({ map: vortexTexture(), color: 0xffffff, emissive: 0x8fa9bb, transparent: true, opacity: 1, depthWrite: false });
+  const mat = new THREE.MeshLambertMaterial({ map: vortexTexture(), color: 0xb4e2ff, emissive: 0x2f6f9a, transparent: true, opacity: 1, depthWrite: false });
   const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, tiles.length));
   mesh.userData.ownMat = true;
   mesh.userData.tiles = tiles;
@@ -4801,7 +4837,8 @@ function showDamage(ev) {
 // ── Visão de dentro da Cortina Gélida e da Nevasca ───────────────────
 // Dentro da Cortina: só se vê o interior dela, o resto da tela fica preto.
 // Dentro da Nevasca: a visão cai para 10% (um círculo pequeno em volta de
-// você), o resto fica branco de neve. Desenhado por cima da cena.
+// você), o resto fica azul-gelo — menos para a Névoa, que vê a zona inteira
+// e o resto preto (como a Viper no Poço). Desenhado por cima da cena.
 let visionVec = null;
 function toScreen(x, h, y, rect) {
   visionVec.set(x, h, y).project(camera);
@@ -4827,6 +4864,48 @@ function syncInsideVision() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.globalCompositeOperation = 'source-over';
   g.clearRect(0, 0, rect.width, rect.height);
+  if (storm && storm.ownerId === me.id) {
+    // A Névoa na própria Nevasca: a zona toda limpa, o resto preto.
+    g.fillStyle = 'rgb(4, 6, 9)';
+    g.fillRect(0, 0, rect.width, rect.height);
+    g.globalCompositeOperation = 'destination-out';
+    g.fillStyle = '#000';
+    g.beginPath();
+    const reach = stormReach(round, storm);
+    const lift = toScreen(0, 1.9, 0, rect);
+    const base = toScreen(0, 0, 0, rect);
+    const ux = lift.x - base.x;
+    const uy = lift.y - base.y;
+    const poly = (pts) => {
+      // Mesma orientação em todos, para o preenchimento juntar tudo.
+      let area = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const q = pts[(i + 1) % pts.length];
+        area += p.x * q.y - q.x * p.y;
+      }
+      const list = area < 0 ? pts.slice().reverse() : pts;
+      g.moveTo(list[0].x, list[0].y);
+      for (let i = 1; i < list.length; i++) g.lineTo(list[i].x, list[i].y);
+      g.closePath();
+    };
+    for (const [k, dist] of storm.tiles) {
+      if (dist > reach) continue;
+      const tx = k % world.width;
+      const ty = Math.floor(k / world.width);
+      const b = [toScreen(tx, 0, ty, rect), toScreen(tx + 1, 0, ty, rect), toScreen(tx + 1, 0, ty + 1, rect), toScreen(tx, 0, ty + 1, rect)];
+      const t = b.map((p) => ({ x: p.x + ux, y: p.y + uy }));
+      poly(b);
+      poly(t);
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        poly([b[i], b[j], t[j], t[i]]);
+      }
+    }
+    g.fill('nonzero');
+    g.globalCompositeOperation = 'source-over';
+    return;
+  }
   // Centro e raio do "buraco" na tela (o que dá para ver).
   const cx = orb ? orb.x : me.x;
   const cy = orb ? orb.y : me.y;
@@ -4835,7 +4914,7 @@ function syncInsideVision() {
   const e1 = toScreen(cx + r / Math.SQRT2, 0.6, cy - r / Math.SQRT2, rect); // ponto na horizontal da tela
   const radius = Math.max(20, Math.hypot(e1.x - c.x, e1.y - c.y));
   const grad = g.createRadialGradient(c.x, c.y, radius * 0.82, c.x, c.y, radius * 1.12);
-  const color = orb ? '4,6,9' : '238,244,250';
+  const color = orb ? '4,6,9' : '196,226,246';
   grad.addColorStop(0, `rgba(${color},0)`);
   grad.addColorStop(1, `rgba(${color},${orb ? 1 : 0.97})`);
   g.fillStyle = grad;
@@ -5493,12 +5572,32 @@ function drawMinimap(now) {
   g.save();
   g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2); g.clip();
   g.fillStyle = '#0b0d10'; g.fillRect(0, 0, S, S);
+  if (inEnemyStorm(round, player)) {
+    // Dentro da Nevasca inimiga: minimap tomado pela neve.
+    for (let i = 0; i < 140; i++) {
+      const v = 90 + Math.floor(Math.random() * 120);
+      g.fillStyle = `rgba(${v}, ${v + 30}, ${v + 50}, 0.5)`;
+      g.fillRect(Math.random() * S, Math.random() * S, 2, 2);
+    }
+    g.restore();
+    return;
+  }
   // Plano do mapa: centro em quem você segue, girado como a câmera.
   g.save();
   g.translate(S / 2, S / 2);
   g.rotate(Math.PI / 4);
   g.translate(-focus.x * MINI.scale, -focus.y * MINI.scale);
   g.drawImage(minimapBase, 0, 0, world.width * MINI.scale, world.height * MINI.scale);
+  // Nevasca: o time da Névoa vê a área no minimap.
+  for (const z of round.zones) {
+    if (z.kind !== 'blizzard' || z.team !== side || z.until <= round.elapsed) continue;
+    const reach = stormReach(round, z);
+    g.fillStyle = 'rgba(150, 215, 255, 0.45)';
+    for (const [k, dist] of z.tiles) {
+      if (dist > reach) continue;
+      g.fillRect((k % world.width) * MINI.scale, Math.floor(k / world.width) * MINI.scale, MINI.scale + 0.3, MINI.scale + 0.3);
+    }
+  }
   // Pacificador: a área enquanto o Ferrolho segura a ultimate e durante a
   // contagem (todo mundo vê; azul-piscina é do seu time, laranja do inimigo).
   const peaceArea = (x, y, r, ally, holding, left) => {
@@ -5537,6 +5636,7 @@ function drawMinimap(now) {
   }
   for (const a of round.agents) {
     if (!a.alive || a.isPlayer || a.dummy || a.team !== side) continue;
+    if (inEnemyStorm(round, a)) continue; // dentro da Nevasca inimiga: some do minimap
     miniArrow(g, a, '#4aa8ff', 0.85);
   }
   if (player && player.alive) {
