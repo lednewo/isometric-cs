@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
+import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -39,11 +40,13 @@ class MatchWebGateway {
     required TeamSide playerSide,
     int? matchRound,
     AgentKind? playerAgent,
+    GameMap? map,
   }) => _run('startRound', {
     'roundId': roundId,
     'playerSide': playerSide.wireName,
     if (matchRound != null) 'matchRound': matchRound,
     if (playerAgent != null) 'playerAgent': playerAgent.wireName,
+    if (map != null) 'map': map.wireName,
   });
 
   /// Estande de Treino: sala com bonecos, sem rounds (não há `roundEnded`).

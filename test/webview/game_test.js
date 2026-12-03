@@ -625,12 +625,15 @@ function freezeRound(opts = {}) {
 }
 
 test('loja: preços do arsenal e coletes 500/50 e 1000/100', () => {
-  assert.deepEqual([g.WEAPONS.sparrow.damage, g.WEAPONS.sparrow.mag, g.WEAPONS.sparrow.reserve], [18, 8, 16]);
-  assert.deepEqual([g.WEAPONS.wasp.damage, g.WEAPONS.wasp.mag, g.WEAPONS.wasp.reserve], [26, 10, 20]);
-  assert.equal(g.WEAPONS.falcon.damage, 50);
+  assert.deepEqual([g.WEAPONS.sparrow.damage, g.WEAPONS.sparrow.mag, g.WEAPONS.sparrow.reserve], [20, 8, 16]);
+  assert.deepEqual([g.WEAPONS.wasp.damage, g.WEAPONS.wasp.mag, g.WEAPONS.wasp.reserve], [28, 10, 20]);
+  assert.equal(g.WEAPONS.falcon.damage, 101);
+  // Nomes da planilha (o id interno não muda).
+  assert.deepEqual(['wasp', 'rattler', 'hurricane', 'warden', 'mule'].map((id) => g.WEAPONS[id].name),
+    ['Hawk', 'Sunrise', 'Orchid', 'Hálux', 'Scorpion']);
   assert.deepEqual(
     Object.fromEntries(Object.entries(g.WEAPONS).map(([k, w]) => [k, w.price])),
-    { sparrow: 0, wasp: 450, deadeye: 800, rattler: 950, hurricane: 1600, warden: 2200, tempest: 2900,
+    { sparrow: 0, wasp: 450, deadeye: 800, rattler: 950, hurricane: 1600, warden: 2900, tempest: 2900,
       mule: 900, thunder: 1850, falcon: 1100, leviathan: 4700 },
   );
   assert.deepEqual(JSON.parse(JSON.stringify(g.ARMORS)), {
@@ -645,7 +648,7 @@ test('compra: só na fase de compra, troca devolve o dinheiro, tocar de novo ven
   assert.equal(row.credits, 1100);
   assert.equal(player.ammo, g.WEAPONS.tempest.mag);
   g.buyItem(stats, round, player, 'warden'); // troca: devolve a Tempest
-  assert.equal(row.credits, 1800);
+  assert.equal(row.credits, 4000 - g.WEAPONS.warden.price);
   g.buyItem(stats, round, player, 'warden'); // vende
   assert.equal([player.weapon, row.credits].join(), 'sparrow,4000');
   g.buyItem(stats, round, player, 'lightarmor');
@@ -692,8 +695,8 @@ test('equipamento: quem sobrevive leva para o próximo round, quem morre volta p
   const next = g.createRound(world, { id: 4, playerSide: 'attack', rng: seeded(5), loadouts: g.loadoutsFrom(stats) });
   const np = next.agents.find((a) => a.isPlayer);
   const na1 = next.agents.find((a) => a.squad === a1.squad && a.slot === a1.slot);
-  // Quem sobreviveu recomeça com a arma cheia: 30 no tambor e 60 no pente.
-  assert.deepEqual([np.weapon, np.armor, np.ammo, np.reserve], ['tempest', 37, 30, 60]);
+  // Quem sobreviveu recomeça com a arma cheia: 25 no tambor e 50 no pente.
+  assert.deepEqual([np.weapon, np.armor, np.ammo, np.reserve], ['tempest', 37, 25, 50]);
   assert.deepEqual([na1.weapon, na1.armor], ['sparrow', 0]);
 });
 

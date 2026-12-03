@@ -202,36 +202,36 @@ test('round com o jogador andando usa os modelos dos agentes sem erro', () => {
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
-test('minimapa: setas do time, bomba para o ataque e círculo dos passos', () => {
+test('minimapa: você no centro, setas do time e círculo dos passos', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 2, playerSide: 'attack' });
   s.pump(30);
   const out = s.run(`(() => {
-    const calls = { ellipse: 0, fill: 0 };
+    const calls = { arc: 0, translate: [] };
     const g = hud.minimap.getContext('2d');
-    g.ellipse = () => { calls.ellipse++; };
-    g.fill = () => { calls.fill++; };
+    g.arc = () => { calls.arc++; };
+    g.translate = (x, y) => { calls.translate.push([x, y]); };
     const me = round.agents.find((a) => a.isPlayer);
     me.alive = true;
     me.lastStepAt = null;
     minimapAt = -1e9; drawMinimap(1e9);
-    const quiet = calls.ellipse;
+    const quiet = calls.arc;
+    const t = calls.translate.slice(0, 2);
+    calls.arc = 0;
     me.lastStepAt = round.elapsed;
-    calls.ellipse = 0;
     minimapAt = -1e9; drawMinimap(2e9);
-    const allies = round.agents.filter((a) => a.alive && a.team === me.team && !a.isPlayer).length;
-    const c = miniPoint(me.x, me.y);
-    return { quiet, noisy: calls.ellipse, fills: calls.fill, allies, base: !!minimapBase, cx: c.x, cy: c.y };
+    const east = miniPoint(me.x + 1, me.y, me.x, me.y);
+    return { quiet, noisy: calls.arc, t, me: [me.x, me.y], east, base: !!minimapBase };
   })()`);
   assert.equal(out.base, true);
-  // Uma sombra por seta (aliados + você); fazendo barulho, mais a elipse dos passos.
-  assert.equal(out.quiet, out.allies + 1, 'parado: só as sombras das setas');
-  assert.equal(out.noisy, out.allies + 2, 'fazendo barulho: mais a elipse dos passos');
-  // O minimapa anda com você: sua seta fica no meio.
-  assert.ok(Math.abs(out.cx - 75) < 0.01 && Math.abs(out.cy - 75) < 0.01, `centro ${out.cx},${out.cy}`);
-  // Setas dos aliados + a sua + a bomba (o ataque vê) + o círculo.
-  assert.ok(out.fills >= out.allies + 1, 'fills: ' + out.fills);
-  // Shift anda sem som.
+  // Recorte redondo + cone de visão; fazendo barulho, mais o círculo dos passos.
+  assert.equal(out.quiet, 2);
+  assert.equal(out.noisy, 3);
+  // Você no centro: o mapa é deslocado para pôr a sua posição no meio.
+  assert.deepEqual(Array.from(out.t[0]), [80, 80]);
+  assert.ok(Math.abs(out.t[1][0] + out.me[0] * 4.6) < 1e-9 && Math.abs(out.t[1][1] + out.me[1] * 4.6) < 1e-9);
+  // Girado como a câmera: 1 m para +x fica embaixo, à direita do centro.
+  assert.ok(out.east.x > 80 && out.east.y > 80);
   s.run("input.keys.add('ShiftLeft')");
   assert.equal(s.run('readInput().walk'), true);
   s.run("input.keys.delete('ShiftLeft')");

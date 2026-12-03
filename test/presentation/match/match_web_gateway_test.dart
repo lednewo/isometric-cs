@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
+import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/presentation/match/match_web_gateway.dart';
 import 'package:mocktail/mocktail.dart';
@@ -38,6 +39,20 @@ void main() {
       () => controller.runJavaScript(
         'window.App?.startRound({"roundId":1,"playerSide":"attack",'
         '"matchRound":1,"playerAgent":"arpao"});',
+      ),
+    ).called(1);
+  });
+
+  test('startRound envia o mapa escolhido', () async {
+    await gateway.startRound(
+      roundId: 1,
+      playerSide: TeamSide.defense,
+      map: GameMap.canal,
+    );
+    verify(
+      () => controller.runJavaScript(
+        'window.App?.startRound({"roundId":1,"playerSide":"defense",'
+        '"map":"canal"});',
       ),
     ).called(1);
   });

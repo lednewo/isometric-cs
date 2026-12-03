@@ -28,3 +28,15 @@ test('tem os 5 agentes do game.js e avisa o app', () => {
   assert.match(html, /notifyApp\(\{ type: 'ready' \}\)/);
   assert.match(html, /window\.AppBridge\.postMessage/);
 });
+
+test('seleção de mapa: os mapas do game.js, com miniatura, e o mapa vai para o app', () => {
+  const game = fs.readFileSync(path.join(dir, 'game.js'), 'utf8');
+  const ids = [...game.slice(game.indexOf('const MAPS = Object.freeze({')).matchAll(/^ {2}(\w+): Object\.freeze\(\{\n {4}id: '(\w+)'/gm)]
+    .map((m) => m[2]);
+  assert.deepEqual(ids, ['porto', 'canal', 'refinaria']);
+  for (const id of ids) {
+    assert.match(html, new RegExp(`id: '${id}'`), id);
+    assert.ok(fs.existsSync(path.join(dir, `map_${id}.png`)), `miniatura map_${id}.png`);
+  }
+  assert.match(html, /type: 'agentLocked', agent: current\.id, map: chosenMap/);
+});

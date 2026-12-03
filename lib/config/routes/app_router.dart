@@ -3,6 +3,7 @@ import 'package:isometric_cs/common/services/purchase_service.dart';
 import 'package:isometric_cs/config/inject/app_injector.dart';
 import 'package:isometric_cs/config/routes/app_routes.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
+import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/game_mode.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
@@ -44,6 +45,7 @@ final GoRouter appRouter = GoRouter(
             TeamSide.fromWire(state.uri.queryParameters['side']) ??
             TeamSide.attack,
         playerAgent: AgentKind.fromWire(state.uri.queryParameters['agent']),
+        map: GameMap.fromWire(state.uri.queryParameters['map']),
       ),
     ),
     GoRoute(
