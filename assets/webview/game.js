@@ -889,6 +889,7 @@ function killAgent(round, target, killerId) {
   target.deathX = target.x;
   target.deathY = target.y;
   target.clone = null;
+  endAbilitiesOf(round, target);
   target.hp = 0;
   target.alive = false;
   target.wantsAction = false;
@@ -902,6 +903,23 @@ function killAgent(round, target, killerId) {
     : target.hitBy.filter((id) => id !== killerId && round.agents[id].team !== target.team);
   target.hitBy = [];
   round.events.push({ type: 'kill', killerId, victimId: target.id, assistIds });
+}
+
+/**
+ * Quem morre: as habilidades dele param na hora (fumaças, campos, rastros,
+ * objetos, projéteis no ar). As ultimates seguem as próprias regras
+ * (Nevasca, Pacificador).
+ */
+function endAbilitiesOf(round, a) {
+  const world = round.world;
+  if (round.zones) round.zones = round.zones.filter((z) => z.ownerId !== a.id || z.kind === 'blizzard');
+  if (round.projectiles) round.projectiles = round.projectiles.filter((p) => p.ownerId !== a.id);
+  for (const dv of (round.devices || []).slice()) {
+    if (dv.ownerId !== a.id || dv.kind === 'peacekeeper') continue;
+    if (dv.kind === 'wall' && world) removeWall(world, round, dv);
+    else if (dv.kind === 'decoy') endDecoy(world, round, dv, false);
+    else round.devices = round.devices.filter((d) => d !== dv);
+  }
 }
 
 // ── Armas no chão ───────────────────────────────────────────────────
@@ -2815,6 +2833,8 @@ function updateBomb(world, round, dt) {
   }
   bomb.defuserId = defuser ? defuser.id : null;
   if (defuser) {
+    // Começou (ou recomeçou) a desarmar: barulho de desarme, todas as vezes.
+    if (bomb.defuseProgress === 0) round.events.push({ type: 'defuseStart', x: bomb.x, y: bomb.y, defuserId: defuser.id });
     bomb.defuseProgress += dt;
     // Desarme concluído vence a explosão no mesmo tick.
     if (bomb.defuseProgress >= CONFIG.defuseTime) {
@@ -3716,6 +3736,35 @@ function synthSonar(sampleRate) {
   return out;
 }
 
+/** Desarme da bomba: cliques de ferramenta + tom eletrônico subindo. */
+function synthDefuse(sampleRate) {
+  const len = Math.floor(sampleRate * 1.1);
+  const out = new Float32Array(len);
+  let peak = 1e-6;
+  let seed = 11;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    // 4 cliques metálicos
+    let v = 0;
+    for (const c of [0, 0.12, 0.24, 0.36]) {
+      const tc = t - c;
+      if (tc >= 0 && tc < 0.05) v += rnd() * Math.exp(-tc / 0.008) * 1.2 + Math.sin(2 * Math.PI * 3200 * tc) * Math.exp(-tc / 0.012) * 0.6;
+    }
+    // tom que sobe (o painel do desarme ligando)
+    if (t > 0.42) {
+      const tt = t - 0.42;
+      const f = 520 + 900 * Math.min(1, tt / 0.5);
+      v += Math.sin(2 * Math.PI * f * tt) * Math.min(1, tt / 0.02) * Math.exp(-tt / 0.35) * 0.7
+        * (0.6 + 0.4 * Math.sign(Math.sin(2 * Math.PI * 14 * tt)));
+    }
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.75;
+  return out;
+}
+
 /** Guarda um som sintetizado no banco de sons. */
 function storeSynth(name, data) {
   const buf = audio.ctx.createBuffer(1, data.length, audio.ctx.sampleRate);
@@ -3750,6 +3799,7 @@ function initAudio() {
   storeSynth('chime', synthChime(audio.ctx.sampleRate));
   storeSynth('splash', synthSplash(audio.ctx.sampleRate));
   storeSynth('sonar', synthSonar(audio.ctx.sampleRate));
+  storeSynth('defuse', synthDefuse(audio.ctx.sampleRate));
   for (const [name, url] of Object.entries(GameSounds)) {
     const comma = url.indexOf(',');
     if (comma < 0) continue;
@@ -4058,6 +4108,8 @@ function drainEvents() {
       playWorldSound('wind', ev.x, ev.y, focusAgent(), 30, ev.water ? 0.35 : 0.55, 0.8);
     } else if (ev.type === 'splash') {
       playWorldSound('splash', ev.x, ev.y, focusAgent(), ev.big ? 26 : 18, ev.big ? 0.75 : 0.55, 1.1);
+    } else if (ev.type === 'defuseStart') {
+      playWorldSound('defuse', ev.x, ev.y, focusAgent(), 26, 0.85, 1.1, AUDIO.maxVoices + 2);
     } else if (ev.type === 'sonar') {
       playWorldSound('sonar', ev.x, ev.y, focusAgent(), 22, 0.4, 1.2, AUDIO.maxVoices);
     } else if (ev.type === 'barrierHit') {

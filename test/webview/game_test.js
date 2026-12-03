@@ -1618,3 +1618,44 @@ test('Pulso Revelador: marcado dentro/atrás da Cortina é visto e alvejado pelo
   foe.x = 22.5 + 1.8; foe.y = 15.5;
   assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y), false);
 });
+
+test('desarme: barulho ao começar e de novo a cada recomeço', () => {
+  const { round } = defuseSetup();
+  const starts = () => round.events.filter((e) => e.type === 'defuseStart').length;
+  let n = 0;
+  const step = (t, action) => { for (let x = 0; x < t; x += 0.05) { round.events.length = 0; g.stepRound(world, round, 0.05, { action }, seeded(1)); n += starts(); } };
+  step(1, true);
+  assert.equal(n, 1, 'um barulho ao começar');
+  step(0.2, false);
+  step(1, true);
+  assert.equal(n, 2, 'recomeçou: mesmo barulho');
+});
+
+test('quem morre: habilidades param (menos ultimates)', () => {
+  const { round, me, foe } = abilityRound('nevoa');
+  g.stepRound(world, round, 0.05, {}, seeded(3));
+  me.ab.q = 3; me.ab.c = 1; me.ult = 5;
+  me.placeAt = { x: me.x + 3, y: me.y };
+  use(round, me, 'q');
+  me.placeAt = null;
+  use(round, me, 'c'); // Geada no ar
+  use(round, me, 'x'); // Nevasca (ultimate)
+  assert.ok(round.zones.some((z) => z.kind === 'smoke'));
+  assert.ok(round.projectiles.some((p) => p.ownerId === me.id));
+  g.applyDamage(round, foe, me, 999);
+  assert.equal(me.alive, false);
+  assert.equal(round.zones.some((z) => z.kind === 'smoke'), false, 'a Cortina some');
+  assert.equal(round.projectiles.some((p) => p.ownerId === me.id), false, 'a Geada no ar some');
+  // Ferrolho: objetos somem, a parede desce; o Pacificador (ultimate) continua.
+  const r2 = abilityRound('ferrolho');
+  g.stepRound(world, r2.round, 0.05, {}, seeded(3));
+  const f = r2.me;
+  f.ab.e = 1; f.ult = 5; f.angle = 0;
+  use(r2.round, f, 'q');
+  use(r2.round, f, 'e');
+  use(r2.round, f, 'x');
+  const wall = r2.round.devices.find((d) => d.kind === 'wall');
+  g.applyDamage(r2.round, r2.foe, f, 999);
+  assert.deepEqual(Array.from(r2.round.devices, (d) => d.kind), ['peacekeeper']);
+  assert.ok(wall.tiles.every((t) => world.dynSolid[t.y * world.width + t.x] === 0), 'parede desceu');
+});

@@ -115,3 +115,5 @@ Infos `directives_ordering` pré-existentes em arquivos do template não são re
 ## 7. Fora do escopo (por enquanto)
 
 Multiplayer online, granadas/utilitários, progressão/contas, anúncios e compras. Se o usuário pedir algo disso, é uma decisão nova: registre aqui depois de implementada.
+- **Morte e habilidades**: quem morre tem as habilidades encerradas na hora (`endAbilitiesOf`): Cortina, campos, rastros, objetos (Trabuco, Calafetar desce, mina, clone da Impedância se desfaz, Ressaca) e projéteis no ar. As ultimates seguem as próprias regras (a Nevasca acaba com a morte da Névoa; o Pacificador continua contando).
+- **Som do desarme**: toda vez que alguém começa (ou recomeça) a desarmar, toca o barulho de desarme no local da bomba (`defuseStart`, som sintetizado `defuse`, ouvido a até 26 m).
