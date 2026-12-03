@@ -1032,7 +1032,7 @@ function chargesOf(kind, slot) {
 }
 
 // Curto Circuito (ultimate da Faísca): 10 s, +30% de velocidade, raio na mão.
-const VOLTAGE = Object.freeze({ time: 10, speed: 1.3, dps: 60, range: 11 });
+const VOLTAGE = Object.freeze({ time: 10, speed: 1.3, dps: 72, range: 11 });
 
 function speedMul(round, a) {
   if (a.detainedUntil > round.elapsed) return 0; // Pacificador: paralisado
@@ -1291,11 +1291,11 @@ const ABILITY_FX = {
   // Relâmpago: orbe elétrica que sai da mão, mais lenta que o tiro. Tocar de
   // novo na habilidade explode: quem estiver olhando para ela fica cego 3 s.
   orb(world, round, a) {
-    launch(round, a, { kind: 'orb', speed: 9, maxDist: 22, life: 6, slot: 'c' });
+    launch(round, a, { kind: 'orb', speed: 7.2, maxDist: 22, life: 6, slot: 'c' });
     return true;
   },
   // Curto Circuito (ultimate): 10 s com +30% de velocidade. Tocar de novo
-  // na ultimate troca a arma pelo raio da mão (60 de dano por segundo).
+  // na ultimate troca a arma pelo raio da mão (72 de dano por segundo).
   voltage(world, round, a) {
     a.voltUntil = round.elapsed + VOLTAGE.time;
     a.beam = !!a.bot; // o bot já sai com o raio na mão

@@ -949,7 +949,7 @@ test('Faísca: Relâmpago voa devagar e só explode ao tocar de novo; cega quem 
   const orb = round.projectiles.find((p) => p.kind === 'orb');
   assert.ok(orb);
   tick(round, 0.3);
-  assert.ok(orb.x > me.x + 2 && orb.x < me.x + 4.5, 'mais lenta que um tiro: ' + (orb.x - me.x));
+  assert.ok(orb.x > me.x + 2 && orb.x < me.x + 3.4, 'mais lenta que um tiro (7,2 m/s): ' + (orb.x - me.x));
   assert.equal(foe.blindUntil > round.elapsed, false, 'ainda não explodiu');
   const other = round.agents.find((a) => a.team === foe.team && a !== foe);
   other.x = orb.x + 2; other.y = 13.5; other.angle = 0; other.blindUntil = 0; // de costas
@@ -968,7 +968,7 @@ test('Faísca: Relâmpago voa devagar e só explode ao tocar de novo; cega quem 
   assert.equal(me.blindUntil, 0);
 });
 
-test('Faísca: Curto Circuito +30% de velocidade e raio de 60 por segundo na mão', () => {
+test('Faísca: Curto Circuito +30% de velocidade e raio de 72 por segundo na mão', () => {
   const { round, me, foe } = abilityRound('faisca');
   me.ult = 5;
   tick(round, 0.05, { ability: 'x' }); // ultimate é instantânea
@@ -980,7 +980,7 @@ test('Faísca: Curto Circuito +30% de velocidade e raio de 60 por segundo na mã
   foe.armor = 0; foe.hp = 100;
   const ammo = me.ammo;
   tick(round, 1, { fire: true, aim: 0 });
-  assert.ok(foe.hp < 100 - 50 && foe.hp > 100 - 70, 'vida: ' + foe.hp);
+  assert.ok(foe.hp < 100 - 62 && foe.hp > 100 - 82, 'raio de 72/s, vida: ' + foe.hp);
   assert.equal(me.ammo, ammo, 'o raio não gasta bala');
   tick(round, 9.5);
   assert.equal(me.voltUntil, 0);
