@@ -23,7 +23,7 @@ vm.runInNewContext(
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
     ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS,' +
     ' economyFor, resetEconomy,' +
-    ' KITS, useAbility, updateAbilities, tryFire, speedMul, damageDevice, recastAbility, inEnemyStorm, ABILITY_NAMES, chargesOf,' +
+    ' KITS, useAbility, updateAbilities, tryFire, speedMul, damageDevice, recastAbility, inEnemyStorm, diveSpot, ABILITY_NAMES, chargesOf,' +
     ' buildTrainingRows, createTrainingRound, MAPS, MAP_IDS, SITE_TILES, usePortals, bombBeepInterval };',
   sandbox,
 );
@@ -1254,17 +1254,34 @@ test('Ferrolho: Pacificador conta 10 s e paralisa os inimigos no raio por 10 s',
   assert.equal(round.devices.includes(pk2), false);
 });
 
-test('Arpão: Ressaca empurra e confunde; Bomba d’água dá dano; clone salva da morte', () => {
+test('Arpão: Ressaca solta no chão e pulsa 2x/s por 10 s; Hidrocanhão dá 70 na onda; clone salva da morte', () => {
   const { round, me, foe } = abilityRound('arpao');
   const fx0 = foe.x;
+  const sonar = [];
   use(round, me, 'q');
-  assert.ok(foe.x - fx0 > 1.5, 'empurrado: ' + (foe.x - fx0));
-  assert.ok(foe.confusedUntil > round.elapsed);
-  foe.x = 27.5; foe.y = 15.5; foe.hp = 100; foe.armor = 0;
-  me.x = 18.5; me.angle = 0;
+  const tide = round.devices.find((d) => d.kind === 'tide');
+  assert.ok(tide && tide.x === me.x && tide.angle === me.angle, 'no chão, onde soltou, para onde olhava');
+  me.x = 10.5; // o Arpão sai dali e a Ressaca continua
+  for (let t = 0; t < 0.4; t += 0.05) { g.stepRound(world, round, 0.05, {}, seeded(3)); sonar.push(...round.events.filter((e) => e.type === 'sonar')); round.events.length = 0; }
+  assert.ok(foe.x - fx0 > 2, 'empurrado forte: ' + (foe.x - fx0));
+  assert.ok(foe.confusedUntil > round.elapsed + 2.5, 'confuso por 3 s');
+  // Quem volta para a frente dela é empurrado de novo.
+  foe.x = 22.5; foe.y = 15.5;
+  for (let t = 0; t < 0.6; t += 0.05) { g.stepRound(world, round, 0.05, {}, seeded(3)); sonar.push(...round.events.filter((e) => e.type === 'sonar')); round.events.length = 0; }
+  assert.ok(foe.x > 23.5, 'empurrado de novo: ' + foe.x);
+  for (let t = 0; t < 9.6; t += 0.05) { g.stepRound(world, round, 0.05, {}, seeded(3)); sonar.push(...round.events.filter((e) => e.type === 'sonar')); round.events.length = 0; }
+  assert.equal(sonar.length, 20, '2 pulsos por segundo por 10 s');
+  assert.equal(round.devices.some((d) => d.kind === 'tide'), false, 'acabou');
+  // Hidrocanhão: mesma onda da Frente Fria, 70 de dano.
+  assert.equal(g.ABILITY_NAMES.waterbomb, 'Hidrocanhão');
+  foe.x = 27.5; foe.y = 15.5; foe.hp = 100; foe.armor = 0; foe.confusedUntil = 0;
+  me.x = 18.5; me.y = 15.5; me.angle = 0;
   me.ab.e = 1;
   use(round, me, 'e');
-  assert.ok(foe.hp <= 30 || !foe.alive, 'dano em área: ' + foe.hp);
+  const w = round.projectiles.find((p) => p.kind === 'wave' && p.effect === 'hydro');
+  assert.ok(w && w.maxDist === 30);
+  tick(round, 0.8);
+  assert.ok(Math.abs(foe.hp - 30) < 0.01 || !foe.alive, 'levou 70: ' + foe.hp);
   // Clone: morre o clone e o Arpão volta para onde ativou.
   me.ult = 5;
   me.x = 18.5; me.y = 15.5; me.hp = 80;
@@ -1273,6 +1290,35 @@ test('Arpão: Ressaca empurra e confunde; Bomba d’água dá dano; clone salva 
   g.applyDamage(round, foe, me, 500);
   assert.deepEqual([me.alive, me.x, me.y, me.hp], [true, 18.5, 15.5, 80]);
   assert.equal(me.clone, null);
+});
+
+test('Arpão: Mergulho sai onde tocou (até 5 m), atravessando parede; não sai fora do jogo', () => {
+  const { round, me } = abilityRound('arpao');
+  me.ab.c = 1;
+  // Ponto escolhido dentro do alcance.
+  me.placeAt = { x: me.x + 3, y: me.y };
+  const x0 = me.x;
+  assert.equal(use(round, me, 'c'), true);
+  assert.ok(Math.abs(me.x - (x0 + 3)) < 0.01);
+  // Longe demais: para no limite de 5 m.
+  me.ab.c = 1;
+  me.x = x0; me.placeAt = { x: x0 + 20, y: me.y };
+  use(round, me, 'c');
+  assert.ok(Math.abs(me.x - (x0 + 5)) < 0.15, 'no máximo 5 m: ' + (me.x - x0));
+  me.placeAt = null;
+  // Atravessa uma parede de Calafetar (paredes de habilidade e de mapa).
+  me.ab.c = 1;
+  me.x = x0; me.y = 15.5;
+  const wx = Math.floor(x0) + 2;
+  for (let y = 13; y <= 18; y++) world.dynSolid[y * world.width + wx] = 1;
+  me.placeAt = { x: x0 + 4, y: me.y };
+  assert.equal(use(round, me, 'c'), true);
+  assert.ok(me.x > wx + 1, 'do outro lado: ' + me.x);
+  for (let y = 13; y <= 18; y++) world.dynSolid[y * world.width + wx] = 0;
+  // Não sai dentro de parede nem fora do mapa.
+  assert.equal(g.collides(world, me.x, me.y, g.CONFIG.agentRadius), false);
+  const out = g.diveSpot(world, { x: 1.5, y: 1.5 }, -3, -3);
+  assert.ok(!out || (out.x > 0 && out.y > 0));
 });
 
 test('habilidades compradas e abates da ultimate passam para o próximo round', () => {
@@ -1295,10 +1341,10 @@ test('habilidade: tocar prepara, atirar usa sem gastar munição; tocar de novo 
   const fx0 = foe.x;
   tick(round, 0.05, { fire: true, aim: 0 });
   assert.equal(me.ab.q, 0, 'usou a Ressaca');
-  assert.ok(foe.x > fx0, 'a onda empurrou');
   assert.equal(me.ammo, ammo, 'não gastou munição');
   // Segurando o gatilho depois de usar: a arma não atira até soltar.
   tick(round, 0.3, { fire: true, aim: 0 });
+  assert.ok(foe.x > fx0, 'a onda empurrou');
   assert.equal(me.ammo, ammo);
   tick(round, 0.05, {});
   tick(round, 0.05, { fire: true, aim: 0 });

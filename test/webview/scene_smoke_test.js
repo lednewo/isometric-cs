@@ -782,6 +782,58 @@ test('visão de dentro: Cortina deixa o resto preto; Nevasca deixa só 10% (rest
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
+test('Arpão na cena: Ressaca com sonar, Hidrocanhão de água, Mergulho com alcance e respingos, clone brilhando', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 2, playerSide: 'attack', playerAgent: 'arpao' });
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  const out = s.run(`(() => {
+    const me = round.agents.find((a) => a.isPlayer);
+    const r = {};
+    me.ab.q = 1; me.ab.e = 1; me.ab.c = 1; me.ult = 5;
+    useAbility(world, round, me, 'q', Math.random);
+    useAbility(world, round, me, 'e', Math.random);
+    stepRound(world, round, 0.3, {}, Math.random); drainEvents(); syncScene(0.016);
+    const tide = round.devices.find((d) => d.kind === 'tide');
+    const tm = deviceMeshes.get(tide.id);
+    r.arcs = tm.userData.arcs.filter((a) => a.visible).length;
+    const w = round.projectiles.find((p) => p.effect === 'hydro');
+    r.spray = !!(w && projMeshes.get(w.id) && projMeshes.get(w.id).userData.spray);
+    // Mergulho preparado: círculo do alcance em volta.
+    me.equipped = 'c';
+    syncScene(0.016);
+    r.ring = !!diveRing && diveRing.visible;
+    me.equipped = null;
+    syncScene(0.016);
+    r.ringOff = !diveRing.visible;
+    me.placeAt = { x: me.x + 2, y: me.y };
+    useAbility(world, round, me, 'c', Math.random);
+    me.placeAt = null;
+    drainEvents(); syncScene(0.016);
+    r.splashes = splashes.length;
+    // Clone: âncora de água e brilho.
+    useAbility(world, round, me, 'x', Math.random);
+    syncScene(0.016);
+    const model = agentModels.get(me.team + ':' + me.kind);
+    r.glow = !!(model && model.userData.cloneGlow && model.userData.cloneGlow.mats.length);
+    r.anchor = !!cloneMarker && cloneMarker.visible;
+    me.clone.until = round.elapsed;
+    stepRound(world, round, 0.05, {}, Math.random); drainEvents(); syncScene(0.016);
+    r.glowOff = !model.userData.cloneGlow;
+    return r;
+  })()`);
+  assert.ok(out.arcs >= 1, 'arcos de sonar: ' + out.arcs);
+  assert.equal(out.spray, true);
+  assert.equal(out.ring, true);
+  assert.equal(out.ringOff, true);
+  assert.ok(out.splashes >= 2, 'respingos na entrada e na saída');
+  assert.equal(out.glow, true);
+  assert.equal(out.anchor, true);
+  assert.equal(out.glowOff, true);
+  s.pump(5);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
 test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contagem e paralisia', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 2, playerSide: 'defense', playerAgent: 'ferrolho' });

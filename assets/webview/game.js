@@ -989,7 +989,7 @@ const ABILITY_NAMES = Object.freeze({
   reveal: 'Pulso Revelador', healfield: 'Campo de Cura', quickdose: 'Dose Rápida', revive: 'Benevolência',
   smoke: 'Cortina Gélida', coldfront: 'Frente Fria', pit: 'Geada', storm: 'Nevasca',
   turret: 'Trabuco', wall: 'Calafetar', mine: 'Mina Tectônica', peacekeeper: 'Pacificador',
-  surge: 'Ressaca', waterbomb: "Bomba D'água", dive: 'Mergulho', clone: 'Clone de Água',
+  surge: 'Ressaca', waterbomb: 'Hidrocanhão', dive: 'Mergulho', clone: 'Clone de Água',
 });
 
 /**
@@ -1004,6 +1004,15 @@ const ABILITY_INFO = Object.freeze({
   healfield: { charges: 2 },
   smoke: { charges: 3, recharge: null, place: true },
   turret: { recharge: null }, // volta só 25 s depois de destruído
+  dive: { place: true }, // toca/clica onde vai sair (dentro do alcance)
+});
+
+// Arpão: Ressaca (sonar que empurra), Hidrocanhão (a onda da Frente Fria,
+// de água, com dano), Mergulho (atravessa paredes) e Clone de Água.
+const ARPAO = Object.freeze({
+  hydroDmg: 70,
+  diveRange: 5,
+  tideTime: 10, tidePulse: 0.5, tideRange: 12, tideArc: 0.4, tideSpeed: 24, tidePush: 3, tideConfuse: 3,
 });
 
 // Ferrolho: Trabuco (como a torreta da Killjoy), Calafetar e Pacificador.
@@ -1074,6 +1083,59 @@ function addZone(round, zone) {
 }
 
 /** Move em linha até `dist`, parando na parede (usado no dash e no mergulho). */
+/**
+ * Tiles de chão ligados aos spawns (sem contar paredes de habilidade): o
+ * Mergulho não pode sair num canto fechado fora do jogo.
+ */
+function reachableTiles(world) {
+  if (world.reach) return world.reach;
+  const reach = new Uint8Array(world.width * world.height);
+  const starts = [...(world.spawns ? world.spawns.attack : []), ...(world.spawns ? world.spawns.defense : [])];
+  if (!starts.length) { reach.fill(1); world.reach = reach; return reach; }
+  const queue = [];
+  for (const p of starts) {
+    const k = Math.floor(p.y) * world.width + Math.floor(p.x);
+    if (!reach[k]) { reach[k] = 1; queue.push(k); }
+  }
+  while (queue.length) {
+    const k = queue.pop();
+    const x = k % world.width;
+    const y = Math.floor(k / world.width);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= world.width || ny >= world.height) continue;
+      const nk = ny * world.width + nx;
+      if (reach[nk] || world.solid[nk] === 1) continue;
+      reach[nk] = 1;
+      queue.push(nk);
+    }
+  }
+  world.reach = reach;
+  return reach;
+}
+
+/**
+ * Onde o Mergulho sai: o ponto livre mais perto do alvo (no máximo 5 m),
+ * voltando pela linha até quem mergulhou. Paredes no meio não importam.
+ */
+function diveSpot(world, a, tx, ty) {
+  let dx = tx - a.x;
+  let dy = ty - a.y;
+  const d = Math.hypot(dx, dy);
+  if (d > ARPAO.diveRange) { dx *= ARPAO.diveRange / d; dy *= ARPAO.diveRange / d; }
+  const reach = reachableTiles(world);
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.1));
+  for (let i = n; i >= 1; i--) {
+    const x = a.x + (dx * i) / n;
+    const y = a.y + (dy * i) / n;
+    const k = Math.floor(y) * world.width + Math.floor(x);
+    if (x < 0 || y < 0 || x >= world.width || y >= world.height || !reach[k]) continue;
+    if (!collides(world, x, y, CONFIG.agentRadius)) return { x, y };
+  }
+  return null;
+}
+
 function travel(world, a, dx, dy, dist) {
   const steps = Math.ceil(dist / 0.2);
   const path = [{ x: a.x, y: a.y }];
@@ -1467,36 +1529,41 @@ const ABILITY_FX = {
   },
 
   // ── Arpão ──
-  // Onda em linha (12 m): empurra os inimigos 3 m para trás e confunde por 2 s.
+  // Ressaca: solta no chão, onde está, virada para onde olha. Por 10 s manda
+  // 2 pulsos de onda por segundo nessa direção (sonar, 12 m): cada pulso
+  // empurra forte quem pega (3 m) e deixa confuso por 3 s.
   surge(world, round, a) {
-    const p = aimPoint(world, a, 12);
-    for (const e of enemiesOf(round, a)) {
-      const ox = e.x - a.x;
-      const oy = e.y - a.y;
-      const along = ox * p.dx + oy * p.dy;
-      if (along < 0 || along > p.dist + 0.5 || Math.abs(ox * p.dy - oy * p.dx) > 0.9) continue;
-      travel(world, e, p.dx, p.dy, 3);
-      e.confusedUntil = Math.max(e.confusedUntil, round.elapsed + 2);
-    }
-    fx(round, { fx: 'line', color: 0x3fd0c9, x0: a.x, y0: a.y, x1: p.x, y1: p.y, wide: true });
+    round.devices.push({
+      id: round.nextObjId++, kind: 'tide', team: a.team, ownerId: a.id, x: a.x, y: a.y, angle: a.angle,
+      born: round.elapsed, until: round.elapsed + ARPAO.tideTime, nextPulse: round.elapsed, pulses: [],
+    });
     return true;
   },
-  // Bolha de água até 10 m que explode: 70 de dano em área (inimigos).
+  // Hidrocanhão: o mesmo arremesso da Frente Fria (onda de 30 m no cone da
+  // visão, bloqueada por paredes), mas de água: 70 de dano em quem pega e
+  // estoura onde bate.
   waterbomb(world, round, a) {
-    const p = aimPoint(world, a, 10);
-    for (const e of enemiesOf(round, a)) {
-      if (Math.hypot(e.x - p.x, e.y - p.y) <= 2.5 && lineOfSight(world, p.x, p.y, e.x, e.y)) applyDamage(round, a, e, 70);
-    }
-    fx(round, { fx: 'burst', color: 0x4fb8ff, x: p.x, y: p.y, r: 2.5 });
+    const end = Math.min(ICE.waveRange, raycastWall(world, a.x, a.y, Math.cos(a.angle), Math.sin(a.angle), ICE.waveRange));
+    launch(round, a, {
+      kind: 'wave', effect: 'hydro', speed: ICE.waveSpeed, maxDist: ICE.waveRange,
+      x: a.x, y: a.y, ox: a.x, oy: a.y, angle: a.angle, hit: new Set(), burstAt: end,
+    });
+    round.events.push({ type: 'wind', water: true, x: a.x, y: a.y });
     return true;
   },
-  // Afunda como uma poça e reaparece 5 m à frente.
+  // Mergulho: afunda e sai no ponto tocado/clicado (até 5 m), atravessando
+  // paredes, o Calafetar e caixas. Sem ponto (bot), 5 m à frente.
   dive(world, round, a) {
     const x0 = a.x;
     const y0 = a.y;
-    travel(world, a, Math.cos(a.angle), Math.sin(a.angle), 5);
-    fx(round, { fx: 'burst', color: 0x3fd0c9, x: x0, y: y0, r: 1 });
-    fx(round, { fx: 'burst', color: 0x3fd0c9, x: a.x, y: a.y, r: 1 });
+    const t = a.placeAt || { x: a.x + Math.cos(a.angle) * ARPAO.diveRange, y: a.y + Math.sin(a.angle) * ARPAO.diveRange };
+    const spot = diveSpot(world, a, t.x, t.y);
+    if (!spot) return false;
+    a.x = spot.x;
+    a.y = spot.y;
+    fx(round, { fx: 'splash', color: 0x3fb4ff, x: x0, y: y0, r: 1.2 });
+    fx(round, { fx: 'splash', color: 0x3fb4ff, x: a.x, y: a.y, r: 1.2 });
+    round.events.push({ type: 'splash', x: x0, y: y0 }, { type: 'splash', x: a.x, y: a.y });
     return true;
   },
   // Ultimate: 10 s como clone de água. Se o clone morrer, só ele morre e o
@@ -1613,11 +1680,53 @@ function updateWave(world, round, p, dt) {
     if (d > 0.6 && Math.abs(angleDiff(p.angle, Math.atan2(e.y - p.oy, e.x - p.ox))) > CONFIG.playerFov) continue;
     if (!lineOfSight(world, p.ox, p.oy, e.x, e.y)) continue;
     p.hit.add(e.id);
-    chill(round, e);
+    if (p.effect === 'hydro') {
+      applyDamage(round, round.agents[p.ownerId], e, ARPAO.hydroDmg);
+      fx(round, { fx: 'splash', color: 0x3fb4ff, x: e.x, y: e.y, r: 1 });
+    } else chill(round, e);
   }
   p.x = p.ox + Math.cos(p.angle) * p.traveled;
   p.y = p.oy + Math.sin(p.angle) * p.traveled;
+  // Hidrocanhão: a água estoura onde bate (parede) ou no fim do alcance.
+  if (p.effect === 'hydro' && p.burstAt != null && p.traveled >= p.burstAt) {
+    const bx = p.ox + Math.cos(p.angle) * Math.max(0, p.burstAt - 0.3);
+    const by = p.oy + Math.sin(p.angle) * Math.max(0, p.burstAt - 0.3);
+    fx(round, { fx: 'splash', color: 0x3fb4ff, x: bx, y: by, r: 2 });
+    round.events.push({ type: 'splash', big: true, x: bx, y: by });
+    p.burstAt = null;
+  }
   if (p.traveled >= p.maxDist) round.projectiles = round.projectiles.filter((q) => q !== p);
+}
+
+/**
+ * Ressaca: solta um pulso a cada 0,5 s; cada pulso corre 12 m no cone para
+ * onde ela foi virada e empurra (3 m) e confunde (3 s) quem pega.
+ */
+function updateTide(world, round, dv) {
+  const now = round.elapsed;
+  while (dv.nextPulse <= now && dv.nextPulse < dv.until) {
+    dv.pulses.push({ born: dv.nextPulse, r: 0, hit: new Set() });
+    round.events.push({ type: 'sonar', x: dv.x, y: dv.y, ownerId: dv.ownerId });
+    dv.nextPulse += ARPAO.tidePulse;
+  }
+  for (const pl of dv.pulses) {
+    const prev = pl.r;
+    pl.r = Math.min(ARPAO.tideRange, (now - pl.born) * ARPAO.tideSpeed);
+    for (const e of round.agents) {
+      if (!e.alive || e.team === dv.team || pl.hit.has(e.id)) continue;
+      const d = Math.hypot(e.x - dv.x, e.y - dv.y);
+      if (d < prev - 0.6 || d > pl.r + 0.4) continue;
+      const ang = Math.atan2(e.y - dv.y, e.x - dv.x);
+      if (d > 0.6 && Math.abs(angleDiff(dv.angle, ang)) > ARPAO.tideArc) continue;
+      if (!lineOfSight(world, dv.x, dv.y, e.x, e.y)) continue;
+      pl.hit.add(e.id);
+      const pa = d > 0.6 ? ang : dv.angle;
+      travel(world, e, Math.cos(pa), Math.sin(pa), ARPAO.tidePush);
+      e.confusedUntil = Math.max(e.confusedUntil || 0, now + ARPAO.tideConfuse);
+    }
+  }
+  dv.pulses = dv.pulses.filter((pl) => pl.r < ARPAO.tideRange);
+  if (now >= dv.until && !dv.pulses.length) round.devices = round.devices.filter((d) => d !== dv);
 }
 
 /** O que cada projétil faz ao parar. A orbe só para e espera a detonação. */
@@ -1771,6 +1880,8 @@ function updateAbilities(world, round, dt, rng) {
         round.events.push({ type: 'shot', team: dv.team, ownerId: dv.ownerId, turret: true, x0: dv.x, y0: dv.y, x1: target.x, y1: target.y, hear: 14 });
         if (rng() < 0.85) applyDamage(round, owner, target, FERROLHO.turretDmg);
       }
+    } else if (dv.kind === 'tide') {
+      updateTide(world, round, dv);
     } else if (dv.kind === 'peacekeeper') {
       if (now < dv.fireAt) continue;
       // Pacificação: todo inimigo no raio (paredes não protegem) fica
@@ -3540,6 +3651,48 @@ function synthChime(sampleRate) {
   return out;
 }
 
+/** Água espirrando (Mergulho, Hidrocanhão): ruído que fecha + bolhas. */
+function synthSplash(sampleRate) {
+  const len = Math.floor(sampleRate * 0.6);
+  const out = new Float32Array(len);
+  let lp = 0;
+  let peak = 1e-6;
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const env = Math.min(1, t / 0.008) * Math.exp(-t / 0.16);
+    const k = 0.5 * Math.exp(-t / 0.2) + 0.04; // o filtro vai fechando
+    lp += k * (rnd() - lp);
+    // Bolhas: pios curtos subindo.
+    const b = Math.sin(2 * Math.PI * (300 + 900 * ((t * 7) % 1)) * t) * Math.exp(-((t * 7) % 1) * 6) * 0.25 * Math.exp(-t / 0.3);
+    const v = env * lp * 3 + b;
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.8;
+  return out;
+}
+
+/** Ping de sonar (Ressaca): tom que cai um pouco, com eco. */
+function synthSonar(sampleRate) {
+  const len = Math.floor(sampleRate * 0.9);
+  const out = new Float32Array(len);
+  let peak = 1e-6;
+  let ph = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const f = 1150 - 250 * Math.min(1, t / 0.5);
+    ph += (2 * Math.PI * f) / sampleRate;
+    const env = Math.min(1, t / 0.005) * Math.exp(-t / 0.18) + 0.35 * Math.exp(-Math.abs(t - 0.32) / 0.06) * (t > 0.3 ? 1 : 0);
+    const v = env * Math.sin(ph);
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.6;
+  return out;
+}
+
 /** Guarda um som sintetizado no banco de sons. */
 function storeSynth(name, data) {
   const buf = audio.ctx.createBuffer(1, data.length, audio.ctx.sampleRate);
@@ -3572,6 +3725,8 @@ function initAudio() {
   storeSynth('wind', synthWind(audio.ctx.sampleRate));
   storeSynth('boom', synthBoom(audio.ctx.sampleRate));
   storeSynth('chime', synthChime(audio.ctx.sampleRate));
+  storeSynth('splash', synthSplash(audio.ctx.sampleRate));
+  storeSynth('sonar', synthSonar(audio.ctx.sampleRate));
   for (const [name, url] of Object.entries(GameSounds)) {
     const comma = url.indexOf(',');
     if (comma < 0) continue;
@@ -3876,7 +4031,12 @@ function drainEvents() {
       const listener = focusAgent();
       playWorldSound('boom', ev.x, ev.y, listener, ownerRange(ev, listener, ev.hear || 22), 0.7, 1.1);
     } else if (ev.type === 'wind') {
-      playWorldSound('wind', ev.x, ev.y, focusAgent(), 30, 0.55, 0.8);
+      if (ev.water) playWorldSound('splash', ev.x, ev.y, focusAgent(), 30, 0.6, 0.8);
+      playWorldSound('wind', ev.x, ev.y, focusAgent(), 30, ev.water ? 0.35 : 0.55, 0.8);
+    } else if (ev.type === 'splash') {
+      playWorldSound('splash', ev.x, ev.y, focusAgent(), ev.big ? 26 : 18, ev.big ? 0.75 : 0.55, 1.1);
+    } else if (ev.type === 'sonar') {
+      playWorldSound('sonar', ev.x, ev.y, focusAgent(), 22, 0.4, 1.2, AUDIO.maxVoices);
     } else if (ev.type === 'barrierHit') {
       spawnBarrierFx(ev);
     } else if (ev.type === 'fx') {
@@ -4219,6 +4379,40 @@ function makeDeviceMesh(dv) {
       claw.rotation.y = -k * Math.PI / 2 + Math.PI / 2;
     }
     g.userData.led = add(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3020 }), 0, 0.19, 0);
+  } else if (dv.kind === 'tide') {
+    // Ressaca: emissor no chão (disco + concha virada para onde manda as
+    // ondas) e os arcos de sonar que correm para a frente.
+    const dark = new THREE.MeshLambertMaterial({ color: 0x1c2a36 });
+    const glow = new THREE.MeshBasicMaterial({ color: 0x4fc3ff });
+    const body = new THREE.Group();
+    add(new THREE.CylinderGeometry(0.34, 0.4, 0.14, 16), dark, 0, 0.07, 0, body);
+    const core = add(new THREE.SphereGeometry(0.14, 12, 8), glow, 0, 0.24, 0, body);
+    const dish = add(new THREE.CylinderGeometry(0.32, 0.12, 0.16, 16, 1, true), new THREE.MeshLambertMaterial({ color: 0x2f6f9a, side: THREE.DoubleSide }), 0.16, 0.3, 0, body);
+    dish.rotation.z = -Math.PI / 2;
+    // Poça d'água em volta.
+    const pool = add(new THREE.CircleGeometry(0.8, 28), new THREE.MeshBasicMaterial({ color: 0x1f8fe0, transparent: true, opacity: 0.35, depthWrite: false }), 0, 0.03, 0, body);
+    pool.rotation.x = -Math.PI / 2;
+    g.add(body);
+    const arcs = [];
+    for (let k = 0; k < 3; k++) {
+      const arc = new THREE.Group();
+      for (const [inner, h, o, col] of [[0.86, 0.08, 0.8, 0x4fc3ff], [0.93, 0.5, 0.45, 0xa8e4ff]]) {
+        const ring = add(new THREE.RingGeometry(inner, 1, 40, 1, -ARPAO.tideArc, ARPAO.tideArc * 2),
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false }), 0, h, 0, arc);
+        ring.rotation.x = -Math.PI / 2;
+        ring.userData.base = o;
+      }
+      arc.visible = false;
+      g.add(arc);
+      arcs.push(arc);
+    }
+    // Faixa fraca no chão marcando a área (12 m no cone).
+    const lane = add(new THREE.RingGeometry(0.4, ARPAO.tideRange, 40, 1, -ARPAO.tideArc, ARPAO.tideArc * 2),
+      new THREE.MeshBasicMaterial({ color: 0x4fc3ff, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }), 0, 0.02, 0);
+    lane.rotation.x = -Math.PI / 2;
+    g.userData.core = core;
+    g.userData.arcs = arcs;
+    g.userData.body = body;
   } else if (dv.kind === 'peacekeeper') {
     // Pacificador: base, anel de energia que gira e haste com luz.
     const dark = new THREE.MeshLambertMaterial({ color: 0x2a2f38 });
@@ -4233,8 +4427,127 @@ function makeDeviceMesh(dv) {
   return g;
 }
 
+// Água espirrando: gotas que sobem e caem + anel na água (Mergulho,
+// Hidrocanhão). Cada uma some em ~1 s.
+const splashes = [];
+function spawnSplash(ev) {
+  if (splashes.length >= 12) { const old = splashes.shift(); scene.remove(old); disposeMesh(old); }
+  const g = new THREE.Group();
+  const n = Math.round(40 * (ev.r || 1));
+  const pos = new Float32Array(n * 3);
+  const vel = [];
+  for (let i = 0; i < n; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const sp = (0.8 + Math.random() * 2.2) * (ev.r || 1);
+    vel.push([Math.cos(ang) * sp, 2.5 + Math.random() * 3.5, Math.sin(ang) * sp]);
+  }
+  const drops = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xbfe9ff, size: 0.13, transparent: true, opacity: 0.95, depthWrite: false }));
+  drops.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  drops.frustumCulled = false;
+  drops.userData.ownMat = true;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 40),
+    new THREE.MeshBasicMaterial({ color: ev.color || 0x3fb4ff, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.06;
+  ring.userData.ownMat = true;
+  // Buraco de água no chão (poça escura) que se fecha.
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.55, 28),
+    new THREE.MeshBasicMaterial({ color: 0x0b3a5c, transparent: true, opacity: 0.85, depthWrite: false }));
+  hole.rotation.x = -Math.PI / 2;
+  hole.position.y = 0.04;
+  hole.userData.ownMat = true;
+  // Coluna de água que sobe e desce.
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, 1, 14, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x6fcfff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+  column.userData.ownMat = true;
+  g.add(drops, ring, hole, column);
+  g.position.set(ev.x, 0, ev.y);
+  g.userData = { life: 1, r: ev.r || 1, vel, drops, ring, hole, column };
+  scene.add(g);
+  splashes.push(g);
+}
+function updateSplashes(dt) {
+  for (let i = splashes.length - 1; i >= 0; i--) {
+    const g = splashes[i];
+    const u = g.userData;
+    u.life -= dt;
+    const age = 1 - u.life;
+    if (u.life <= 0) { scene.remove(g); disposeMesh(g); splashes.splice(i, 1); continue; }
+    const pos = u.drops.geometry.attributes.position;
+    for (let k = 0; k < u.vel.length; k++) {
+      const v = u.vel[k];
+      const y = Math.max(0, v[1] * age - 4.9 * age * age);
+      pos.setXYZ(k, v[0] * age * 0.6, y, v[2] * age * 0.6);
+    }
+    pos.needsUpdate = true;
+    u.drops.material.opacity = 0.95 * Math.min(1, u.life * 2);
+    const rr = 0.3 + age * 1.6 * u.r;
+    u.ring.scale.set(rr, rr, 1);
+    u.ring.material.opacity = 0.8 * u.life;
+    u.hole.scale.setScalar(Math.max(0.01, u.r * (1 - age * 0.9)));
+    u.hole.material.opacity = 0.85 * u.life;
+    const h = Math.max(0.01, Math.sin(Math.min(1, age * 2.2) * Math.PI) * 1.6 * u.r);
+    u.column.scale.set(u.r, h, u.r);
+    u.column.position.y = h / 2;
+    u.column.material.opacity = 0.7 * u.life;
+  }
+}
+
+function makeCloneAnchor() {
+  const g = new THREE.Group();
+  const own = (m) => { m.userData.ownMat = true; g.add(m); return m; };
+  const pool = own(new THREE.Mesh(new THREE.CircleGeometry(0.9, 36),
+    new THREE.MeshBasicMaterial({ color: 0x1f8fe0, transparent: true, opacity: 0.55, depthWrite: false })));
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.y = 0.03;
+  const tex = vortexTexture();
+  const column = own(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 1.7, 20, 1, true),
+    new THREE.MeshBasicMaterial({ map: tex, color: 0x6fcfff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false })));
+  column.position.y = 0.85;
+  const crest = own(new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 8, 28),
+    new THREE.MeshBasicMaterial({ color: 0xe6f7ff, transparent: true, opacity: 0.8, depthWrite: false })));
+  crest.rotation.x = Math.PI / 2;
+  const ripples = [0, 1, 2].map(() => {
+    const r = own(new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40),
+      new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })));
+    r.rotation.x = -Math.PI / 2;
+    r.position.y = 0.05;
+    return r;
+  });
+  const n = 40;
+  const bubbles = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xe6f7ff, size: 0.1, transparent: true, opacity: 0.9, depthWrite: false }));
+  bubbles.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  bubbles.frustumCulled = false;
+  own(bubbles);
+  g.userData = { pool, column, crest, ripples, bubbles };
+  scene.add(g);
+  return g;
+}
+function animateCloneAnchor(g, c, t) {
+  const u = g.userData;
+  g.position.set(c.x, 0, c.y);
+  u.column.rotation.y = t * 2.2;
+  u.column.scale.set(1 + 0.06 * Math.sin(t * 5), 1 + 0.08 * Math.sin(t * 3), 1 + 0.06 * Math.sin(t * 5));
+  u.crest.position.y = 1.7 + 0.08 * Math.sin(t * 4);
+  u.crest.rotation.z = t * 3;
+  u.ripples.forEach((r, k) => {
+    const ph = (t * 0.6 + k / 3) % 1;
+    r.scale.setScalar(0.4 + ph * 1.4);
+    r.material.opacity = 0.5 * (1 - ph);
+  });
+  const pos = u.bubbles.geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const ph = (i * 0.618 + t * 0.5) % 1;
+    const ang = i * 2.4 + t * 1.5;
+    const rr = 0.18 + ((i * 0.37) % 1) * 0.3;
+    pos.setXYZ(i, Math.cos(ang) * rr, ph * 1.9, Math.sin(ang) * rr);
+  }
+  pos.needsUpdate = true;
+}
+
 function spawnAbilityFx(ev) {
   if (ev.fx === 'zap') { spawnZap(ev); return; }
+  if (ev.fx === 'splash') { spawnSplash(ev); return; }
   if (ev.fx === 'pacify') { spawnPacifyRing(ev); return; }
   if (ev.fx === 'flash') ev = Object.assign({}, ev, { fx: 'burst', r: ev.r || 3 });
   let fxObj = abilityFx.find((f) => f.userData.life <= 0 && f.userData.kind === ev.fx);
@@ -4358,6 +4671,25 @@ function syncAbilityScene(dt) {
       // Sobe do chão em 0,45 s depois que o mecanismo cai.
       const k = Math.max(0.02, Math.min(1, (t - (dv.born || 0) - 0.15) / 0.45));
       if (m.userData.blocks) m.userData.blocks.scale.set(1, k, 1);
+    } else if (dv.kind === 'tide') {
+      // Ressaca: todos veem as ondas; o emissor, quem tem visão dele.
+      m.position.set(dv.x, 0, dv.y);
+      m.rotation.y = -dv.angle;
+      m.userData.body.visible = visibleToMe(dv.x, dv.y, dv.team);
+      const fade = Math.min(1, (dv.until - t) / 0.6 + 0.3);
+      m.userData.core.scale.setScalar(1 + 0.35 * Math.max(0, Math.sin((t - dv.born) * Math.PI * 2 / ARPAO.tidePulse)));
+      m.userData.arcs.forEach((arc, k) => {
+        const pl = dv.pulses[k];
+        arc.visible = !!pl;
+        if (!pl) return;
+        const r = Math.max(0.3, pl.r);
+        const k2 = 1 - pl.r / ARPAO.tideRange;
+        arc.children.forEach((ring, j) => {
+          const rr = Math.max(0.2, r - j * 0.35);
+          ring.scale.set(rr, rr, 1);
+          ring.material.opacity = ring.userData.base * (0.25 + 0.75 * k2) * fade;
+        });
+      });
     } else if (dv.kind === 'peacekeeper') {
       m.position.set(dv.x, 0, dv.y);
       m.visible = visibleToMe(dv.x, dv.y, dv.team);
@@ -4406,14 +4738,12 @@ function syncAbilityScene(dt) {
       ring.rotation.z = t * 2;
     }
   });
-  // Clone de água: marca o ponto para onde o Arpão volta.
+  // Clone de água: marca o ponto para onde o Arpão volta (poça, coluna de
+  // água girando, bolhas e ondinhas no chão).
   const cloned = round.agents.find((a) => a.alive && a.clone && (a.team === myTeam || a.isPlayer));
-  if (!cloneMarker) {
-    cloneMarker = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.2, 12), new THREE.MeshBasicMaterial({ color: 0x3fd0c9, transparent: true, opacity: 0.35, depthWrite: false }));
-    scene.add(cloneMarker);
-  }
+  if (!cloneMarker) cloneMarker = makeCloneAnchor();
   cloneMarker.visible = !!cloned;
-  if (cloned) cloneMarker.position.set(cloned.clone.x, 0.6, cloned.clone.y);
+  if (cloned) animateCloneAnchor(cloneMarker, cloned.clone, t);
 }
 
 // ── Raios elétricos (Faísca) ────────────────────────────────────────
@@ -4487,6 +4817,39 @@ const handOrbs = new Map(); // id do agente → esfera de energia na mão
 const stunBolts = new Map(); // id do agente → choque em volta de quem está paralisado
 const blindBalls = new Map(); // id do agente → esfera preta no rosto de quem está cego
 const frostAuras = new Map(); // id do agente → casca de gelo em quem foi pego pelo frio
+
+/** Brilho do Clone de Água: troca os materiais do modelo por cópias que brilham. */
+function setCloneGlow(model, on, t) {
+  if (!model) return;
+  let glow = model.userData.cloneGlow;
+  if (on && !glow) {
+    glow = model.userData.cloneGlow = { mats: [], aura: null };
+    model.traverse((o) => {
+      if (!o.isMesh || !o.material || Array.isArray(o.material) || !o.material.emissive) return;
+      const orig = o.material;
+      const m = orig.clone();
+      m.emissive.setHex(0x1aa8f0);
+      o.material = m;
+      glow.mats.push([o, orig, m]);
+    });
+    glow.aura = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 1.5, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x6fd6ff, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.aura.position.y = 0.75;
+    glow.aura.userData.ownMat = true;
+    glow.aura.userData.cloneAura = true;
+    model.add(glow.aura);
+  }
+  if (!glow) return;
+  if (on) {
+    const k = 0.5 + 0.2 * Math.sin(t * 6);
+    for (const [, , m] of glow.mats) m.emissiveIntensity = k;
+    glow.aura.material.opacity = 0.16 + 0.08 * Math.sin(t * 6);
+    return;
+  }
+  for (const [o, orig, m] of glow.mats) { if (o.material === m) o.material = orig; m.dispose(); }
+  if (glow.aura) { model.remove(glow.aura); glow.aura.geometry.dispose(); glow.aura.material.dispose(); }
+  model.userData.cloneGlow = null;
+}
 const headTops = new Map(); // modelo → altura do topo da cabeça (m)
 
 /** Altura do topo do boneco (calculada uma vez por modelo). */
@@ -4539,11 +4902,15 @@ function makeProjMesh(p) {
   } else if (p.kind === 'wave') {
     // Frente Fria: frente de vento gelado em arco (o cone da visão) que se
     // abre — três faixas de névoa em alturas diferentes + riscos de vento.
+    // Hidrocanhão (Arpão): a mesma frente, de água azul, com spray.
+    const water = p.effect === 'hydro';
     const g2 = new THREE.Group();
     const bands = [];
-    for (const [inner, h, o] of [[0.8, 0.25, 0.5], [0.88, 0.7, 0.38], [0.93, 1.15, 0.25]]) {
+    const layers = water ? [[0.72, 0.2, 0.75, 0x1f8fe0], [0.84, 0.6, 0.55, 0x4fb8ff], [0.92, 1.0, 0.4, 0xbfe9ff]]
+      : [[0.8, 0.25, 0.5, 0xe8f7ff], [0.88, 0.7, 0.38, 0xe8f7ff], [0.93, 1.15, 0.25, 0xe8f7ff]];
+    for (const [inner, h, o, col] of layers) {
       const geo = new THREE.RingGeometry(inner, 1, 48, 1, -CONFIG.playerFov, CONFIG.playerFov * 2);
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xe8f7ff, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false }));
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false }));
       m.rotation.x = -Math.PI / 2;
       m.position.y = h;
       m.userData.ownMat = true;
@@ -4555,10 +4922,20 @@ function makeProjMesh(p) {
     const N = 36;
     const streakGeo = new THREE.BufferGeometry();
     streakGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
-    const streaks = new THREE.LineSegments(streakGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
+    const streaks = new THREE.LineSegments(streakGeo, new THREE.LineBasicMaterial({ color: water ? 0xd8f3ff : 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
     streaks.userData.ownMat = true;
     streaks.frustumCulled = false;
     g2.add(streaks);
+    if (water) {
+      // Spray: gotas que voam por cima da frente.
+      const n = 90;
+      const spray = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xe6f7ff, size: 0.12, transparent: true, opacity: 0.9, depthWrite: false }));
+      spray.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+      spray.userData.ownMat = true;
+      spray.frustumCulled = false;
+      g2.add(spray);
+      g2.userData.spray = spray;
+    }
     g2.rotation.y = -p.angle;
     g2.userData.wave = bands;
     g2.userData.streaks = streaks;
@@ -4599,6 +4976,51 @@ let peacePreview = null;
 function holdingPeacekeeper(a) {
   return !!a && a.alive && a.equipped === 'x' && KITS[a.kind] && KITS[a.kind].x === 'peacekeeper';
 }
+// Mergulho preparado: círculo do alcance (5 m) em volta do Arpão e, no PC,
+// a poça onde ele vai sair (seguindo o mouse).
+let diveRing = null;
+let diveSpotMark = null;
+function syncDivePreview(me) {
+  const on = !!me && me.alive && !!me.equipped && KITS[me.kind] && KITS[me.kind][me.equipped] === 'dive';
+  if (!on) {
+    if (diveRing) diveRing.visible = false;
+    if (diveSpotMark) diveSpotMark.visible = false;
+    return;
+  }
+  const t = round.elapsed;
+  if (!diveRing) {
+    diveRing = new THREE.Group();
+    const edge = new THREE.Mesh(new THREE.RingGeometry(ARPAO.diveRange - 0.08, ARPAO.diveRange, 72),
+      new THREE.MeshBasicMaterial({ color: 0x4fc3ff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(ARPAO.diveRange, 72),
+      new THREE.MeshBasicMaterial({ color: 0x1f8fe0, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+    const wave = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64),
+      new THREE.MeshBasicMaterial({ color: 0xa8e4ff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+    for (const m of [edge, fill, wave]) { m.rotation.x = -Math.PI / 2; diveRing.add(m); }
+    edge.position.y = 0.05; fill.position.y = 0.03; wave.position.y = 0.04;
+    diveRing.userData.wave = wave;
+    scene.add(diveRing);
+  }
+  diveRing.position.set(me.x, 0, me.y);
+  // Ondinha que corre do centro até a borda.
+  const k = (t * 0.8) % 1;
+  diveRing.userData.wave.scale.setScalar(Math.max(0.05, k * ARPAO.diveRange));
+  diveRing.userData.wave.material.opacity = 0.5 * (1 - k);
+  diveRing.visible = true;
+  const pt = input.mouse ? screenToGround(input.mouse.x, input.mouse.y) : null;
+  const spot = pt ? diveSpot(world, me, pt.x, pt.y) : null;
+  if (!spot) { if (diveSpotMark) diveSpotMark.visible = false; return; }
+  if (!diveSpotMark) {
+    diveSpotMark = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.45, 32),
+      new THREE.MeshBasicMaterial({ color: 0xe6f7ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+    diveSpotMark.rotation.x = -Math.PI / 2;
+    scene.add(diveSpotMark);
+  }
+  diveSpotMark.position.set(spot.x, 0.06, spot.y);
+  diveSpotMark.scale.setScalar(1 + 0.15 * Math.sin(t * 6));
+  diveSpotMark.visible = true;
+}
+
 function syncPlaceMarker() {
   const me = round && round.agents.find((a) => a.isPlayer);
   if (holdingPeacekeeper(me)) {
@@ -4607,8 +5029,9 @@ function syncPlaceMarker() {
     peacePreview.userData.scan.position.y = 0.3;
     peacePreview.visible = true;
   } else if (peacePreview) peacePreview.visible = false;
+  syncDivePreview(me);
   const on = !!me && me.alive && !!me.equipped && !!input.mouse
-    && !!abilityInfo(KITS[me.kind] && KITS[me.kind][me.equipped]).place;
+    && KITS[me.kind] && KITS[me.kind][me.equipped] === 'smoke';
   if (!on) { if (placeMarker) placeMarker.visible = false; return; }
   const pt = screenToGround(input.mouse.x, input.mouse.y);
   if (!pt) return;
@@ -4625,6 +5048,7 @@ function syncFaiscaScene(dt) {
   if (!round) return;
   if (!boltTmpA) { boltTmpA = new THREE.Vector3(); boltTmpB = new THREE.Vector3(); }
   const t = round.elapsed;
+  updateSplashes(dt);
   for (let i = pacifyRings.length - 1; i >= 0; i--) {
     const r = pacifyRings[i];
     r.userData.life -= dt;
@@ -4713,6 +5137,17 @@ function syncFaiscaScene(dt) {
       }
       pos.needsUpdate = true;
       m.userData.streaks.material.opacity = 0.85 * fade;
+      if (m.userData.spray) {
+        const sp = m.userData.spray.geometry.attributes.position;
+        for (let i = 0; i < sp.count; i++) {
+          const ang = -CONFIG.playerFov + 2 * CONFIG.playerFov * ((i * 0.618) % 1);
+          const ph = (i * 0.37 + t * 2.3) % 1; // cada gota sobe e cai
+          const rr = Math.max(0.3, r - 0.2 - ph * 1.4);
+          sp.setXYZ(i, Math.cos(ang) * rr, 0.2 + Math.sin(ph * Math.PI) * (0.8 + ((i * 0.71) % 1) * 0.9), Math.sin(ang) * rr);
+        }
+        sp.needsUpdate = true;
+        m.userData.spray.material.opacity = 0.9 * fade;
+      }
       m.visible = true;
       continue;
     }
@@ -4791,6 +5226,9 @@ function syncFaiscaScene(dt) {
         aura.material.opacity = 0.28 + 0.1 * Math.sin(t * 5 + a.id);
       }
     }
+    // Clone de Água: o boneco controlado brilha em azul-água para todo mundo
+    // (o inimigo sabe que é o clone).
+    setCloneGlow(model, a.alive && !!a.clone, t);
     // Paralisado (Pacificador): choques em volta do corpo.
     let stun = stunBolts.get(a.id);
     if (held && !stun) { stun = makeBolt(FAISCA_TEAL, 6); stunBolts.set(a.id, stun); }

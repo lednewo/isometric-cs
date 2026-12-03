@@ -453,10 +453,10 @@ const AGENTS = [
       ['seal','PACIFICADOR','ULT · 5 ABATES','Mecanismo no chão que conta 10 s (todos veem) e paralisa os inimigos num raio grande por 10 s, sem arma na mão. Tem 100 de vida: pode ser destruído antes.']]},
  {id:'arpao', num:'05', name:'ARPÃO', cls:'ASSASSINO', ico:'assassino', art:true,
   bio:'Guerreiro do mar criado entre pescadores. Dobra a maré a seu favor: empurra, confunde e afoga os inimigos antes que cheguem ao bomb.',
-  ab:[['tide','RESSACA','ASSINATURA · 30 s','Lança uma onda em linha reta que empurra os inimigos para trás e deixa todos confusos por 2 s.'],
-      ['drop','BOMBA D’ÁGUA','200','Arremessa uma bolha de água pressurizada que explode e causa dano em área.'],
-      ['dive','MERGULHO','300','Afunda no chão como uma poça e reaparece 5 m à frente.'],
-      ['clone','CLONE DE ÁGUA','ULT · 5 ABATES','Cria um clone de água e passa a controlá-lo por 10 s. Se o clone morrer, só ele morre e o Arpão volta ao ponto onde ativou.']]}
+  ab:[['tide','RESSACA','ASSINATURA · 30 s','Solta um emissor no chão, virado para onde você olha. Por 10 s ele manda 2 ondas de sonar por segundo nessa direção (12 m): cada onda empurra com força quem tenta passar e deixa confuso por 3 s.'],
+      ['drop','HIDROCANHÃO','200','Dispara uma frente de água no formato da sua visão, que avança 30 m (paredes bloqueiam): 70 de dano em quem ela pega, estourando onde bate.'],
+      ['dive','MERGULHO','300','Prepare e toque onde quer sair (até 5 m; o círculo mostra o alcance). Afunda numa poça e sai do outro lado, atravessando paredes, barreiras de outros agentes e caixas.'],
+      ['clone','CLONE DE ÁGUA','ULT · 5 ABATES','Cria um clone de água e passa a controlá-lo por 10 s. O clone brilha (o inimigo sabe que é ele) e uma coluna de água marca onde você ativou. Se o clone morrer, só ele morre e o Arpão volta para lá.']]}
 ];
 
 const $ = id => document.getElementById(id);
