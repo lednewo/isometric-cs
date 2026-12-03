@@ -1169,11 +1169,11 @@ function launch(round, a, opts) {
   return p;
 }
 
-/** Relâmpago explode: cega por 3 s quem estiver olhando para a orbe (menos a dona). */
+/** Relâmpago explode: cega por 3 s quem estiver olhando para a orbe (a dona também). */
 function detonateOrb(world, round, p) {
   round.projectiles = round.projectiles.filter((q) => q !== p);
   for (const e of round.agents) {
-    if (!e.alive || e.id === p.ownerId || e.dummy) continue;
+    if (!e.alive) continue;
     if (Math.hypot(e.x - p.x, e.y - p.y) > 16) continue;
     if (canSee(world, round, e, p.x, p.y, fovOf(e))) e.blindUntil = Math.max(e.blindUntil, round.elapsed + 3);
   }
@@ -1509,13 +1509,13 @@ function endClone(round, a, died) {
 
 /**
  * Fim do clone da Impedância. Morto a tiro: clarão que cega por 3 s quem
- * estiver vendo o clone (menos a dona). No fim do tempo: só se desfaz.
+ * estiver olhando para o clone (a dona também). No fim do tempo: só se desfaz.
  */
 function endDecoy(world, round, dv, killed) {
   round.devices = round.devices.filter((d) => d !== dv);
   if (killed) {
     for (const e of round.agents) {
-      if (!e.alive || e.id === dv.ownerId || e.dummy) continue;
+      if (!e.alive) continue;
       if (canSee(world, round, e, dv.x, dv.y, fovOf(e))) e.blindUntil = Math.max(e.blindUntil, round.elapsed + 3);
     }
     fx(round, { fx: 'flash', color: 0xe8fbff, x: dv.x, y: dv.y, r: 2.4 });
@@ -4329,6 +4329,19 @@ const projMeshes = new Map(); // id do projétil → mesh
 const beamBolts = new Map(); // id do agente → raio do Curto Circuito
 const handOrbs = new Map(); // id do agente → esfera de energia na mão
 const stunBolts = new Map(); // id do agente → choque em volta de quem está paralisado
+const blindBalls = new Map(); // id do agente → esfera preta no rosto de quem está cego
+const headTops = new Map(); // modelo → altura do topo da cabeça (m)
+
+/** Altura do topo do boneco (calculada uma vez por modelo). */
+function headTopOf(model) {
+  if (!model) return 1.05;
+  if (!headTops.has(model)) {
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model);
+    headTops.set(model, Math.max(0.6, box.max.y - model.position.y));
+  }
+  return headTops.get(model);
+}
 const trailSparks = new Map(); // id da zona de rastro → raios entre os círculos
 const fading = []; // clones que estão se desfazendo
 let boltTmpA = null;
@@ -4536,6 +4549,26 @@ function syncFaiscaScene(dt) {
         const mz = muzzleOf(a.id);
         if (mz) orb.position.copy(mz); else orb.position.set(a.x + Math.cos(a.angle) * 0.4, 0.9, a.y + Math.sin(a.angle) * 0.4);
         orb.userData.shell.scale.setScalar(1 + 0.2 * Math.sin(t * 25 + a.id));
+      }
+    }
+    // Cego (Relâmpago, Impedância): esfera preta no rosto, como no Valorant.
+    const blind = a.alive && a.blindUntil > t;
+    let ball = blindBalls.get(a.id);
+    if (blind && !ball) {
+      ball = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12),
+        new THREE.MeshBasicMaterial({ color: 0x050608, transparent: true, opacity: 0.92, depthWrite: false }));
+      ball.userData.ownMat = true;
+      scene.add(ball);
+      blindBalls.set(a.id, ball);
+    }
+    if (ball) {
+      const bm = a.dummy ? agentModels.get('dummy:' + a.id) : model;
+      ball.visible = blind && !!bm && bm.visible;
+      if (ball.visible) {
+        const left = a.blindUntil - t;
+        ball.position.set(a.x, headTopOf(bm) - 0.2, a.y);
+        ball.scale.setScalar(1 + 0.06 * Math.sin(t * 9));
+        ball.material.opacity = 0.92 * Math.min(1, left / 0.4); // some no fim
       }
     }
     // Paralisado (Pacificador): choques em volta do corpo.

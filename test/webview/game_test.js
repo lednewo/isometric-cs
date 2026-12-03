@@ -931,7 +931,7 @@ test('Faísca: Impedância anda reto 10 s; morto a tiro, cega quem vê', () => {
   g.damageDevice(world, round, dv, 20);
   assert.equal(round.devices.includes(dv), false);
   assert.ok(foe.blindUntil >= round.elapsed + 2.9, 'cego 3 s');
-  assert.equal(me.blindUntil > round.elapsed, false, 'a dona não fica cega');
+  assert.ok(me.blindUntil > round.elapsed, 'a dona olhando para o clone também fica cega');
   // Sem levar tiro, some sozinho em 10 s.
   me.ab.e = 1;
   foe.alive = false; // ninguém atirando nele
@@ -954,10 +954,18 @@ test('Faísca: Relâmpago voa devagar e só explode ao tocar de novo; cega quem 
   const other = round.agents.find((a) => a.team === foe.team && a !== foe);
   other.x = orb.x + 2; other.y = 13.5; other.angle = 0; other.blindUntil = 0; // de costas
   foe.angle = Math.PI; // olhando para a orbe
-  tick(round, 0.05, { ability: 'c' }); // tocar de novo na habilidade
+  me.blindUntil = 0;
+  tick(round, 0.05, { ability: 'c', aim: 0 }); // tocar de novo na habilidade, olhando para ela
   assert.equal(round.projectiles.length, 0);
   assert.ok(foe.blindUntil >= round.elapsed + 2.9);
+  assert.ok(me.blindUntil >= round.elapsed + 2.9, 'a Faísca olhando para a orbe também fica cega');
   assert.equal(other.blindUntil, 0, 'de costas não fica cego');
+  // De costas para a orbe, a Faísca não fica cega.
+  me.ab.c = 1; me.blindUntil = 0;
+  use(round, me, 'c');
+  tick(round, 0.3);
+  tick(round, 0.05, { ability: 'c', aim: Math.PI });
+  assert.equal(me.blindUntil, 0);
 });
 
 test('Faísca: Curto Circuito +30% de velocidade e raio de 60 por segundo na mão', () => {

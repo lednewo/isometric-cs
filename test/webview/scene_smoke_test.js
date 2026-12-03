@@ -722,6 +722,26 @@ test('clone da Impedância: fica inteiro até o fim e só depois se desfaz, sem 
   assert.equal(out.left, 0, 'sumiu');
 });
 
+test('cego (Relâmpago): esfera preta no rosto de quem está cego, e some depois', () => {
+  const s = loadScene();
+  s.App.startTraining({ playerAgent: 'faisca' });
+  s.pump(3);
+  const out = s.run(`(() => {
+    const d = round.agents.find((a) => a.dummy);
+    d.blindUntil = round.elapsed + 3;
+    syncScene(0.016);
+    const ball = blindBalls.get(d.id);
+    const r = { on: !!ball && ball.visible, y: ball && ball.position.y };
+    d.blindUntil = 0;
+    syncScene(0.016);
+    r.off = !ball.visible;
+    return r;
+  })()`);
+  assert.equal(out.on, true);
+  assert.ok(out.y > 0.5 && out.y < 2, 'na altura da cabeça: ' + out.y);
+  assert.equal(out.off, true);
+});
+
 test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contagem e paralisia', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 2, playerSide: 'defense', playerAgent: 'ferrolho' });
