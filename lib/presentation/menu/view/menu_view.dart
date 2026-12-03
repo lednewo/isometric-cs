@@ -78,28 +78,49 @@ class _MenuViewState extends State<MenuView> {
               builder: (context, state) {
                 return LayoutBuilder(
                   builder: (context, constraints) {
-                    final wide = constraints.maxWidth >= 680;
+                    // Celular deitado: pouca altura, tudo mais enxuto e
+                    // lado a lado para o JOGAR caber sem rolar.
+                    final compact = constraints.maxHeight < 480;
+                    final wide =
+                        constraints.maxWidth >= 680 ||
+                        (compact &&
+                            constraints.maxWidth > constraints.maxHeight);
                     final options = _Options(
+                      compact: compact,
                       state: state,
                       onSelectMode: _cubit.selectMode,
                       onPlay: () => _play(state),
                       onShowRules: _showRules,
                     );
+                    final pad = compact ? AppSpacing.md : AppSpacing.xl;
                     return SingleChildScrollView(
-                      padding: const EdgeInsets.all(AppSpacing.xl),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: AppSpacing.xl,
+                        vertical: pad,
+                      ),
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
                           minHeight: math.max(
                             0,
-                            constraints.maxHeight - AppSpacing.xxxl,
+                            constraints.maxHeight - pad * 2,
                           ),
                         ),
                         child: wide
                             ? Row(
                                 children: [
                                   const Expanded(child: _Logo()),
-                                  const SizedBox(width: AppSpacing.xxl),
-                                  SizedBox(width: 340, child: options),
+                                  SizedBox(
+                                    width: compact
+                                        ? AppSpacing.lg
+                                        : AppSpacing.xxl,
+                                  ),
+                                  SizedBox(
+                                    width: math.min(
+                                      340,
+                                      constraints.maxWidth * 0.55,
+                                    ),
+                                    child: options,
+                                  ),
                                 ],
                               )
                             : Column(
@@ -195,9 +216,14 @@ class _Logo extends StatelessWidget {
       children: [
         Container(width: 56, height: 4, color: GameColors.accent),
         const SizedBox(height: AppSpacing.md),
-        Text(
-          l10n.menuTitle.toUpperCase(),
-          style: _gameText(44, weight: FontWeight.w700, spacing: 4),
+        // Encolhe em vez de quebrar a linha (celular deitado estreito).
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            l10n.menuTitle.toUpperCase(),
+            style: _gameText(44, weight: FontWeight.w700, spacing: 4),
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
@@ -215,6 +241,7 @@ class _Options extends StatelessWidget {
     required this.onSelectMode,
     required this.onPlay,
     required this.onShowRules,
+    required this.compact,
   });
 
   final MenuState state;
@@ -222,38 +249,45 @@ class _Options extends StatelessWidget {
   final VoidCallback onPlay;
   final VoidCallback onShowRules;
 
+  /// Tela baixa (celular deitado): espaçamentos e alturas menores.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final canPlay = state.mode != null;
+    final gap = compact ? AppSpacing.xs + AppSpacing.xxs : AppSpacing.sm;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         _Label(l10n.menuModeLabel),
-        const SizedBox(height: AppSpacing.sm),
+        SizedBox(height: gap),
         _ModeCard(
+          compact: compact,
           title: l10n.menuModeOfflineBots,
           description: l10n.menuModeOfflineBotsDescription,
           icon: Icons.smart_toy_outlined,
           selected: state.mode == GameMode.offlineBots,
           onTap: () => onSelectMode(GameMode.offlineBots),
         ),
-        const SizedBox(height: AppSpacing.sm),
+        SizedBox(height: gap),
         _ModeCard(
+          compact: compact,
           title: l10n.menuModeTraining,
           description: l10n.menuModeTrainingDescription,
           icon: Icons.gps_fixed,
           selected: state.mode == GameMode.trainingRange,
           onTap: () => onSelectMode(GameMode.trainingRange),
         ),
-        const SizedBox(height: AppSpacing.xl),
+        SizedBox(height: compact ? AppSpacing.md : AppSpacing.xl),
         _PlayButton(
+          height: compact ? 52 : 64,
           label: l10n.menuPlayButton,
           enabled: canPlay,
           onTap: onPlay,
         ),
-        const SizedBox(height: AppSpacing.sm),
+        SizedBox(height: gap),
         SizedBox(
           height: 18,
           child: canPlay
@@ -267,7 +301,12 @@ class _Options extends StatelessWidget {
         Center(
           child: TextButton.icon(
             onPressed: onShowRules,
-            style: TextButton.styleFrom(foregroundColor: GameColors.muted),
+            style: TextButton.styleFrom(
+              foregroundColor: GameColors.muted,
+              visualDensity: compact
+                  ? VisualDensity.compact
+                  : VisualDensity.standard,
+            ),
             icon: const Icon(Icons.help_outline, size: 18),
             label: Text(
               l10n.menuHowToPlay.toUpperCase(),
@@ -296,6 +335,7 @@ class _Label extends StatelessWidget {
 
 class _ModeCard extends StatelessWidget {
   const _ModeCard({
+    required this.compact,
     required this.title,
     required this.description,
     required this.icon,
@@ -308,6 +348,7 @@ class _ModeCard extends StatelessWidget {
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -317,7 +358,7 @@ class _ModeCard extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: EdgeInsets.all(compact ? AppSpacing.md : AppSpacing.lg),
           decoration: BoxDecoration(
             color: selected ? GameColors.accentDark : GameColors.panel,
             border: Border.all(
@@ -367,11 +408,13 @@ class _ModeCard extends StatelessWidget {
 
 class _PlayButton extends StatelessWidget {
   const _PlayButton({
+    required this.height,
     required this.label,
     required this.enabled,
     required this.onTap,
   });
 
+  final double height;
   final String label;
   final bool enabled;
   final VoidCallback onTap;
@@ -383,7 +426,7 @@ class _PlayButton extends StatelessWidget {
       enabled: enabled,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        height: 64,
+        height: height,
         alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: enabled ? GameColors.accent : GameColors.panel,

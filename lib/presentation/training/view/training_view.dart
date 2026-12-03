@@ -35,9 +35,13 @@ class _TrainingViewState extends State<TrainingView> {
   /// = `background` do `assets/webview/index.html` (sem flash na abertura).
   static const Color _background = Color(0xFF101820);
 
+  /// Altura do botão Sair (no topo, no meio); o JS desce o objetivo por ela.
+  static const double _quitHeight = 36;
+
   final TrainingCubit _cubit = AppInjector.inject.get<TrainingCubit>();
   late final WebViewController _web;
   late final MatchWebGateway _gateway;
+  EdgeInsets? _sentInsets;
 
   @override
   void initState() {
@@ -45,15 +49,29 @@ class _TrainingViewState extends State<TrainingView> {
     _web = WebViewController();
     _gateway = MatchWebGateway(_web);
     unawaited(
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]),
-    );
-    unawaited(
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
     );
     unawaited(_configureAndLoad());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncInsets(); // girou o aparelho / mudou o recorte: o HUD do JS acompanha
+  }
+
+  /// Áreas seguras + faixa do botão Sair (no topo, no meio) para o HUD do JS.
+  void _syncInsets() {
+    final padding = MediaQuery.paddingOf(context);
+    if (_cubit.state != TrainingWebStatus.ready || padding == _sentInsets) {
+      return;
+    }
+    _sentInsets = padding;
+    unawaited(
+      _gateway
+          .setInsets(padding, bar: _quitHeight + AppSpacing.xs)
+          .catchError((Object _) {}, test: (e) => e is PlatformException),
+    );
   }
 
   Future<void> _configureAndLoad() async {
@@ -94,6 +112,8 @@ class _TrainingViewState extends State<TrainingView> {
         // Página nova: textos do HUD e o treino com o agente escolhido.
         unawaited(_start());
         _cubit.setWebReady();
+        _sentInsets = null;
+        _syncInsets();
       case 'error':
         _cubit.reportWebFailure();
     }
@@ -138,16 +158,21 @@ class _TrainingViewState extends State<TrainingView> {
               children: [
                 WebViewWidget(controller: _web),
                 if (status == TrainingWebStatus.ready)
+                  // No topo, no meio: o canto esquerdo é do minimapa.
                   SafeArea(
                     child: Align(
-                      alignment: Alignment.topLeft,
+                      alignment: Alignment.topCenter,
                       child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.xs),
+                        padding: const EdgeInsets.only(top: AppSpacing.sm),
                         child: TextButton.icon(
                           onPressed: _quit,
                           style: TextButton.styleFrom(
                             foregroundColor: Colors.white,
                             backgroundColor: Colors.black54,
+                            fixedSize: const Size.fromHeight(_quitHeight),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                            ),
                           ),
                           icon: const Icon(Icons.logout),
                           label: Text(l10n.trainingQuitButton),
@@ -181,7 +206,6 @@ class _TrainingViewState extends State<TrainingView> {
 
   @override
   void dispose() {
-    unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     unawaited(_cubit.close());
     super.dispose();

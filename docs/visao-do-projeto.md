@@ -6,7 +6,8 @@
 
 Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, inspirado no gênero de "plantar e desarmar a bomba". O jogador controla um agente de uma equipe de 5; os outros 9 são bots. Ataque tenta plantar a bomba em um dos dois bomb sites (A ou B); defesa tenta impedir ou desarmar.
 
-- Plataforma principal: celular (toque: joystick virtual + botões). Teclado/mouse funcionam para teste.
+- Plataforma principal: celular **deitado** (toque: joystick virtual + botões). O app inteiro fica travado em paisagem (`AppInitializer`). Teclado/mouse funcionam para teste.
+- **Interface para celular deitado** (~640–930 × 360–430 px): o HUD do round (`index.html`) tem uma regra para tela baixa (`max-height: 430px`: minimapa 118 px, topo mais enxuto, loja e placar compactos para caber sem rolar, feed com 3 linhas); loja e placar rolam se precisar, e compram/fecham no toque (`click`), não ao começar a arrastar. O placar da partida (Flutter) fica no topo, no meio (o canto esquerdo é do minimapa) e o botão de pausa no canto direito; no treino, o Sair fica no topo, no meio. A seleção (`selecao.html`) estica o palco de 1280×720 na largura (sem faixas pretas) e aumenta os textos quando a escala fica abaixo de 0,75 (`#stage.small`). O menu fica lado a lado e enxuto em telas baixas, com o JOGAR sem rolar; os overlays entre rounds põem os botões lado a lado. Testes de widget em 800×360 e 640×360 pegam estouro de layout.
 - Offline, single-player contra bots. Sem multiplayer nem servidor por enquanto.
 - Mapa, nomes, arte e regras são **originais**: o projeto é do gênero, não uma recriação de um jogo existente (não usar nomes, mapas, personagens, arte ou sons de jogos reais).
 
@@ -38,11 +39,12 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 | Flutter → JS | `startTraining` | `{playerAgent?}` (Estande de Treino) |
 | Flutter → JS | `pause` / `resume` | — |
 | Flutter → JS | `setLabels` | `{chave: texto}` do HUD |
+| Flutter → JS | `setInsets` | `{top, right, bottom, left, bar}` (px lógicos) |
 | JS → Flutter | `ready` | — |
 | JS → Flutter | `roundEnded` | `{roundId, winner, reason}` |
 | JS → Flutter | `error` | `{message}` |
 
-`winner`: `attack` / `defense`. `reason`: `elimination`, `time`, `bomb`, `defuse`. Mudou um lado, atualize o outro **e** os testes dos dois runtimes.
+`setInsets`: áreas seguras do Flutter (`MediaQuery.paddingOf`, notch e barras), mandadas depois do `ready` e quando mudam; o JS vira variáveis CSS (`--inset-*`) e usa o maior entre elas e `env(safe-area-inset-*)`, porque nem toda WebView Android informa o recorte da câmera. `bar` = altura que o Flutter ocupa no topo, no meio (placar da partida `MatchScoreBar.height`, botão Sair do treino); o cronômetro/objetivo do JS descem por ela. `winner`: `attack` / `defense`. `reason`: `elimination`, `time`, `bomb`, `defuse`. Mudou um lado, atualize o outro **e** os testes dos dois runtimes.
 
 ## 3. Regras do jogo (estado atual)
 

@@ -1,5 +1,6 @@
 import 'package:isometric_cs/common/services/purchase_service.dart';
 import 'package:isometric_cs/config/inject/app_injector.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 class AppInitializer {
@@ -7,11 +8,14 @@ class AppInitializer {
     // Inicializações comuns que são sempre necessárias
     WidgetsFlutterBinding.ensureInitialized();
 
+    // Jogo mobile: sempre deitado (menu, seleção, partida e treino).
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+
     // Outras inicializações que podem ser adicionadas aqui:
     // await Firebase.initializeApp();
-    // await SystemChrome.setPreferredOrientations([
-    //   DeviceOrientation.portraitUp
-    // ]);
     // await Hive.initFlutter();
 
     // Setup das dependências com o flavor específico

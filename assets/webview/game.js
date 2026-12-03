@@ -3517,7 +3517,9 @@ function pushFeed(killer, victim) {
   victimSpan.textContent = victim.name;
   row.append(killerSpan, ' ▸ ', victimSpan);
   hud.feed.prepend(row);
-  while (hud.feed.children.length > 4) hud.feed.lastChild.remove();
+  // Celular deitado (tela baixa): 3 linhas, para não encostar nas habilidades.
+  const maxRows = container.clientHeight && container.clientHeight < 430 ? 3 : 4;
+  while (hud.feed.children.length > maxRows) hud.feed.lastChild.remove();
   setTimeout(() => row.remove(), 5000);
 }
 
@@ -4097,6 +4099,7 @@ function updateHud() {
     hudCache.training = training;
     hud.top.style.display = training ? 'none' : '';
     hud.scoreBtn.style.display = training ? 'none' : '';
+    container.classList.toggle('training', training);
   }
   let objective;
   const siteName = bomb.site || round.plan;
@@ -4224,11 +4227,13 @@ function bindInput() {
   });
   // Placar: toque no ícone abre/fecha; toque no painel fecha. Tab no teclado.
   hold(hud.scoreBtn, () => setScoreboard(!scoreOpen), () => {});
-  hud.score.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); setScoreboard(false); });
+  // Toque (click) e não pointerdown: arrastar para rolar o painel não fecha nem compra.
+  hud.score.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+  hud.score.addEventListener('click', (e) => { e.stopPropagation(); setScoreboard(false); });
   // Loja: só na fase de compra. Toque num item compra (ou vende); fora do painel fecha.
   hold(hud.shopBtn, () => setShop(!shopOpen), () => {});
-  hud.shop.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
+  hud.shop.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+  hud.shop.addEventListener('click', (e) => {
     e.stopPropagation();
     const el = e.target && e.target.closest ? e.target.closest('[data-item],[data-close],.panel') : null;
     if (!el || el.dataset.close != null) { setShop(false); return; }
@@ -4460,6 +4465,26 @@ function resume() {
   unlockAudio();
 }
 
+/**
+ * Áreas seguras vindas do Flutter (notch, barras do sistema), em px CSS:
+ * `{top, right, bottom, left, bar?}`. `bar` = altura que o Flutter ocupa no
+ * topo, no meio (placar da partida, botão Sair do treino); o HUD desce
+ * por ela. Somam com `env(safe-area-inset-*)` no CSS (vale o maior), porque
+ * nem toda WebView Android informa o recorte da câmera. Valor inválido é
+ * ignorado.
+ */
+const INSET_KEYS = ['top', 'right', 'bottom', 'left', 'bar'];
+function setInsets(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  const root = document.documentElement;
+  if (!root || !root.style || !root.style.setProperty) return;
+  for (const key of INSET_KEYS) {
+    const v = payload[key];
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    root.style.setProperty('--inset-' + key, Math.round(Math.max(0, Math.min(200, v))) + 'px');
+  }
+}
+
 function setLabels(payload) {
   if (!payload || typeof payload !== 'object') return;
   for (const key of Object.keys(labels)) {
@@ -4478,7 +4503,7 @@ function setLabels(payload) {
 // ── Fim do arquivo: mantenha SEMPRE nesta forma (ver guia, seção 10) ──
 try {
   initializeScene();
-  window.App = Object.freeze({ startRound, startTraining, pause, resume, setLabels });
+  window.App = Object.freeze({ startRound, startTraining, pause, resume, setLabels, setInsets });
   postMessage('ready');
 } catch (error) {
   postMessage('error', { message: String(error) });

@@ -107,6 +107,7 @@ class MatchPhaseOverlay extends StatelessWidget {
 
     if (title.isEmpty) return const SizedBox.shrink();
 
+    final short = MediaQuery.sizeOf(context).height < 480;
     final accent = state.phase == MatchPhase.roundOver && last != null
         ? (last.playerWon ? Colors.greenAccent : Colors.redAccent)
         : Colors.white;
@@ -131,19 +132,31 @@ class MatchPhaseOverlay extends StatelessWidget {
           ),
         ],
         if (actions.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.lg),
-          SizedBox(
-            width: 260,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          SizedBox(height: short ? AppSpacing.md : AppSpacing.lg),
+          // Celular deitado (pouca altura): botões lado a lado.
+          if (short)
+            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                for (final action in actions) ...[
-                  action,
-                  const SizedBox(height: AppSpacing.sm),
+                for (var i = 0; i < actions.length; i++) ...[
+                  if (i > 0) const SizedBox(width: AppSpacing.md),
+                  SizedBox(width: 220, child: actions[i]),
                 ],
               ],
+            )
+          else
+            SizedBox(
+              width: 260,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final action in actions) ...[
+                    action,
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                ],
+              ),
             ),
-          ),
         ],
       ],
     );
@@ -158,7 +171,14 @@ class MatchPhaseOverlay extends StatelessWidget {
     }
     return ColoredBox(
       color: Colors.black.withValues(alpha: 0.72),
-      child: Center(child: SingleChildScrollView(child: content)),
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: content,
+          ),
+        ),
+      ),
     );
   }
 }

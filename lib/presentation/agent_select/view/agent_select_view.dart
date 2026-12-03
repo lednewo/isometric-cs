@@ -63,12 +63,6 @@ class _AgentSelectViewState extends State<AgentSelectView> {
     super.initState();
     _web = WebViewController();
     unawaited(
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]),
-    );
-    unawaited(
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
     );
     unawaited(_configureAndLoad());
@@ -211,9 +205,6 @@ class _AgentSelectViewState extends State<AgentSelectView> {
   @override
   void dispose() {
     if (!_openingMatch) {
-      unawaited(
-        SystemChrome.setPreferredOrientations(DeviceOrientation.values),
-      );
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     }
     unawaited(_cubit.close());

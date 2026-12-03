@@ -10,11 +10,18 @@
                            -webkit-user-select: none; user-select: none;
                            -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
                            font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; color: #fff; }
+      /* Áreas seguras: o maior entre env() e o que o Flutter manda (setInsets).
+         --bar = faixa que o Flutter ocupa no topo, no meio (placar / Sair). */
+      :root { --st: max(env(safe-area-inset-top, 0px), var(--inset-top, 0px));
+              --sr: max(env(safe-area-inset-right, 0px), var(--inset-right, 0px));
+              --sb: max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px));
+              --sl: max(env(safe-area-inset-left, 0px), var(--inset-left, 0px));
+              --bar: var(--inset-bar, 0px); --mini: 160px; }
       #scene { position: relative; touch-action: none; }
       canvas { display: block; width: 100%; height: 100%; }
 
       .hud { position: absolute; pointer-events: none; text-shadow: 0 1px 2px #000a; }
-      #hud-top { top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+      #hud-top { top: calc(max(8px, var(--st)) + var(--bar)); left: 50%; transform: translateX(-50%);
                  display: flex; gap: 14px; align-items: center; font-weight: 700; }
       #hud-timer { font-size: 22px; min-width: 64px; text-align: center; padding: 2px 10px;
                    background: #0008; border-radius: 8px; font-variant-numeric: tabular-nums; }
@@ -25,10 +32,11 @@
       .alive.attack span { background: #f0a040; }
       .alive.defense span { background: #4aa8ff; }
 
-      #hud-objective { top: calc(max(8px, env(safe-area-inset-top)) + 36px); left: 50%;
+      #hud-objective { top: calc(max(8px, var(--st)) + var(--bar) + 36px); left: 50%;
                        transform: translateX(-50%); font-size: 13px; opacity: .9;
                        background: #0006; padding: 2px 10px; border-radius: 6px; white-space: nowrap; }
-      #hud-hp { left: max(14px, env(safe-area-inset-left)); bottom: 12px; font-size: 20px; font-weight: 700; }
+      #scene.training #hud-objective { top: calc(max(8px, var(--st)) + var(--bar)); }
+      #hud-hp { left: max(14px, var(--sl)); bottom: max(12px, var(--sb)); font-size: 20px; font-weight: 700; }
       #hud-hp { display: flex; align-items: center; gap: 6px; }
       #hud-hp .v { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; background: #0009;
                    border-radius: 6px; font-size: 18px; font-variant-numeric: tabular-nums; }
@@ -36,10 +44,10 @@
       #hud-hp .ar.off { color: #ffffff55; }
       #hud-hp .wp { font-size: 13px; letter-spacing: .08em; }
       #hud-hp .wp svg { width: 54px; height: 22px; }
-      #hud-credits { left: max(14px, env(safe-area-inset-left)); bottom: 50px; font-size: 13px; font-weight: 700;
+      #hud-credits { left: max(14px, var(--sl)); bottom: calc(max(12px, var(--sb)) + 38px); font-size: 13px; font-weight: 700;
                      letter-spacing: .08em; color: #7ee0a1; font-variant-numeric: tabular-nums; }
-      #hud-ammo { right: max(14px, env(safe-area-inset-right)); bottom: 12px; font-size: 20px; font-weight: 700; }
-      #hud-feed { top: 56px; right: max(10px, env(safe-area-inset-right)); font-size: 12px;
+      #hud-ammo { right: max(14px, var(--sr)); bottom: max(12px, var(--sb)); font-size: 20px; font-weight: 700; }
+      #hud-feed { top: calc(max(8px, var(--st)) + 50px); right: max(10px, var(--sr)); font-size: 12px;
                   display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
       #hud-feed div { background: #0008; padding: 2px 8px; border-radius: 4px; }
       #hud-center { top: 50%; left: 50%; transform: translate(-50%, -140%); text-align: center;
@@ -53,12 +61,12 @@
       .btn { position: absolute; border-radius: 50%; display: flex; align-items: center;
              justify-content: center; font-weight: 800; font-size: 13px; color: #fff;
              background: #ffffff22; border: 2px solid #ffffff55; touch-action: none; }
-      #btn-action { width: 76px; height: 76px; right: calc(max(24px, env(safe-area-inset-right)) + 150px);
-                    bottom: 26px; background: #ffb42a55; border-color: #ffd24aaa; display: none; }
+      #btn-action { width: 76px; height: 76px; right: calc(max(24px, var(--sr)) + 150px);
+                    bottom: calc(max(12px, var(--sb)) + 14px); background: #ffb42a55; border-color: #ffd24aaa; display: none; }
       #btn-action.active { background: #ffb42aaa; }
-      #btn-reload { width: 50px; height: 50px; right: max(20px, env(safe-area-inset-right)); bottom: 48px; }
+      #btn-reload { width: 52px; height: 52px; right: max(20px, var(--sr)); bottom: calc(max(12px, var(--sb)) + 36px); }
       /* Habilidades: Q (assinatura), E, C (compradas) e X (ultimate) */
-      #hud-abilities { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: 168px; display: none;
+      #hud-abilities { position: absolute; right: max(14px, var(--sr)); bottom: calc(max(12px, var(--sb)) + 156px); display: none;
                        gap: 6px; pointer-events: auto; touch-action: none; z-index: 3; }
       #hud-abilities .ab { width: 62px; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center;
                            background: #0b0d10cc; border: 1px solid #ffffff33; border-radius: 8px; text-align: center; opacity: .55; cursor: pointer; }
@@ -67,9 +75,11 @@
       #hud-abilities .ab.eq { background: #1d4f55; border: 2px solid #9ff7f1; box-shadow: 0 0 12px #3fd0c9aa; transform: translateY(-4px); }
       #hud-abilities .key { font-size: 13px; font-weight: 800; color: #3fd0c9; }
       #hud-abilities .ult .key { color: #f26a21; }
-      #hud-abilities b { font-size: 8px; letter-spacing: .03em; text-transform: uppercase; line-height: 1.1; margin-top: 2px;
-                         max-width: 58px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-      #hud-abilities i { font-style: normal; font-size: 9px; color: #9aa3af; font-variant-numeric: tabular-nums; }
+      /* Nome em até 2 linhas (legível no celular) em vez de cortar em 1. */
+      #hud-abilities b { font-size: 9px; letter-spacing: .02em; text-transform: uppercase; line-height: 1.1; margin-top: 1px;
+                         max-width: 58px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+                         word-break: break-word; }
+      #hud-abilities i { font-style: normal; font-size: 10px; color: #9aa3af; font-variant-numeric: tabular-nums; }
       #hud-abilities .ab.on i { color: #eef1f4; }
       #hud-blind { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; }
       /* Números de dano (Estande de Treino) */
@@ -83,14 +93,14 @@
 
       /* Soltar a bomba (só para quem está com ela) */
       #btn-drop { height: 40px; padding: 0 12px; border-radius: 8px; display: none; font-size: 11px; letter-spacing: .12em;
-                  right: calc(max(20px, env(safe-area-inset-right)) + 62px); bottom: 118px; background: #c0392bcc; border-color: #ff7a6a; }
+                  right: calc(max(20px, var(--sr)) + 62px); bottom: calc(max(12px, var(--sb)) + 106px); background: #c0392bcc; border-color: #ff7a6a; }
 
       /* Minimapa (canto de cima, à esquerda) e botão ANDAR (passos sem som) */
-      #hud-minimap { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left));
-                     width: 160px; height: 160px; border-radius: 50%; border: 2px solid #ffffff38;
+      #hud-minimap { position: absolute; top: max(8px, var(--st)); left: max(10px, var(--sl));
+                     width: var(--mini); height: var(--mini); border-radius: 50%; border: 2px solid #ffffff38;
                      box-shadow: 0 4px 14px #0008;
                      pointer-events: none; }
-      #btn-walk { height: 38px; padding: 0 12px; border-radius: 19px; left: max(14px, env(safe-area-inset-left)); bottom: 84px;
+      #btn-walk { height: 40px; padding: 0 14px; border-radius: 20px; left: max(14px, var(--sl)); bottom: calc(max(12px, var(--sb)) + 72px);
                   font-size: 11px; font-weight: 700; letter-spacing: .14em; gap: 6px; background: #0008; border-color: #ffffff44; }
       #btn-walk.on { background: #3fd0c9cc; border-color: #9ff7f1; color: #0b0d10; }
       #btn-walk svg { flex: none; }
@@ -103,8 +113,8 @@
       .stick.aim div { background: #ff6a5a88; }
 
       /* Placar de abates (K/D/A e pontos de combate) */
-      #btn-score { width: 42px; height: 42px; border-radius: 10px; top: max(8px, env(safe-area-inset-top));
-                   right: calc(max(10px, env(safe-area-inset-right)) + 54px); background: #0008; border-color: #ffffff44; }
+      #btn-score { width: 44px; height: 44px; border-radius: 10px; top: max(8px, var(--st));
+                   right: calc(max(10px, var(--sr)) + 54px); background: #0008; border-color: #ffffff44; }
       #btn-score[aria-expanded="true"] { background: #f26a21cc; border-color: #f26a21; }
       #hud-score { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
                    background: #0009; pointer-events: auto; z-index: 5; touch-action: none; }
@@ -130,8 +140,8 @@
       .ag-ferrolho { border-color: #f26a21; color: #f26a21; }
 
       /* Loja (fase de compra) */
-      #btn-shop { height: 42px; padding: 0 12px; border-radius: 10px; top: max(8px, env(safe-area-inset-top));
-                  right: calc(max(10px, env(safe-area-inset-right)) + 104px); background: #f26a21cc; border-color: #f26a21;
+      #btn-shop { height: 44px; padding: 0 14px; border-radius: 10px; top: max(8px, var(--st));
+                  right: calc(max(10px, var(--sr)) + 106px); background: #f26a21cc; border-color: #f26a21;
                   font-size: 12px; letter-spacing: .14em; gap: 6px; display: none; }
       #btn-shop[aria-expanded="true"] { background: #f26a21; }
       #hud-shop { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
@@ -154,6 +164,33 @@
       #hud-shop .it.own i { color: #3fd0c9; font-size: 10px; letter-spacing: .12em; }
       #hud-shop .it.poor { opacity: .38; }
       #hud-shop .hint { margin: 2px 0 0; font-size: 10px; color: #6e7886; text-align: center; }
+      /* Painéis rolam na vertical se não couberem (a compra é no toque, sem arrastar). */
+      #hud-shop .panel, #hud-score .panel { touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+
+      /* Celular deitado (tela baixa): minimapa menor, topo mais enxuto e
+         loja/placar compactos para caber sem rolar em ~360 px de altura. */
+      @media (max-height: 430px) {
+        :root { --mini: 118px; }
+        #hud-timer { font-size: 18px; min-width: 56px; padding: 1px 8px; }
+        .alive span { width: 8px; height: 13px; }
+        #hud-objective { top: calc(max(8px, var(--st)) + var(--bar) + 30px); font-size: 11px; padding: 1px 8px; }
+        #hud-feed { font-size: 11px; }
+        #hud-banner { font-size: 22px; }
+        #hud-hp .v { height: 28px; font-size: 16px; padding: 0 8px; }
+        #hud-hp .wp svg { width: 44px; height: 18px; }
+        #hud-ammo { font-size: 18px; }
+        #hud-shop .panel { max-height: 96vh; padding: 6px 10px 4px; }
+        #hud-shop header { margin-bottom: 4px; }
+        #hud-shop h2 { font-size: 14px; }
+        #hud-shop .x { width: 40px; height: 40px; }
+        #hud-shop .cats { gap: 6px; }
+        #hud-shop .it { padding: 3px 5px; margin-bottom: 4px; }
+        #hud-shop .it .th { height: 24px; }
+        #hud-shop .hint { display: none; }
+        #hud-score .panel { max-height: 96vh; padding: 6px 12px 8px; }
+        #hud-score h3 { margin: 4px 0 0; }
+        #hud-score td { padding: 2px 6px; }
+      }
     </style>
   </head>
   <body>

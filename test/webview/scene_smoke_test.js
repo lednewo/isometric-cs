@@ -19,7 +19,9 @@ function fakeElement() {
     innerHTML: '',
     childNodes: [],
     classList: { toggle() {} },
-    addEventListener() {},
+    listeners: {},
+    addEventListener(type, fn) { (el.listeners[type] = el.listeners[type] || []).push(fn); },
+    fire(type, ev) { for (const fn of el.listeners[type] || []) fn({ preventDefault() {}, stopPropagation() {}, ...ev }); },
     setAttribute(k, v) { el.attrs = Object.assign(el.attrs || {}, { [k]: String(v) }); },
     setPointerCapture() {},
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }),
@@ -65,8 +67,10 @@ function loadScene(options = {}) {
   let now = 0;
   const elements = {};
   const ctx2d = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } });
+  const rootStyle = {};
   const document = {
     hidden: false,
+    documentElement: { style: { setProperty: (k, v) => { rootStyle[k] = v; } } },
     getElementById: (id) => {
       if (!elements[id]) {
         elements[id] = fakeElement();
@@ -121,6 +125,7 @@ function loadScene(options = {}) {
   vm.runInContext(fs.readFileSync(path.join(root, 'game.js'), 'utf8'), context);
   return {
     sent,
+    rootStyle,
     run: (code) => vm.runInContext(code, context),
     App: context.window.App,
     pump(frames) {
@@ -138,7 +143,7 @@ function loadScene(options = {}) {
 test('cena inicia, envia ready e expõe window.App', () => {
   const s = loadScene();
   assert.deepEqual(s.sent.map((m) => m.type), ['ready']);
-  assert.deepEqual(Object.keys(s.App).sort(), ['pause', 'resume', 'setLabels', 'startRound', 'startTraining']);
+  assert.deepEqual(Object.keys(s.App).sort(), ['pause', 'resume', 'setInsets', 'setLabels', 'startRound', 'startTraining']);
 });
 
 test('um round com bots termina com exatamente um roundEnded', () => {
@@ -688,5 +693,50 @@ test('bomba plantada: bipe acelera, LED acende e visor mostra o tempo', () => {
   s.run(`round.bomb.state = 'defused'; syncBomb(1 / 60, round.bomb);`);
   assert.match(s.run('bombFx.text'), /- - -/);
   s.pump(5);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('setInsets: áreas seguras viram variáveis CSS e payload inválido é ignorado', () => {
+  const s = loadScene();
+  s.App.setInsets({ top: 24, right: 0, bottom: 12.4, left: 44, bar: 32, extra: 'x' });
+  assert.deepEqual(s.rootStyle, {
+    '--inset-top': '24px', '--inset-right': '0px', '--inset-bottom': '12px', '--inset-left': '44px', '--inset-bar': '32px',
+  });
+  s.App.setInsets({ top: 'muito', left: -5, right: 9999, bottom: NaN });
+  assert.equal(s.rootStyle['--inset-top'], '24px', 'texto é ignorado');
+  assert.equal(s.rootStyle['--inset-left'], '0px', 'negativo vira 0');
+  assert.equal(s.rootStyle['--inset-right'], '200px', 'limitado a 200');
+  assert.equal(s.rootStyle['--inset-bottom'], '12px', 'NaN é ignorado');
+  s.App.setInsets(null);
+  s.App.setInsets('x');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('loja e placar: toque (click) compra e fecha; arrastar (pointerdown) não', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(2);
+  assert.equal(s.run('shopOpen'), true);
+  const credits = () => s.run("matchStats['ally:0'].credits");
+  const before = credits();
+  s.run(`(() => {
+    const item = { dataset: { item: 'lightarmor' } };
+    const target = { closest: () => item };
+    const shop = document.getElementById('hud-shop');
+    shop.fire('pointerdown', { target }); // começo de um arrasto para rolar
+    globalThis.__afterDrag = matchStats['ally:0'].credits;
+    shop.fire('click', { target });       // toque de verdade
+  })()`);
+  assert.equal(s.run('__afterDrag'), before, 'pointerdown não compra');
+  assert.equal(credits(), before - 500, 'click compra o colete leve');
+  // Toque fora do painel fecha a loja.
+  s.run("document.getElementById('hud-shop').fire('click', { target: { closest: () => null } })");
+  assert.equal(s.run('shopOpen'), false);
+  // Placar: abrir, arrastar não fecha, tocar fecha.
+  s.run('setScoreboard(true)');
+  s.run("document.getElementById('hud-score').fire('pointerdown', {})");
+  assert.equal(s.run('scoreOpen'), true);
+  s.run("document.getElementById('hud-score').fire('click', {})");
+  assert.equal(s.run('scoreOpen'), false);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

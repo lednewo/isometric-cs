@@ -5,9 +5,14 @@ import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Placar compacto exibido sobre a cena (não recebe toque).
+/// Placar compacto exibido sobre a cena (não recebe toque), no topo, no
+/// meio. Altura fixa ([height]): o HUD do JS desce o cronômetro por ela
+/// (`bar` do `setInsets`).
 class MatchScoreBar extends StatelessWidget {
   const MatchScoreBar({required this.progress, super.key});
+
+  /// Altura do placar em px lógicos (o JS recebe em `setInsets.bar`).
+  static const double height = 28;
 
   static const Color attackColor = Color(0xFFF0A040);
   static const Color defenseColor = Color(0xFF4AA8FF);
@@ -21,50 +26,54 @@ class MatchScoreBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final side = progress.playerSide;
-    final style = AppTextStyles.labelLarge.copyWith(color: Colors.white);
+    final style = AppTextStyles.labelLarge.copyWith(
+      color: Colors.white,
+      fontSize: 15,
+      height: 1,
+    );
     return IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.xs,
+      child: SizedBox(
+        height: height,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(10),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${l10n.matchScoreYou} ${progress.playerScore}',
-                style: style.copyWith(color: colorFor(side)),
-              ),
-              Text('  :  ', style: style),
-              Text(
-                '${progress.enemyScore} ${l10n.matchScoreEnemy}',
-                style: style.copyWith(color: colorFor(side.opposite)),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Text(
-                progress.isOvertime
-                    ? '${l10n.matchRoundLabel(progress.currentRound)} · '
-                          '${l10n.matchOvertimeLabel}'
-                    : l10n.matchRoundLabel(progress.currentRound),
-                style: AppTextStyles.labelSmall.copyWith(
-                  color: Colors.white70,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${l10n.matchScoreYou} ${progress.playerScore}',
+                  style: style.copyWith(color: colorFor(side)),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Text(
-                side == TeamSide.attack
-                    ? l10n.matchSideAttack
-                    : l10n.matchSideDefense,
-                style: AppTextStyles.labelSmall.copyWith(
-                  color: colorFor(side),
+                Text('  :  ', style: style),
+                Text(
+                  '${progress.enemyScore} ${l10n.matchScoreEnemy}',
+                  style: style.copyWith(color: colorFor(side.opposite)),
                 ),
-              ),
-            ],
+                const SizedBox(width: AppSpacing.md),
+                Text(
+                  progress.isOvertime
+                      ? '${l10n.matchRoundLabel(progress.currentRound)} · '
+                            '${l10n.matchOvertimeLabel}'
+                      : l10n.matchRoundLabel(progress.currentRound),
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: Colors.white70,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  side == TeamSide.attack
+                      ? l10n.matchSideAttack
+                      : l10n.matchSideDefense,
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: colorFor(side),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

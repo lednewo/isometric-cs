@@ -1,3 +1,4 @@
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/game_map.dart';
@@ -89,5 +90,18 @@ void main() {
   test('reload delega ao controller', () async {
     await gateway.reload();
     verify(() => controller.reload()).called(1);
+  });
+
+  test('setInsets envia as áreas seguras e a faixa do topo', () async {
+    await gateway.setInsets(
+      const EdgeInsets.only(left: 40.4, top: 24, right: 0, bottom: 12),
+      bar: 32,
+    );
+    verify(
+      () => controller.runJavaScript(
+        'window.App?.setInsets({"top":24.0,"right":0.0,"bottom":12.0,'
+        '"left":40.0,"bar":32.0});',
+      ),
+    ).called(1);
   });
 }

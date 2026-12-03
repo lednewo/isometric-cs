@@ -284,6 +284,37 @@ button:focus-visible{outline:2px solid #3FD0C9;outline-offset:3px}
 .mp[aria-pressed="true"]{border-color:#F26A21;background:#1E1712;transform:translateY(-6px)}
 .mp[aria-pressed="true"] em{display:block}
 .maps .lock{z-index:2}
+/* Celular (palco em escala < 0,75, ~0,5 num aparelho deitado): os textos
+   pequenos crescem para não ficarem abaixo de ~10 px na tela. */
+#stage.small .team p{font-size:20px}
+#stage.small .team li{width:86px;height:86px}
+#stage.small .team li svg{width:46px;height:46px}
+#stage.small .team li b{font-size:15px;letter-spacing:.08em}
+#stage.small .top p{font-size:20px}
+#stage.small .timer b{font-size:40px}
+#stage.small .cls{font-size:20px}
+#stage.small .cls svg{width:28px;height:28px}
+#stage.small .name{font-size:92px}
+#stage.small .bio{font-size:22px;line-height:1.4;max-width:530px;min-height:0}
+#stage.small .abs{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+#stage.small .ab{min-height:110px;padding:10px 6px}
+#stage.small .ab svg{width:38px;height:38px}
+#stage.small .ab span{font-size:17px}
+#stage.small .ab small{font-size:15px}
+#stage.small .desc{padding:10px 14px;min-height:0}
+#stage.small .desc h3{font-size:23px}
+#stage.small .desc p{font-size:20px;line-height:1.35}
+#stage.small .panel{width:540px}
+#stage.small .placeholder p{font-size:20px}
+#stage.small .ag b{font-size:17px;letter-spacing:.08em}
+#stage.small .ag em{font-size:15px}
+#stage.small .lock{font-size:28px;height:72px}
+#stage.small .again{font-size:18px;padding:12px 16px}
+#stage.small .maps h2{font-size:40px}
+#stage.small .maps h2 small{font-size:20px}
+#stage.small .mp b{font-size:34px}
+#stage.small .mp i{font-size:22px}
+#stage.small .mp em{font-size:16px}
 </style>
 </head>
 <body>
@@ -652,8 +683,14 @@ function motes(){
 }
 function fit(){
   const s = Math.min(innerWidth/1280, innerHeight/720);
-  const t = `translate(${(innerWidth-1280*s)/2}px,${(innerHeight-720*s)/2}px) scale(${s})`;
+  // Celular deitado (mais largo que 16:9): o palco estica na largura em vez
+  // de deixar faixas pretas; o que é ancorado à direita vai para a borda.
+  const w = Math.max(1280, Math.floor(innerWidth / s));
+  stage.style.width = w + 'px';
+  const t = `translate(${(innerWidth-w*s)/2}px,${(innerHeight-720*s)/2}px) scale(${s})`;
   stage.style.setProperty('--fit', t); stage.style.transform = t;
+  // Palco bem reduzido (celular): textos maiores para continuarem legíveis.
+  stage.classList.toggle('small', s < 0.75);
 }
 $('lock').onclick = lockIn; $('again').onclick = reset; $('mapGo').onclick = confirmMap;
 addEventListener('resize', fit);

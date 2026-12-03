@@ -56,6 +56,7 @@ class _MatchViewState extends State<MatchView> {
   // Espelhos: o que a página JÁ recebeu. Zerados a cada `ready`.
   int? _sentRoundId;
   bool _scenePaused = false;
+  EdgeInsets? _sentInsets;
 
   @override
   void initState() {
@@ -65,15 +66,28 @@ class _MatchViewState extends State<MatchView> {
     _gateway = MatchWebGateway(_web);
     _lifecycle = AppLifecycleListener(onInactive: _cubit.pause);
     unawaited(
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]),
-    );
-    unawaited(
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
     );
     unawaited(_configureAndLoad());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncInsets(); // girou o aparelho / mudou o recorte: o HUD do JS acompanha
+  }
+
+  /// Áreas seguras + faixa do placar (no topo, no meio) para o HUD do JS.
+  void _syncInsets() {
+    final padding = MediaQuery.paddingOf(context);
+    if (_cubit.state.webStatus != MatchWebStatus.ready) return;
+    if (padding == _sentInsets) return;
+    _sentInsets = padding;
+    unawaited(
+      _guard(
+        _gateway.setInsets(padding, bar: MatchScoreBar.height + AppSpacing.xs),
+      ),
+    );
   }
 
   Future<void> _configureAndLoad() async {
@@ -114,8 +128,10 @@ class _MatchViewState extends State<MatchView> {
         // Página nova = cena sem round: zera os espelhos.
         _sentRoundId = null;
         _scenePaused = false;
+        _sentInsets = null;
         unawaited(_guard(_gateway.setLabels(hudLabels(context.l10n))));
         _cubit.setWebReady();
+        _syncInsets();
       case 'roundEnded':
         _cubit.onRoundEnded(
           roundId: payload['roundId'],
@@ -204,11 +220,16 @@ class _MatchViewState extends State<MatchView> {
                 SafeArea(
                   child: Stack(
                     children: [
+                      // No topo, no meio (o canto esquerdo é do minimapa);
+                      // o JS desce o cronômetro pela altura do placar.
                       if (inRound)
                         Positioned(
                           top: AppSpacing.sm,
-                          left: AppSpacing.sm,
-                          child: MatchScoreBar(progress: state.progress),
+                          left: 0,
+                          right: 0,
+                          child: Center(
+                            child: MatchScoreBar(progress: state.progress),
+                          ),
                         ),
                       if (state.phase == MatchPhase.playing)
                         Positioned(
@@ -259,7 +280,6 @@ class _MatchViewState extends State<MatchView> {
   @override
   void dispose() {
     _lifecycle.dispose();
-    unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     unawaited(_cubit.close());
     super.dispose();
