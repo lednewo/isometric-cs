@@ -581,7 +581,7 @@ test('escalação fixa na partida: mesmo nome e agente em todos os rounds e lado
   assert.equal(first['ally:0'].endsWith('/nevoa'), true);
 });
 
-test('economia: começa com 1000, +1200 vitória, +800 derrota, +200 abate, +50 assistência, acumula', () => {
+test('economia: começa com 1000, +1500 vitória, +1200 derrota, +200 abate, +50 assistência, +50 por morrer, acumula', () => {
   const stats = {};
   // Round 1: ataque vence; o jogador faz 1 abate e o a1 dá a assistência.
   let round = liveRound('attack');
@@ -598,23 +598,23 @@ test('economia: começa com 1000, +1200 vitória, +800 derrota, +200 abate, +50 
   g.endRound(round, 'attack', 'elimination');
   g.awardRound(stats, round);
   g.awardRound(stats, round); // segunda chamada não paga de novo
-  assert.equal(row(p).credits, 1000 + 200 + 1200);
-  assert.equal(row(a1).credits, 1000 + 50 + 1200);
-  assert.equal(row(d1).credits, 1000 + 800);
-  assert.equal(row(p).lastGain, 1400);
+  assert.equal(row(p).credits, 1000 + 200 + 1500);
+  assert.equal(row(a1).credits, 1000 + 50 + 1500);
+  assert.equal(row(d1).credits, 1000 + 50 + 1200, 'morreu: +50');
+  assert.equal(row(p).lastGain, 1700);
 
   // Round 2 (mesma partida): acumula; agora o ataque perde.
   g.startRoundEconomy(stats);
-  assert.equal(row(p).shownGain, 1400);
+  assert.equal(row(p).shownGain, 1700);
   assert.equal(row(p).lastGain, 0);
   round = g.createRound(world, { id: 8, playerSide: 'attack', rng: seeded(3) });
   g.ensureStats(stats, round);
   g.endRound(round, 'defense', 'time');
   g.awardRound(stats, round);
   const me = round.agents.find((a) => a.isPlayer);
-  assert.equal(stats[me.squad + ':' + me.slot].credits, 2400 + 800);
-  // Defensores do round 1 venceram este: 1800 + 1200.
-  assert.equal(stats['enemy:0'].credits, 1000 + 800 + 1200);
+  assert.equal(stats[me.squad + ':' + me.slot].credits, 2700 + 1200);
+  // Defensores do round 1 venceram este: 2250 + 1500.
+  assert.equal(stats['enemy:0'].credits, 1000 + 50 + 1200 + 1500);
 });
 
 function freezeRound(opts = {}) {

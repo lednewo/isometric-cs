@@ -76,9 +76,10 @@ const CONFIG = Object.freeze({
   deathScore: -20,
   // Economia (créditos de cada jogador; somam de um round para o outro).
   startCredits: 1000,
-  winCredits: 1200,
-  lossCredits: 800,
+  winCredits: 1500,
+  lossCredits: 1200,
   killCredits: 200,
+  deathCredits: 50, // quem morre no round ganha um pouco
   assistCredits: 50,
   // Rounds por metade (igual a MatchProgress.roundsPerHalf no Flutter). Na
   // troca de lado a economia recomeça; no desempate (depois do 6x6, round
@@ -1987,13 +1988,16 @@ function ensureStats(stats, round) {
 
 /**
  * Soma um evento `kill` do round: +100 abate, +25 assistência, -20 morte nos
- * pontos de combate, e +200 por abate, +50 por assistência nos créditos.
+ * pontos de combate, e +200 por abate, +50 por assistência e +50 por
+ * morrer nos créditos.
  */
 function recordKill(stats, round, ev) {
   const row = (id) => stats[statKey(round.agents[id])];
   const victim = row(ev.victimId);
   victim.d += 1;
   victim.score += CONFIG.deathScore;
+  victim.credits += CONFIG.deathCredits;
+  victim.lastGain += CONFIG.deathCredits;
   if (ev.killerId != null) {
     const killer = row(ev.killerId);
     killer.k += 1;
@@ -2011,7 +2015,7 @@ function recordKill(stats, round, ev) {
 }
 
 /**
- * Fim do round: +1200 para quem venceu, +800 para quem perdeu (vivo ou
+ * Fim do round: +1500 para quem venceu, +1200 para quem perdeu (vivo ou
  * morto). Chamar uma vez por round. `lastGain` guarda o total ganho no round
  * (abates + assistências + resultado) para o HUD mostrar no round seguinte.
  */

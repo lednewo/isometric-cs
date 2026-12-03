@@ -482,12 +482,12 @@ test('HUD mostra os créditos do jogador e o placar mostra os do seu time', () =
   s.pump(3);
   s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 2 });
   s.pump(3);
-  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 2200  +1200');
+  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 2500  +1500');
   s.run('setScoreboard(true)');
   const html = s.run("document.getElementById('hud-score').innerHTML");
   // Seu time mostra créditos (os bots já gastaram parte na compra); o adversário não.
   assert.equal((html.match(/<td class="cr">\d+<\/td>/g) || []).length, 5);
-  assert.match(html, /<tr class="me">[\s\S]*?<td class="cr">2200<\/td>/);
+  assert.match(html, /<tr class="me">[\s\S]*?<td class="cr">2500<\/td>/);
   assert.equal((html.match(/<td class="cr">—<\/td>/g) || []).length, 5);
 });
 
