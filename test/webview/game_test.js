@@ -24,7 +24,7 @@ vm.runInNewContext(
     ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS,' +
     ' economyFor, resetEconomy,' +
     ' KITS, useAbility, updateAbilities, tryFire,' +
-    ' buildTrainingRows, createTrainingRound, MAPS, MAP_IDS, SITE_TILES, usePortals };',
+    ' buildTrainingRows, createTrainingRound, MAPS, MAP_IDS, SITE_TILES, usePortals, bombBeepInterval };',
   sandbox,
 );
 const g = sandbox.g;
@@ -1200,4 +1200,16 @@ test('Refinaria: dá para plantar no site C', () => {
   me.hasBomb = true;
   Object.assign(round.bomb, { state: 'carried', carrierId: me.id, x: me.x, y: me.y });
   assert.equal(g.actionFor(w, round, me), 'plant');
+});
+
+test('bipe da bomba fica mais rápido conforme o tempo acaba', () => {
+  const { bombTime, bombBeepSlow, bombBeepFast } = g.CONFIG;
+  assert.ok(Math.abs(g.bombBeepInterval(bombTime) - bombBeepSlow) < 1e-9);
+  assert.ok(Math.abs(g.bombBeepInterval(0) - bombBeepFast) < 1e-9);
+  let prev = Infinity;
+  for (let t = bombTime; t >= 0; t -= 2.5) {
+    const i = g.bombBeepInterval(t);
+    assert.ok(i < prev, `intervalo cai com o tempo (t=${t})`);
+    prev = i;
+  }
 });

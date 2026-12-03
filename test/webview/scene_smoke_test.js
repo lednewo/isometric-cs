@@ -656,3 +656,37 @@ test('portal: efeito e som quando alguém passa', () => {
   assert.ok(log.played.length >= 1);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
+
+test('bomba plantada: bipe acelera, LED acende e visor mostra o tempo', () => {
+  const log = { played: [], gains: [], muffled: 0 };
+  const s = loadScene({ audio: log });
+  s.App.startRound({ roundId: 1, playerSide: 'defense', matchRound: 1 });
+  s.run('unlockAudio()');
+  // 4 s de jogo a partir de `timer` (só a cena anda); conta os bipes tocados.
+  const beeps = (timer) => s.run(`(() => {
+    const me = round.agents.find((a) => a.isPlayer);
+    round.bomb.state = 'planted';
+    round.bomb.x = me.x + 1; round.bomb.y = me.y;
+    round.bomb.timer = ${timer};
+    bombFx.round = null;
+    for (let i = 0; i < 240; i++) {
+      round.bomb.timer = Math.max(0.01, round.bomb.timer - 1 / 60);
+      syncBomb(1 / 60, round.bomb);
+    }
+    return { visible: bombMesh.visible, text: bombFx.text };
+  })()`);
+  let n0 = log.played.length;
+  const slow = beeps(39);
+  slow.n = log.played.length - n0;
+  n0 = log.played.length;
+  const fast = beeps(5);
+  fast.n = log.played.length - n0;
+  assert.ok(slow.visible);
+  assert.ok(slow.n >= 3 && slow.n <= 6, `perto do início ~1 bipe/s (${slow.n})`);
+  assert.ok(fast.n > slow.n * 2, `perto do fim bem mais rápido (${fast.n} vs ${slow.n})`);
+  assert.match(fast.text, /^[0-9]\.[0-9]/);
+  s.run(`round.bomb.state = 'defused'; syncBomb(1 / 60, round.bomb);`);
+  assert.match(s.run('bombFx.text'), /- - -/);
+  s.pump(5);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
