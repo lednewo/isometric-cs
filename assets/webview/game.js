@@ -2723,7 +2723,7 @@ const AUDIO = Object.freeze({
   stepVariants: 4,
   // Bipe da bomba plantada: ouvido longe, abafado atrás de parede, e o
   // tom sobe um pouco (`beepPitchRise`) conforme o tempo acaba.
-  beepVolume: 0.5,
+  beepVolume: 0.3,
   beepRange: 40,
   beepFalloff: 0.9,
   beepPitchRise: 0.15,
