@@ -2088,6 +2088,7 @@ function resetEconomy(stats) {
     row.armor = 0;
     row.e = 0;
     row.c = 0;
+    row.ult = 0; // virou de lado: os pontos de ultimate zeram
   }
 }
 

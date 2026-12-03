@@ -833,9 +833,12 @@ test('economia: recomeça na troca de lado e fica infinita no desempate', () => 
   assert.deepEqual({ ...g.economyFor(20) }, { reset: false, infinite: true });
 
   const { round, stats, row } = freezeRound();
-  Object.assign(row, { credits: 6400, weapon: 'tempest', armor: 80, k: 9, d: 2, a: 3, score: 935 });
+  Object.assign(row, { credits: 6400, weapon: 'tempest', armor: 80, k: 9, d: 2, a: 3, score: 935, ult: 4 });
   g.resetEconomy(stats);
   assert.deepEqual([row.credits, row.weapon, row.armor], [1000, 'sparrow', 0]);
+  assert.equal(row.ult, 0, 'pontos de ultimate zeram na troca de lado');
+  const next = g.createRound(world, { id: 7, playerSide: 'defense', rng: seeded(5), loadouts: g.loadoutsFrom(stats) });
+  assert.equal(next.agents.find((a) => a.isPlayer).ult, 0);
   assert.deepEqual([row.k, row.d, row.a, row.score], [9, 2, 3, 935], 'placar de abates continua');
   assert.ok(round);
 });
