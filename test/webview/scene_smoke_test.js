@@ -790,24 +790,37 @@ test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contage
   const out = s.run(`(() => {
     const me = round.agents.find((a) => a.isPlayer);
     me.ab.e = 1; me.ab.c = 1; me.ult = 5;
+    // Segurando a ultimate: prévia da área em volta (e no minimap).
+    me.equipped = 'x';
+    syncScene(0.016); drawMinimap(1e9);
+    const preview = !!peacePreview && peacePreview.visible;
+    me.equipped = null;
     useAbility(world, round, me, 'e', Math.random);
     useAbility(world, round, me, 'c', Math.random);
     useAbility(world, round, me, 'x', Math.random);
-    drainEvents(); syncScene(0.016);
+    drainEvents(); syncScene(0.016); drawMinimap(2e9);
+    const previewOff = !peacePreview.visible;
     const wall = round.devices.find((d) => d.kind === 'wall');
     const wm = wall && deviceMeshes.get(wall.id);
     const pk = round.devices.find((d) => d.kind === 'peacekeeper');
     const label = peaceLabels.get(pk.id);
+    const dome = peaceDomes.get(pk.id);
+    const domeOk = !!dome && dome.parent === scene && dome.userData.r === FERROLHO.peaceR;
     // Contagem chega a zero: paralisa quem estiver perto.
     const foe = round.agents.find((a) => a.team !== me.team);
     foe.x = pk.x + 3; foe.y = pk.y; foe.alive = true;
     pk.fireAt = round.elapsed;
     stepRound(world, round, 0.016, {}, Math.random); drainEvents(); syncScene(0.016);
     return { scaleY: wm ? wm.userData.blocks.scale.y : -1, label: label && label.textContent,
+      preview, previewOff, domeOk, domeGone: peaceDomes.size === 0,
       detained: foe.detainedUntil > round.elapsed, rings: pacifyRings.length, banner: hud.banner ? hud.banner.textContent : '' };
   })()`);
   assert.ok(out.scaleY >= 0 && out.scaleY < 0.5, 'a parede começa baixa: ' + out.scaleY);
   assert.equal(out.label, '10');
+  assert.equal(out.preview, true, 'prévia da área enquanto segura a ultimate');
+  assert.equal(out.previewOff, true);
+  assert.equal(out.domeOk, true, 'cúpula holográfica durante a contagem');
+  assert.equal(out.domeGone, true, 'cúpula some quando dispara');
   assert.equal(out.detained, true);
   assert.equal(out.rings, 1);
   // Jogador paralisado: borda de choque na tela.

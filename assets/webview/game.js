@@ -4095,6 +4095,48 @@ function makeZoneMesh(z) {
   return g;
 }
 
+// Pacificador: cúpula holográfica do tamanho da área (13 m). Todo mundo vê
+// durante a contagem, através de paredes, para o inimigo saber a margem.
+const peaceDomes = new Map(); // id do Pacificador → cúpula
+function makePeaceDome(r, color, preview) {
+  const g = new THREE.Group();
+  const fill = new THREE.Mesh(new THREE.SphereGeometry(r, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: preview ? 0.04 : 0.08, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+  fill.userData.ownMat = true;
+  const grid = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: preview ? 0.18 : 0.3, depthWrite: false, blending: THREE.AdditiveBlending }));
+  grid.userData.ownMat = true;
+  const edge = new THREE.Mesh(new THREE.RingGeometry(r - 0.18, r, 72),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: preview ? 0.5 : 0.85, side: THREE.DoubleSide, depthWrite: false }));
+  edge.rotation.x = -Math.PI / 2;
+  edge.position.y = 0.05;
+  edge.userData.ownMat = true;
+  // Faixa de "varredura" que sobe e desce pela cúpula.
+  const scan = new THREE.Mesh(new THREE.TorusGeometry(r, 0.06, 4, 72),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: preview ? 0.25 : 0.55, depthWrite: false }));
+  scan.rotation.x = Math.PI / 2;
+  scan.userData.ownMat = true;
+  g.add(fill, grid, edge, scan);
+  g.userData = { fill, grid, edge, scan, r };
+  // Achatada (a câmera é de cima): a margem no chão é o que importa, e uma
+  // cúpula de 13 m de altura cobriria a tela toda.
+  g.scale.y = 0.4;
+  g.renderOrder = 5;
+  return g;
+}
+function animatePeaceDome(d, t, left) {
+  // Pisca mais rápido perto do fim da contagem.
+  const speed = 2 + Math.max(0, 10 - left) * 0.9;
+  const pulse = 0.75 + 0.25 * Math.sin(t * speed);
+  d.userData.grid.material.opacity = 0.3 * pulse;
+  d.userData.edge.material.opacity = 0.6 + 0.35 * pulse;
+  d.userData.grid.rotation.y = t * 0.15;
+  const k = (t * 0.45) % 1; // altura da varredura (0 = chão, 1 = topo)
+  const ang = k * Math.PI / 2;
+  d.userData.scan.position.y = Math.sin(ang) * d.userData.r;
+  d.userData.scan.scale.setScalar(Math.max(0.05, Math.cos(ang)));
+}
+
 function makeDeviceMesh(dv) {
   if (dv.kind === 'turret' && AgentModels && AgentModels.trabuco) {
     const m = AgentModels.trabuco();
@@ -4281,12 +4323,23 @@ function syncAbilityScene(dt) {
       m.position.set(dv.x, 0, dv.y);
       m.visible = visibleToMe(dv.x, dv.y, dv.team);
       const left = dv.fireAt - t;
+      let dome = peaceDomes.get(dv.id);
+      if (!dome) {
+        dome = makePeaceDome(dv.r, dv.team === myTeam ? 0x3fd0c9 : 0xff5a3c, false);
+        scene.add(dome);
+        peaceDomes.set(dv.id, dome);
+      }
+      dome.position.set(dv.x, 0, dv.y);
+      animatePeaceDome(dome, t, left);
       if (m.userData.ring) m.userData.ring.rotation.z = t * (2 + (10 - left) * 0.8);
       if (m.userData.tip) m.userData.tip.visible = Math.sin(t * (4 + (10 - left) * 1.5)) > 0;
     }
   }
   for (const [id, m] of deviceMeshes) {
     if (!devIds.has(id)) { scene.remove(m); if (!m.userData.sharedRoot) disposeMesh(m); deviceMeshes.delete(id); }
+  }
+  for (const [id, d] of peaceDomes) {
+    if (!devIds.has(id)) { scene.remove(d); disposeMesh(d); peaceDomes.delete(id); }
   }
   // Efeitos rápidos
   for (const f of abilityFx) {
@@ -4502,8 +4555,19 @@ function visibleToMe(x, y, team) {
 
 // Prévia de onde a Cortina Gélida vai cair (mouse, no PC).
 let placeMarker = null;
+let peacePreview = null;
+/** O Ferrolho segurando o Pacificador: a área que vai pegar, em volta dele. */
+function holdingPeacekeeper(a) {
+  return !!a && a.alive && a.equipped === 'x' && KITS[a.kind] && KITS[a.kind].x === 'peacekeeper';
+}
 function syncPlaceMarker() {
   const me = round && round.agents.find((a) => a.isPlayer);
+  if (holdingPeacekeeper(me)) {
+    if (!peacePreview) { peacePreview = makePeaceDome(FERROLHO.peaceR, 0x3fd0c9, true); scene.add(peacePreview); }
+    peacePreview.position.set(me.x, 0, me.y);
+    peacePreview.userData.scan.position.y = 0.3;
+    peacePreview.visible = true;
+  } else if (peacePreview) peacePreview.visible = false;
   const on = !!me && me.alive && !!me.equipped && !!input.mouse
     && !!abilityInfo(KITS[me.kind] && KITS[me.kind][me.equipped]).place;
   if (!on) { if (placeMarker) placeMarker.visible = false; return; }
@@ -5435,6 +5499,23 @@ function drawMinimap(now) {
   g.rotate(Math.PI / 4);
   g.translate(-focus.x * MINI.scale, -focus.y * MINI.scale);
   g.drawImage(minimapBase, 0, 0, world.width * MINI.scale, world.height * MINI.scale);
+  // Pacificador: a área enquanto o Ferrolho segura a ultimate e durante a
+  // contagem (todo mundo vê; azul-piscina é do seu time, laranja do inimigo).
+  const peaceArea = (x, y, r, ally, holding, left) => {
+    const blink = holding ? 1 : 0.6 + 0.4 * Math.sin(now / Math.max(60, left * 40));
+    const rgb = ally ? '63, 208, 201' : '255, 90, 60';
+    g.beginPath();
+    g.arc(x * MINI.scale, y * MINI.scale, r * MINI.scale, 0, Math.PI * 2);
+    g.fillStyle = `rgba(${rgb}, ${(holding ? 0.1 : 0.2) * blink})`; g.fill();
+    g.lineWidth = 1.6; g.strokeStyle = `rgba(${rgb}, ${0.95 * blink})`;
+    if (holding) g.setLineDash([4, 3]);
+    g.stroke();
+    g.setLineDash([]);
+  };
+  if (holdingPeacekeeper(player)) peaceArea(player.x, player.y, FERROLHO.peaceR, true, true, 0);
+  for (const dv of round.devices) {
+    if (dv.kind === 'peacekeeper') peaceArea(dv.x, dv.y, dv.r, dv.team === side, false, dv.fireAt - round.elapsed);
+  }
   // Passos: enquanto você faz barulho, o círculo mostra até onde se ouve.
   if (player && player.alive && player.lastStepAt != null && round.elapsed - player.lastStepAt < 0.6) {
     const fade = 1 - (round.elapsed - player.lastStepAt) / 0.6;
