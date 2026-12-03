@@ -432,7 +432,7 @@ function updateDummies(round) {
     if (round.elapsed >= d.respawnAt) {
       Object.assign(d, {
         alive: true, hp: CONFIG.hp, armor: 0, x: d.home.x, y: d.home.y, respawnAt: 0, hitBy: [],
-        blindUntil: 0, confusedUntil: 0, slowUntil: 0, markedUntil: 0, silencedUntil: 0,
+        blindUntil: 0, confusedUntil: 0, slowUntil: 0, markedUntil: 0, markedBy: null, silencedUntil: 0,
         blizDecay: 0, blizIn: false, blizLeftAt: null,
       });
       round.events.push({ type: 'dummyReset', agentId: d.id });
@@ -1385,6 +1385,7 @@ const ABILITY_FX = {
       const d = Math.hypot(e.x - a.x, e.y - a.y);
       if (d <= 14 && Math.abs(angleDiff(a.angle, Math.atan2(e.y - a.y, e.x - a.x))) < 0.55) {
         e.markedUntil = round.elapsed + 3;
+        e.markedBy = a.team;
         round.intel[a.team] = { x: e.x, y: e.y, t: round.elapsed };
       }
     }
@@ -2308,13 +2309,31 @@ function canSee(world, round, viewer, x, y, halfFov) {
   return clearSight(world, round, viewer.x, viewer.y, x, y, viewer);
 }
 
+/**
+ * Marcado pelo Pulso Revelador da equipe `team`, e só enquanto dura (3 s):
+ * para essa equipe, a Cortina e a Nevasca não escondem esse agente.
+ */
+function revealedTo(round, team, e) {
+  return e.markedUntil > round.elapsed && e.markedBy === team;
+}
+
+/** canSee de um agente: o revelado pelo Pulso aparece através da fumaça (paredes ainda tapam). */
+function canSeeAgent(world, round, viewer, e, halfFov) {
+  if (!revealedTo(round, viewer.team, e)) return canSee(world, round, viewer, e.x, e.y, halfFov);
+  const d = Math.hypot(e.x - viewer.x, e.y - viewer.y);
+  if (d > CONFIG.viewRange) return false;
+  if (halfFov != null && d > CONFIG.nearSense &&
+      Math.abs(angleDiff(viewer.angle, Math.atan2(e.y - viewer.y, e.x - viewer.x))) > halfFov) return false;
+  return lineOfSight(world, viewer.x, viewer.y, e.x, e.y);
+}
+
 function visibleEnemies(world, round, a, useFov) {
   const out = [];
   // Cego (Clarão Estático, Frente Fria): não vê ninguém.
   if (a.blindUntil > round.elapsed) return out;
   for (const e of round.agents) {
     if (!e.alive || e.team === a.team) continue;
-    if (canSee(world, round, a, e.x, e.y, useFov ? CONFIG.botFov : null)) out.push({ e, d: Math.hypot(e.x - a.x, e.y - a.y) });
+    if (canSeeAgent(world, round, a, e, useFov ? CONFIG.botFov : null)) out.push({ e, d: Math.hypot(e.x - a.x, e.y - a.y) });
   }
   out.sort((p, q) => p.d - q.d);
   return out.map((p) => p.e);
@@ -2325,8 +2344,8 @@ function visibleEnemies(world, round, a, useFov) {
  * equipe, cada um com o seu cone (usado pela névoa de guerra da cena).
  */
 function visibleToTeam(world, round, team, target) {
-  // Marcado pelo Pulso Revelador: o time inteiro vê.
-  if (target.team !== team && target.markedUntil > round.elapsed) return true;
+  // Marcado pelo Pulso Revelador: o time de quem marcou vê, só enquanto dura.
+  if (target.team !== team && revealedTo(round, team, target)) return true;
   for (const a of round.agents) {
     if (!a.alive || a.team !== team) continue;
     if (a.blindUntil > round.elapsed) continue;
@@ -2428,7 +2447,7 @@ function smokeBlocks(round, x0, y0, x1, y1) {
     if (z.kind !== 'smoke') continue;
     // Os dois dentro da mesma Cortina: se veem (só o interior é visível).
     if (Math.hypot(x0 - z.x, y0 - z.y) < z.r && Math.hypot(x1 - z.x, y1 - z.y) < z.r) continue;
-    if (segmentCircle(x0, y0, x1, y1, z.x, z.y, z.r * 0.9)) return true;
+    if (segmentCircle(x0, y0, x1, y1, z.x, z.y, z.r)) return true;
   }
   return false;
 }

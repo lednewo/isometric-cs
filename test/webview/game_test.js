@@ -23,7 +23,7 @@ vm.runInNewContext(
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
     ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS,' +
     ' economyFor, resetEconomy,' +
-    ' KITS, useAbility, updateAbilities, tryFire, speedMul, damageDevice, recastAbility, inEnemyStorm, diveSpot, ABILITY_NAMES, chargesOf,' +
+    ' KITS, useAbility, updateAbilities, tryFire, speedMul, damageDevice, recastAbility, inEnemyStorm, diveSpot, canSeeAgent, revealedTo, ABILITY_NAMES, chargesOf,' +
     ' buildTrainingRows, createTrainingRound, MAPS, MAP_IDS, SITE_TILES, usePortals, bombBeepInterval };',
   sandbox,
 );
@@ -1593,4 +1593,28 @@ test('Nevasca no Estande: boneco leva 50 na entrada, depois 10/s até 1, com os 
   assert.ok(shown.length >= 3 && shown.slice(1).every((n) => n === 10), JSON.stringify(shown));
   for (let t = 0; t < 10; t += 0.05) g.stepRound(tw, round, 0.05, {}, seeded(3));
   assert.equal(Math.round(d.hp), 1, 'nunca mata');
+});
+
+test('Pulso Revelador: marcado dentro/atrás da Cortina é visto e alvejado pelo time da Aurora só por 3 s', () => {
+  const { round, me, foe } = abilityRound('aurora');
+  round.zones.push({ id: 99, kind: 'smoke', team: foe.team, ownerId: foe.id, x: 22.5, y: 15.5, r: 1.9, until: 1e9 });
+  foe.x = 22.5; foe.y = 15.5; // dentro da Cortina
+  const mate = round.agents.find((a) => a.team === me.team && a !== me);
+  mate.x = 18.5; mate.y = 16.5; mate.angle = 0; mate.alive = true;
+  assert.equal(g.visibleToTeam(world, round, me.team, foe), false);
+  assert.equal(g.canSeeAgent(world, round, mate, foe, g.CONFIG.botFov), false);
+  me.ab.q = 1;
+  assert.equal(use(round, me, 'q'), true);
+  assert.equal(g.visibleToTeam(world, round, me.team, foe), true);
+  assert.equal(g.canSeeAgent(world, round, mate, foe, g.CONFIG.botFov), true, 'aliado vê e pode atirar');
+  // O próprio time do marcado não ganha nada com isso.
+  const foeMate = round.agents.find((a) => a.team === foe.team && a !== foe);
+  assert.equal(g.revealedTo(round, foeMate.team, foe), false);
+  for (let t = 0; t < 3.2; t += 0.05) { foe.x = 22.5; foe.y = 15.5; g.stepRound(world, round, 0.05, {}, seeded(3)); }
+  foe.x = 22.5; foe.y = 15.5;
+  assert.equal(g.visibleToTeam(world, round, me.team, foe), false, 'acabou: volta a ficar escondido');
+  assert.equal(g.canSeeAgent(world, round, mate, foe, g.CONFIG.botFov), false);
+  // Na borda de dentro da Cortina também some (a fumaça tapa o raio inteiro).
+  foe.x = 22.5 + 1.8; foe.y = 15.5;
+  assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y), false);
 });
