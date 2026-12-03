@@ -1,18 +1,28 @@
 // ════════════════════════════════════════════════════════════════════
-// Arte do mapa (tema: porto industrial). Script clássico carregado depois
-// do three.min.js e antes do game.js; expõe o global `MapArt`.
+// Arte dos mapas. Script clássico carregado depois do three.min.js e antes
+// do game.js; expõe o global `MapArt`.
+//
+// Cada mapa tem o seu tema (`THEMES`, escolhido por `world.map.id`):
+//   porto     — porto industrial: cais, guindastes, navio, gaivotas.
+//   canal     — bairro antigo de canal: tijolo, paralelepípedo, pontes,
+//               barcos estreitos, árvores, patos.
+//   refinaria — refinaria no deserto: tanques, torres, tubulações, tocha
+//               de gás, fumaça e luz de fim de tarde.
+// Mapas sem tema (Estande de Treino) usam o do Porto.
 //
 // Só visual: tudo que bloqueia (prédios, caixas, barris, contêineres) vem
 // da grade do game.js (`world.rows`), que continua sendo a única fonte de
 // colisão, tiro e visão. Enfeites 3D ficam em cima de tiles sólidos, nos
-// telhados ou fora do mapa (cais, água, guindastes, navio); no chão
-// andável só há pintura na textura (fica embaixo da névoa de guerra).
+// telhados ou fora do mapa; no chão andável só há pintura na textura (fica
+// embaixo da névoa de guerra). A pintura do chão segue o som do passo:
+// '=' parece metal, '~' terra/grama/areia, '.' e ',' piso duro.
 //
 // Câmera: olha de sudeste (+x, +z) para noroeste. Coisas altas ficam ao
-// norte/oeste do mapa para não esconder agentes.
+// norte/oeste do mapa para não esconder agentes; ao sul/leste, só coisa baixa.
 //
 // MapArt.build(THREE, scene, world, { isSolidTile, pixelRatio }) →
-//   { update(dt, t) } — animação ambiente, chamada todo frame pela cena.
+//   { update(dt, t), portalFlash(x, y), ambience } — `ambience` traz céu e
+//   luz do tema (o game.js aplica nas luzes da cena).
 // ════════════════════════════════════════════════════════════════════
 var MapArt = (function () {
   'use strict';
@@ -25,6 +35,8 @@ var MapArt = (function () {
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
+
+  const pick = (list, r) => list[Math.floor(r * list.length) % list.length];
 
   function canvas(w, h) {
     const c = document.createElement('canvas');
@@ -40,6 +52,8 @@ var MapArt = (function () {
     return t;
   }
 
+  const rgb = (p, v) => `rgb(${(p[0] + v) | 0},${(p[1] + v) | 0},${(p[2] + v) | 0})`;
+
   // ── Chão ────────────────────────────────────────────────────────────
   function speckle(ctx, px, py, x, y, n, dark, light, size) {
     for (let i = 0; i < n; i++) {
@@ -48,23 +62,55 @@ var MapArt = (function () {
     }
   }
 
-  const TILE_PAINTERS = {
-    '.'(ctx, px, py, x, y) { // concreto em placas 2×2
-      const v = (hash(x, y, 1) - 0.5) * 10;
-      ctx.fillStyle = `rgb(${108 + v},${111 + v},${114 + v})`;
+  function blot(ctx, cx, cy, r, color) {
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, color);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+
+  /**
+   * Pintores de piso: cada um recebe a cor de base `p` ([r, g, b]) e
+   * opções, e devolve (ctx, px, py, x, y) que pinta um tile.
+   */
+  const PAINT = {
+    concrete: (p, o = {}) => (ctx, px, py, x, y) => { // placas 2×2
+      ctx.fillStyle = rgb(p, (hash(x, y, 1) - 0.5) * 10);
       ctx.fillRect(px, py, PX, PX);
       speckle(ctx, px, py, x, y, 7, 'rgba(0,0,0,0.12)', 'rgba(255,255,255,0.07)', 2);
       ctx.fillStyle = 'rgba(0,0,0,0.2)';
       if (x % 2 === 0) ctx.fillRect(px, py, 1, PX);
       if (y % 2 === 0) ctx.fillRect(px, py, PX, 1);
-      if (hash(x, y, 2) < 0.07) blot(ctx, px + PX / 2, py + PX / 2, PX * 0.45, 'rgba(50,38,25,0.18)');
+      if (hash(x, y, 2) < (o.stainRate || 0.07)) {
+        blot(ctx, px + hash(x, y, 14) * PX, py + hash(x, y, 15) * PX, PX * (0.35 + hash(x, y, 16) * 0.3), o.stain || 'rgba(50,38,25,0.18)');
+      }
     },
-    ','(ctx, px, py, x, y) { // asfalto com rachaduras e poças
-      const v = (hash(x, y, 1) - 0.5) * 8;
-      ctx.fillStyle = `rgb(${60 + v},${63 + v},${68 + v})`;
+    cobble: (p) => (ctx, px, py, x, y) => { // paralelepípedo em fiadas desencontradas
+      ctx.fillStyle = rgb(p, -40);
+      ctx.fillRect(px, py, PX, PX);
+      for (let j = 0; j < 4; j++) {
+        const off = (y * 4 + j) % 2 ? 4 : 0;
+        for (let i = -1; i < 4; i++) {
+          const x0 = Math.max(px, px + i * 8 + off + 1);
+          const x1 = Math.min(px + PX, px + i * 8 + off + 7);
+          if (x1 <= x0) continue;
+          const sy = py + j * 8 + 1;
+          ctx.fillStyle = rgb(p, (hash(x * 4 + i, y * 4 + j, 12) - 0.5) * 28);
+          ctx.fillRect(x0, sy, x1 - x0, 6);
+          ctx.fillStyle = 'rgba(255,255,255,0.12)';
+          ctx.fillRect(x0, sy, x1 - x0, 1);
+          ctx.fillStyle = 'rgba(0,0,0,0.18)';
+          ctx.fillRect(x0, sy + 5, x1 - x0, 1);
+        }
+      }
+      if (hash(x, y, 13) < 0.12) blot(ctx, px + hash(x, y, 14) * PX, py + hash(x, y, 15) * PX, PX * 0.4, 'rgba(70,115,55,0.3)'); // musgo
+    },
+    asphalt: (p, o = {}) => (ctx, px, py, x, y) => { // rachaduras e poças
+      ctx.fillStyle = rgb(p, (hash(x, y, 1) - 0.5) * 8);
       ctx.fillRect(px, py, PX, PX);
       speckle(ctx, px, py, x, y, 14, 'rgba(0,0,0,0.18)', 'rgba(255,255,255,0.08)', 1.5);
-      if (hash(x, y, 3) < 0.08) {
+      if (hash(x, y, 3) < (o.crack || 0.08)) {
         ctx.strokeStyle = 'rgba(18,18,22,0.7)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
@@ -78,21 +124,20 @@ var MapArt = (function () {
         }
         ctx.stroke();
       }
-      if (hash(x, y, 7) < 0.03) {
-        ctx.fillStyle = 'rgba(28,48,66,0.6)';
+      if (hash(x, y, 7) < (o.puddle || 0.03)) {
+        ctx.fillStyle = o.puddleColor || 'rgba(28,48,66,0.6)';
         ctx.beginPath();
         ctx.ellipse(px + PX / 2, py + PX / 2, PX * 0.42, PX * 0.26, hash(x, y, 8) * 3, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(170,205,230,0.3)';
+        ctx.strokeStyle = o.puddleShine || 'rgba(170,205,230,0.3)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.ellipse(px + PX / 2 - 3, py + PX / 2 - 2, PX * 0.22, PX * 0.1, hash(x, y, 8) * 3, Math.PI, Math.PI * 1.7);
         ctx.stroke();
       }
     },
-    '='(ctx, px, py, x, y) { // chapa de aço xadrez com rebites
-      const v = (hash(x, y, 1) - 0.5) * 8;
-      ctx.fillStyle = `rgb(${86 + v},${92 + v},${100 + v})`;
+    plate: (p, o = {}) => (ctx, px, py, x, y) => { // chapa de aço xadrez com rebites
+      ctx.fillStyle = rgb(p, (hash(x, y, 1) - 0.5) * 8);
       ctx.fillRect(px, py, PX, PX);
       ctx.lineWidth = 1.5;
       for (let j = 0; j < 4; j++) {
@@ -114,29 +159,57 @@ var MapArt = (function () {
       ctx.fillRect(px + PX - 1, py, 1, PX);
       ctx.fillStyle = 'rgba(200,205,210,0.35)';
       for (const [rx, ry] of [[3, 3], [PX - 5, 3], [3, PX - 5], [PX - 5, PX - 5]]) ctx.fillRect(px + rx, py + ry, 2, 2);
-      if (hash(x, y, 9) < 0.12) blot(ctx, px + hash(x, y, 10) * PX, py + hash(x, y, 11) * PX, PX * 0.5, 'rgba(125,62,24,0.32)');
+      if (hash(x, y, 9) < (o.rust || 0.12)) {
+        blot(ctx, px + hash(x, y, 10) * PX, py + hash(x, y, 11) * PX, PX * 0.5, o.rustColor || 'rgba(125,62,24,0.32)');
+      }
     },
-    '~'(ctx, px, py, x, y) { // terra batida com cascalho
-      const v = (hash(x, y, 1) - 0.5) * 12;
-      ctx.fillStyle = `rgb(${94 + v},${77 + v},${58 + v})`;
+    dirt: (p) => (ctx, px, py, x, y) => { // terra batida com cascalho
+      ctx.fillStyle = rgb(p, (hash(x, y, 1) - 0.5) * 12);
       ctx.fillRect(px, py, PX, PX);
       speckle(ctx, px, py, x, y, 16, 'rgba(40,28,16,0.35)', 'rgba(210,190,160,0.25)', 2.2);
     },
+    grass: (p) => (ctx, px, py, x, y) => { // margem: terra com tufos de grama
+      ctx.fillStyle = rgb(p, (hash(x, y, 1) - 0.5) * 12);
+      ctx.fillRect(px, py, PX, PX);
+      speckle(ctx, px, py, x, y, 10, 'rgba(40,30,16,0.3)', 'rgba(200,190,150,0.2)', 2);
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 12; i++) {
+        const gx = px + hash(x, y, 400 + i) * PX;
+        const gy = py + 3 + hash(x, y, 420 + i) * (PX - 3);
+        ctx.strokeStyle = hash(x, y, 440 + i) < 0.5 ? 'rgba(96,140,58,0.85)' : 'rgba(128,168,74,0.8)';
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx - 1.5, gy - 4);
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx + 1.5, gy - 3.5);
+        ctx.stroke();
+      }
+    },
+    sand: (p) => (ctx, px, py, x, y) => { // areia com ondulações e pedrinhas
+      ctx.fillStyle = rgb(p, (hash(x, y, 1) - 0.5) * 10);
+      ctx.fillRect(px, py, PX, PX);
+      speckle(ctx, px, py, x, y, 18, 'rgba(110,72,36,0.25)', 'rgba(255,236,200,0.25)', 1.6);
+      ctx.strokeStyle = 'rgba(120,84,44,0.28)';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 2; i++) {
+        const ry = py + 8 + i * 14 + hash(x, y, 30 + i) * 4;
+        ctx.beginPath();
+        ctx.moveTo(px, ry);
+        ctx.quadraticCurveTo(px + PX / 2, ry - 4, px + PX, ry);
+        ctx.stroke();
+      }
+      if (hash(x, y, 33) < 0.2) {
+        ctx.fillStyle = 'rgba(90,70,50,0.6)';
+        ctx.fillRect(px + hash(x, y, 34) * PX, py + hash(x, y, 35) * PX, 3, 2);
+      }
+    },
   };
-
-  function blot(ctx, cx, cy, r, color) {
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    g.addColorStop(0, color);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-  }
 
   /** Chão de base de um tile (sites, spawns e portais herdam um piso). */
   function floorKind(c) {
     if (c === 'A' || c === 'T') return ',';
     if (c === 'B') return '=';
-    return TILE_PAINTERS[c] ? c : '.';
+    return '.,=~'.includes(c) ? c : '.';
   }
 
   function hazardBand(ctx, x, y, w, h) {
@@ -157,10 +230,10 @@ var MapArt = (function () {
     ctx.restore();
   }
 
-  function arrow(ctx, tx, ty, angle, label) {
+  function arrow(ctx, tx, ty, angle, label, color) {
     ctx.save();
     ctx.translate(tx * PX, ty * PX);
-    ctx.fillStyle = 'rgba(235,235,225,0.55)';
+    ctx.fillStyle = color;
     ctx.font = `900 ${PX * 1.1}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -179,7 +252,7 @@ var MapArt = (function () {
     ctx.restore();
   }
 
-  function paintFloor(T, world, solidAt, lamps) {
+  function paintFloor(T, world, solidAt, lamps, theme) {
     const W = world.width;
     const H = world.height;
     const c = canvas(W * PX, H * PX);
@@ -187,14 +260,14 @@ var MapArt = (function () {
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         if (solidAt(x, y)) {
-          ctx.fillStyle = '#1b2026';
+          ctx.fillStyle = theme.solidFloor;
           ctx.fillRect(x * PX, y * PX, PX, PX);
           continue;
         }
-        TILE_PAINTERS[floorKind(world.rows[y][x])](ctx, x * PX, y * PX, x, y);
+        theme.floor[floorKind(world.rows[y][x])](ctx, x * PX, y * PX, x, y);
       }
     }
-    // Marcações: vagas na garagem, piso quadriculado na portaria.
+    // Marcações: vagas na garagem, piso quadriculado no spawn da defesa.
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const ch = world.rows[y][x];
@@ -227,12 +300,12 @@ var MapArt = (function () {
       ctx.font = `900 ${PX * 4.2}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(240,196,64,0.32)';
+      ctx.fillStyle = theme.siteLetter;
       ctx.fillText(site, cx * PX, cy * PX);
     }
     // Placas no chão apontando para os sites.
     for (const [x, y, a, label] of (world.map && world.map.arrows) || []) {
-      if (!solidAt(Math.floor(x), Math.floor(y))) arrow(ctx, x, y, a, label);
+      if (!solidAt(Math.floor(x), Math.floor(y))) arrow(ctx, x, y, a, label, theme.arrow);
     }
     // Plataforma pintada sob cada portal.
     for (const pair of world.portals || []) {
@@ -285,7 +358,7 @@ var MapArt = (function () {
     }
     // Poças de luz das luminárias.
     ctx.globalCompositeOperation = 'lighter';
-    for (const l of lamps) blot(ctx, l.fx * PX, l.fy * PX, PX * 2.4, 'rgba(255,190,110,0.2)');
+    for (const l of lamps) blot(ctx, l.fx * PX, l.fy * PX, PX * 2.4, theme.lampPool);
     ctx.globalCompositeOperation = 'source-over';
 
     const t = texture(T, c, false);
@@ -294,75 +367,195 @@ var MapArt = (function () {
   }
 
   // ── Texturas dos volumes (em tons claros: a cor vem da instância) ──
-  function facadeTexture(T) {
-    const c = canvas(64, 64);
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#d9d9d9';
-    ctx.fillRect(0, 0, 64, 64);
-    ctx.fillStyle = 'rgba(0,0,0,0.09)';
-    for (let y = 6; y < 64; y += 8) ctx.fillRect(0, y, 64, 2);
+  // Todas são criadas de novo a cada build: o game.js descarta as do mapa
+  // anterior ao trocar de mapa.
+  const TEX = {
+    panels(T) { // Porto: painéis pré-moldados
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#d9d9d9';
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillStyle = 'rgba(0,0,0,0.09)';
+      for (let y = 6; y < 64; y += 8) ctx.fillRect(0, y, 64, 2);
+      grime(ctx, 'rgba(40,30,20,0.35)');
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillRect(0, 0, 64, 3);
+      return texture(T, c, false);
+    },
+    brick(T) { // Canal: tijolo com uma janela por tile
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ececec';
+      ctx.fillRect(0, 0, 64, 64);
+      for (let row = 0; row < 11; row++) {
+        const off = row % 2 ? 6 : 0;
+        for (let i = -1; i < 6; i++) {
+          const v = 190 + Math.floor(hash(i, row, 5) * 40);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(i * 12 + off + 1, row * 6 + 1, 10, 4);
+        }
+      }
+      ctx.fillStyle = '#26303a'; // janela
+      ctx.fillRect(22, 12, 20, 24);
+      ctx.strokeStyle = '#f6f6f6';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(22, 12, 20, 24);
+      ctx.beginPath();
+      ctx.moveTo(32, 12); ctx.lineTo(32, 36);
+      ctx.moveTo(22, 24); ctx.lineTo(42, 24);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(160,200,230,0.35)';
+      ctx.fillRect(24, 14, 6, 8);
+      ctx.fillStyle = '#f0f0f0'; // peitoril
+      ctx.fillRect(20, 37, 24, 3);
+      grime(ctx, 'rgba(30,45,30,0.4)');
+      return texture(T, c, false);
+    },
+    corrugated(T) { // Refinaria: chapa ondulada com escorrido de ferrugem
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#dedede';
+      ctx.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 64; i += 6) {
+        ctx.fillStyle = 'rgba(0,0,0,0.2)';
+        ctx.fillRect(i, 0, 2, 64);
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(i + 3, 0, 1, 64);
+      }
+      for (let i = 0; i < 5; i++) {
+        const x = hash(i, 1, 9) * 60;
+        const g = ctx.createLinearGradient(0, 0, 0, 40);
+        g.addColorStop(0, 'rgba(130,60,20,0.45)');
+        g.addColorStop(1, 'rgba(130,60,20,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x, 3, 3, 40);
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillRect(0, 0, 64, 3);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(0, 56, 64, 8);
+      return texture(T, c, false);
+    },
+    gravel(T) { // laje com cascalho
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#bdbdbd';
+      ctx.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 160; i++) {
+        ctx.fillStyle = hash(i, 1, 3) < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.12)';
+        ctx.fillRect(hash(i, 2, 3) * 64, hash(i, 3, 3) * 64, 2, 2);
+      }
+      return texture(T, c, false);
+    },
+    slate(T) { // telhas de ardósia
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#a8a8a8';
+      ctx.fillRect(0, 0, 64, 64);
+      for (let row = 0; row < 8; row++) {
+        const off = row % 2 ? 5 : 0;
+        for (let i = -1; i < 7; i++) {
+          const v = 140 + Math.floor(hash(i, row, 6) * 50);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(i * 10 + off + 1, row * 8 + 1, 8, 6);
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = 'rgba(80,120,60,0.35)'; // musgo
+        ctx.fillRect(hash(i, 2, 6) * 56, hash(i, 3, 6) * 56, 8, 5);
+      }
+      return texture(T, c, false);
+    },
+    ribs(T, vertical, base) {
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 64; i += 8) {
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        if (vertical) ctx.fillRect(i, 0, 3, 64); else ctx.fillRect(0, i, 64, 3);
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        if (vertical) ctx.fillRect(i + 4, 0, 1, 64); else ctx.fillRect(0, i + 4, 64, 1);
+      }
+      return texture(T, c, false);
+    },
+    crate(T, base, edge) { // caixa de madeira
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillStyle = 'rgba(60,35,10,0.35)';
+      for (let x = 0; x < 64; x += 16) ctx.fillRect(x, 0, 2, 64);
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = 7;
+      ctx.strokeRect(3.5, 3.5, 57, 57);
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(6, 6); ctx.lineTo(58, 58); ctx.stroke();
+      return texture(T, c, false);
+    },
+    hazardCrate(T) { // caixa de aço amarela com faixa zebrada
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#d4a829';
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 26, 64, 12);
+      ctx.clip();
+      ctx.fillStyle = '#1e1e1e';
+      for (let k = -16; k < 72; k += 12) {
+        ctx.beginPath();
+        ctx.moveTo(k, 38); ctx.lineTo(k + 6, 38); ctx.lineTo(k + 18, 26); ctx.lineTo(k + 12, 26);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.strokeStyle = '#6b5418';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 60, 60);
+      ctx.fillStyle = '#efe3b0';
+      for (const [x, y] of [[6, 6], [56, 6], [6, 56], [56, 56]]) ctx.fillRect(x - 1, y - 1, 3, 3);
+      return texture(T, c, false);
+    },
+    drum(T, stripe) { // tambor de aço
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e6e6e6';
+      ctx.fillRect(0, 0, 64, 64);
+      if (stripe) {
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.fillRect(0, 26, 64, 8);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(0, 14, 64, 4);
+      ctx.fillRect(0, 46, 64, 4);
+      ctx.fillStyle = 'rgba(80,50,20,0.25)';
+      for (let i = 0; i < 6; i++) ctx.fillRect(hash(i, 5, 5) * 64, 50 + hash(i, 6, 5) * 14, 6, 3);
+      return texture(T, c, false);
+    },
+    woodBarrel(T) { // barril de aduelas com aros
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e4e4e4';
+      ctx.fillRect(0, 0, 64, 64);
+      for (let x = 0; x < 64; x += 8) {
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx.fillRect(x, 0, 1, 64);
+        ctx.fillStyle = `rgba(0,0,0,${(hash(x, 1, 8) * 0.12).toFixed(2)})`;
+        ctx.fillRect(x + 1, 0, 7, 64);
+      }
+      ctx.fillStyle = '#3a3a3a';
+      for (const y of [8, 30, 52]) ctx.fillRect(0, y, 64, 4);
+      return texture(T, c, false);
+    },
+  };
+
+  function grime(ctx, color) {
     const g = ctx.createLinearGradient(0, 40, 0, 64);
-    g.addColorStop(0, 'rgba(40,30,20,0)');
-    g.addColorStop(1, 'rgba(40,30,20,0.35)');
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, color);
     ctx.fillStyle = g;
     ctx.fillRect(0, 40, 64, 24);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(0, 0, 64, 3);
-    return texture(T, c, false);
-  }
-
-  function roofTexture(T) {
-    const c = canvas(64, 64);
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#bdbdbd';
-    ctx.fillRect(0, 0, 64, 64);
-    for (let i = 0; i < 160; i++) {
-      ctx.fillStyle = hash(i, 1, 3) < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.12)';
-      ctx.fillRect(hash(i, 2, 3) * 64, hash(i, 3, 3) * 64, 2, 2);
-    }
-    return texture(T, c, false);
-  }
-
-  function crateTexture(T) {
-    const c = canvas(64, 64);
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#b8894f';
-    ctx.fillRect(0, 0, 64, 64);
-    ctx.fillStyle = 'rgba(60,35,10,0.35)';
-    for (let x = 0; x < 64; x += 16) ctx.fillRect(x, 0, 2, 64);
-    ctx.strokeStyle = '#7a5428';
-    ctx.lineWidth = 7;
-    ctx.strokeRect(3.5, 3.5, 57, 57);
-    ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.moveTo(6, 6); ctx.lineTo(58, 58); ctx.stroke();
-    return texture(T, c, false);
-  }
-
-  function ribTexture(T, vertical, base) {
-    const c = canvas(64, 64);
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, 64, 64);
-    for (let i = 0; i < 64; i += 8) {
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      if (vertical) ctx.fillRect(i, 0, 3, 64); else ctx.fillRect(0, i, 64, 3);
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      if (vertical) ctx.fillRect(i + 4, 0, 1, 64); else ctx.fillRect(0, i + 4, 64, 1);
-    }
-    return texture(T, c, false);
-  }
-
-  function barrelTexture(T) {
-    const c = canvas(64, 64);
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#e6e6e6';
-    ctx.fillRect(0, 0, 64, 64);
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fillRect(0, 14, 64, 4);
-    ctx.fillRect(0, 46, 64, 4);
-    ctx.fillStyle = 'rgba(80,50,20,0.25)';
-    for (let i = 0; i < 6; i++) ctx.fillRect(hash(i, 5, 5) * 64, 50 + hash(i, 6, 5) * 14, 6, 3);
-    return texture(T, c, false);
   }
 
   function softDot(T, inner) {
@@ -412,10 +605,10 @@ var MapArt = (function () {
     return new T.CanvasTexture(c);
   }
 
-  function waterTexture(T) {
+  function waterTexture(T, base) {
     const c = canvas(128, 128);
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#2a6f8a';
+    ctx.fillStyle = base;
     ctx.fillRect(0, 0, 128, 128);
     for (let i = 0; i < 70; i++) {
       ctx.strokeStyle = hash(i, 7, 7) < 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(0,20,40,0.2)';
@@ -426,6 +619,28 @@ var MapArt = (function () {
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.quadraticCurveTo(x + w / 2, y - 3, x + w, y);
+      ctx.stroke();
+    }
+    return texture(T, c, true);
+  }
+
+  function sandTexture(T) {
+    const c = canvas(128, 128);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#d8d8d8';
+    ctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 260; i++) {
+      ctx.fillStyle = hash(i, 1, 70) < 0.5 ? 'rgba(90,60,30,0.16)' : 'rgba(255,255,255,0.2)';
+      ctx.fillRect(hash(i, 2, 70) * 128, hash(i, 3, 70) * 128, 2, 2);
+    }
+    ctx.strokeStyle = 'rgba(100,70,40,0.18)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 14; i++) {
+      const x = hash(i, 4, 70) * 128;
+      const y = hash(i, 5, 70) * 128;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 14, y - 5, x + 30, y);
       ctx.stroke();
     }
     return texture(T, c, true);
@@ -455,11 +670,75 @@ var MapArt = (function () {
     return mesh;
   }
 
-  const BUILDING_COLORS = [0x8e949b, 0xa8775d, 0x6f8f92, 0xbcae92, 0x7f829e, 0x93a37a, 0x9c8a7a];
   const CONTAINER_COLORS = [0xc0392b, 0x2e86c1, 0xd68910, 0x1e8449, 0x7d3c98, 0xb9770e, 0x2c6e80];
-  const BARREL_COLORS = [0xb8402e, 0x2e6fb8, 0xd6a82a, 0x3d8a4a];
 
-  // ── Cais, guindastes, navio (fora do mapa, ao norte/oeste) ─────────
+  // ── Enfeites de telhado por tema ───────────────────────────────────
+  // c = { cx, cz, h (altura do telhado), d (distância ao chão), r, x, y }
+  // out = { boxes, cyl, fans, beacons, vents, flames }
+  function roofPorto(c, out) { // ar-condicionado, exaustores, placas solares, caixa d'água, antena
+    const { cx, cz, h, d, r, x, y } = c;
+    if (r < 0.05) {
+      out.boxes.push({ x: cx, y: h + 0.17, z: cz, w: 0.66, h: 0.34, d: 0.62, color: 0xc9ccd0 });
+      out.fans.push({ x: cx, y: h + 0.36, z: cz, a: hash(x, y, 91) * 6, s: 6 + hash(x, y, 92) * 6 });
+    } else if (r < 0.1) {
+      out.cyl.push({ x: cx, y: h + 0.18, z: cz, w: 0.22, h: 0.36, d: 0.22, color: 0x9aa0a6 });
+      out.cyl.push({ x: cx, y: h + 0.39, z: cz, w: 0.34, h: 0.06, d: 0.34, color: 0x7d8288 });
+      out.vents.push({ x: cx, y: h + 0.45, z: cz });
+    } else if (r < 0.14) {
+      out.boxes.push({ x: cx, y: h + 0.25, z: cz, w: 0.86, h: 0.04, d: 0.62, rx: -0.4, color: 0x2a3d5c });
+      out.boxes.push({ x: cx, y: h + 0.1, z: cz + 0.1, w: 0.06, h: 0.2, d: 0.06, color: 0x666666 });
+    } else if (r < 0.165 && d >= 3) {
+      out.cyl.push({ x: cx, y: h + 0.5, z: cz, w: 0.9, h: 0.8, d: 0.9, color: 0x8c6d4f });
+      out.cyl.push({ x: cx, y: h + 0.95, z: cz, w: 0.95, h: 0.1, d: 0.95, color: 0x6b5139 });
+    } else if (r < 0.178 && d >= 3) {
+      out.cyl.push({ x: cx, y: h + 0.75, z: cz, w: 0.06, h: 1.5, d: 0.06, color: 0x55595e });
+      out.beacons.push({ x: cx, y: h + 1.55, z: cz, p: hash(x, y, 93) * 3 });
+    }
+  }
+
+  function roofCanal(c, out) { // chaminés com fumaça, jardineiras, claraboias, caixa d'água de madeira
+    const { cx, cz, h, d, r } = c;
+    if (r < 0.07) {
+      out.boxes.push({ x: cx, y: h + 0.32, z: cz, w: 0.34, h: 0.64, d: 0.34, color: 0x8e4636 });
+      out.boxes.push({ x: cx, y: h + 0.67, z: cz, w: 0.42, h: 0.08, d: 0.42, color: 0x6b6b6b });
+      out.vents.push({ x: cx, y: h + 0.75, z: cz });
+    } else if (r < 0.12) {
+      out.boxes.push({ x: cx, y: h + 0.1, z: cz, w: 0.8, h: 0.2, d: 0.7, color: 0x7a5a3e });
+      out.boxes.push({ x: cx, y: h + 0.26, z: cz, w: 0.72, h: 0.16, d: 0.62, color: 0x4f7d3a });
+    } else if (r < 0.16) {
+      out.boxes.push({ x: cx, y: h + 0.12, z: cz, w: 0.66, h: 0.1, d: 0.5, rx: -0.35, color: 0x9fc4d6 });
+      out.boxes.push({ x: cx, y: h + 0.06, z: cz, w: 0.72, h: 0.1, d: 0.56, color: 0x5e5e5e });
+    } else if (r < 0.185 && d >= 3) {
+      out.cyl.push({ x: cx, y: h + 0.45, z: cz, w: 0.8, h: 0.7, d: 0.8, color: 0x6e4b30 });
+      out.cyl.push({ x: cx, y: h + 0.86, z: cz, w: 0.86, h: 0.12, d: 0.86, color: 0x4a3322 });
+    }
+  }
+
+  function roofRefinaria(c, out) { // tanques, tubos, chaminé com chama, ventoinha, antena
+    const { cx, cz, h, d, r, x, y } = c;
+    if (r < 0.06) {
+      out.cyl.push({ x: cx, y: h + 0.42, z: cz, w: 0.62, h: 0.84, d: 0.62, color: 0xd8d4cc });
+      out.cyl.push({ x: cx, y: h + 0.86, z: cz, w: 0.66, h: 0.06, d: 0.66, color: 0xb03a2e });
+    } else if (r < 0.12) {
+      out.cyl.push({ x: cx, y: h + 0.14, z: cz, w: 0.16, h: 1, d: 0.16, rz: Math.PI / 2, color: 0xb5b8ba });
+      out.cyl.push({ x: cx, y: h + 0.14, z: cz + 0.22, w: 0.12, h: 1, d: 0.12, rz: Math.PI / 2, color: 0xd6a82a });
+      out.boxes.push({ x: cx, y: h + 0.07, z: cz + 0.1, w: 0.12, h: 0.14, d: 0.5, color: 0x55595e });
+    } else if (r < 0.15 && d >= 3) {
+      out.cyl.push({ x: cx, y: h + 0.6, z: cz, w: 0.2, h: 1.2, d: 0.2, color: 0x6a6e72 });
+      out.flames.push({ x: cx, y: h + 1.28, z: cz, p: hash(x, y, 94) * 6 });
+    } else if (r < 0.18) {
+      out.boxes.push({ x: cx, y: h + 0.17, z: cz, w: 0.66, h: 0.34, d: 0.62, color: 0xb8b2a6 });
+      out.fans.push({ x: cx, y: h + 0.36, z: cz, a: hash(x, y, 91) * 6, s: 6 + hash(x, y, 92) * 6 });
+    } else if (r < 0.19 && d >= 3) {
+      out.cyl.push({ x: cx, y: h + 0.75, z: cz, w: 0.06, h: 1.5, d: 0.06, color: 0x55595e });
+      out.beacons.push({ x: cx, y: h + 1.55, z: cz, p: hash(x, y, 93) * 3 });
+    }
+  }
+
+  // ── Exterior por tema (fora do mapa) ───────────────────────────────
+  // kit: { T, scene, W, H, boxes(list), cyl(list), points, smoke, water,
+  //        beacons }. Devolve update(dt, t) ou null.
+
   function crane(boxes, cx, cz) {
     const Y = 0xd9a21b;
     for (const [ox, oz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) {
@@ -496,21 +775,505 @@ var MapArt = (function () {
         for (let k = 0; k < n; k++) {
           boxes.push({
             x: x0 + 1.6 + i * 2.6, y: 1.75 + k * 1.3, z: z0 + row * 2.1,
-            w: 2.4, h: 1.25, d: 1.95, color: CONTAINER_COLORS[Math.floor(hash(i * 7 + k, row, 41) * CONTAINER_COLORS.length)],
+            w: 2.4, h: 1.25, d: 1.95, color: pick(CONTAINER_COLORS, hash(i * 7 + k, row, 41)),
           });
         }
       }
     }
   }
 
+  /** Porto: cais, água, guindastes e navio ao norte, pátio de contêineres a oeste, boias. */
+  function exteriorPorto(kit) {
+    const { T, scene, W, H } = kit;
+    const yard = [];
+    // Tampos um pouco abaixo do chão (y = 0) para não brigar no z-buffer.
+    yard.push({ x: W / 2, y: -0.47, z: H / 2, w: W + 0.6, h: 0.9, d: H + 0.6, color: 0x4a5058 });
+    yard.push({ x: W / 2, y: -0.5, z: -4, w: W + 0.6, h: 0.9, d: 8, color: 0x5a5f66 }); // cais norte
+    yard.push({ x: -4, y: -0.505, z: H / 2 - 4, w: 8, h: 0.9, d: H + 8, color: 0x5a5f66 }); // cais oeste
+    for (let i = 0; i < W; i += 3) yard.push({ x: i + 1, y: 0.06, z: -7.75, w: 0.3, h: 0.12, d: 0.3, color: 0xd9a21b }); // cabeços
+    crane(yard, 12, -3.5);
+    crane(yard, 34, -3.5);
+    for (let i = 0; i < 6; i++) {
+      for (let j = 0; j < 3; j++) {
+        const n = 1 + Math.floor(hash(i, j, 50) * 3);
+        for (let k = 0; k < n; k++) {
+          yard.push({
+            x: -2 - j * 2.2, y: 0.62 + k * 1.25, z: 2 + i * 2.8,
+            w: 1.9, h: 1.22, d: 2.5, color: pick(CONTAINER_COLORS, hash(i + k * 3, j, 51)),
+          });
+        }
+      }
+    }
+    kit.boxes(yard);
+
+    const shipBoxes = [];
+    ship(shipBoxes, 6, -12.6, 34);
+    const shipMesh = kit.boxes(shipBoxes);
+
+    // Contêiner pendurado no guindaste (balança).
+    const hook = new T.Group();
+    const cable = new T.Mesh(new T.BoxGeometry(0.04, 3.6, 0.04), new T.MeshLambertMaterial({ color: 0x222222 }));
+    cable.position.y = -1.8;
+    const box = new T.Mesh(new T.BoxGeometry(2.4, 1.2, 1), new T.MeshLambertMaterial({ color: 0x2e86c1 }));
+    box.position.y = -4.2;
+    hook.add(cable, box);
+    hook.position.set(34, 7.35, -9);
+    scene.add(hook);
+
+    const buoys = [];
+    for (const [bx, bz] of [[W + 4, 6], [W + 6, 20], [20, H + 4], [36, H + 6], [W + 3, H + 3]]) {
+      buoys.push({ x: bx, y: -0.45, z: bz, w: 0.6, h: 0.9, d: 0.6, color: 0xd0402c, bx, bz });
+    }
+    const buoyMesh = kit.cyl(buoys, 10);
+    kit.water('#2a6f8a', 0x6aa6bd, 0.012, 0.02);
+
+    const m4 = new T.Matrix4();
+    const q = new T.Quaternion();
+    const e = new T.Euler();
+    const v = new T.Vector3();
+    const buoyScale = new T.Vector3(0.6, 0.9, 0.6);
+    return (dt, t) => {
+      hook.rotation.x = Math.sin(t * 0.6) * 0.05;
+      hook.rotation.z = Math.sin(t * 0.45 + 1) * 0.04;
+      shipMesh.position.y = Math.sin(t * 0.5) * 0.06;
+      buoys.forEach((b, i) => {
+        m4.compose(v.set(b.bx, -0.45 + Math.sin(t * 1.3 + i) * 0.08, b.bz),
+          q.setFromEuler(e.set(Math.sin(t + i) * 0.12, 0, Math.cos(t * 0.8 + i) * 0.12)), buoyScale);
+        buoyMesh.setMatrixAt(i, m4);
+      });
+      buoyMesh.instanceMatrix.needsUpdate = true;
+    };
+  }
+
+  /** Barco estreito de canal: 6 peças (casco, faixa, cabine, teto, proa, chaminé). */
+  function narrowboat(boxes, cx, cz, len, alongX, i) {
+    const hull = pick([0x1f4d3a, 0x7a1f24, 0x1d3557, 0x2b2b2b], hash(i, 1, 60));
+    const cabin = pick([0xe8dcc0, 0xc9a24a, 0x9fb8a8, 0xd9c6a0], hash(i, 2, 60));
+    const roof = pick([0x7a1f24, 0x1f4d3a, 0x3a3a3a], hash(i, 3, 60));
+    const add = (list, o, along, side, ox, extra) => {
+      list.push(Object.assign(alongX
+        ? { x: cx + ox, z: cz, w: along, d: side }
+        : { x: cx, z: cz + ox, w: side, d: along }, o, extra));
+    };
+    add(boxes, { y: -0.5, h: 0.62, color: hull }, len, 1.7, 0);
+    add(boxes, { y: -0.17, h: 0.06, color: 0xd9a21b }, len + 0.02, 1.72, 0);
+    add(boxes, { y: 0.08, h: 0.5, color: cabin }, len * 0.62, 1.3, -len * 0.08);
+    add(boxes, { y: 0.36, h: 0.07, color: roof }, len * 0.66, 1.42, -len * 0.08);
+    add(boxes, { y: -0.12, h: 0.12, color: 0x5a3d26 }, 1.1, 1.4, len * 0.38); // proa (convés)
+    const sx = alongX ? cx - len * 0.28 : cx;
+    const sz = alongX ? cz : cz - len * 0.28;
+    boxes.push({ x: sx, y: 0.6, z: sz + (alongX ? 0.3 : 0), w: 0.12, h: 0.45, d: 0.12, color: 0x222222 }); // chaminé
+  }
+
+  /** Canal: margens de pedra, água verde, pontes, barcos, casarões e árvores além da água. */
+  function exteriorCanal(kit) {
+    const { T, scene, W, H } = kit;
+    const stone = 0x6e665c;
+    const coping = 0x9a9184;
+    const boxes = [];
+    const cyl = [];
+    boxes.push({ x: W / 2, y: -0.47, z: H / 2, w: W + 0.6, h: 0.9, d: H + 0.6, color: 0x5b5750 });
+    // Margens junto ao mapa (norte e oeste) e baixas ao sul/leste.
+    boxes.push({ x: W / 2, y: -0.5, z: -1.5, w: W + 6, h: 0.9, d: 3, color: stone });
+    boxes.push({ x: -1.5, y: -0.505, z: H / 2, w: 3, h: 0.9, d: H + 6, color: stone });
+    boxes.push({ x: W / 2, y: -0.5, z: H + 1.65, w: W + 6, h: 0.9, d: 2.7, color: stone });
+    boxes.push({ x: W + 1.65, y: -0.505, z: H / 2, w: 2.7, h: 0.9, d: H + 6, color: stone });
+    boxes.push({ x: W / 2, y: -0.02, z: -2.9, w: W + 6, h: 0.12, d: 0.3, color: coping });
+    boxes.push({ x: -2.9, y: -0.025, z: H / 2, w: 0.3, h: 0.12, d: H + 6, color: coping });
+    boxes.push({ x: W / 2, y: -0.02, z: H + 2.9, w: W + 6, h: 0.12, d: 0.3, color: coping });
+    boxes.push({ x: W + 2.9, y: -0.025, z: H / 2, w: 0.3, h: 0.12, d: H + 6, color: coping });
+    // Margens de lá (norte e oeste), depois de 8 m de água.
+    boxes.push({ x: W / 2 - 12, y: -0.5, z: -26, w: W + 70, h: 0.9, d: 30, color: stone });
+    boxes.push({ x: -26, y: -0.505, z: H / 2 + 10, w: 30, h: 0.9, d: H + 40, color: stone });
+    boxes.push({ x: W / 2, y: -0.02, z: -11.1, w: W + 30, h: 0.12, d: 0.3, color: coping });
+    boxes.push({ x: -11.1, y: -0.025, z: H / 2 + 6, w: 0.3, h: 0.12, d: H + 30, color: coping });
+    // Pontes em arco sobre o canal norte (rampas, tabuleiro, guarda-corpo).
+    for (const bx of [9, 37]) {
+      const deck = 0x8a6a4a;
+      const rail = 0x2f5a4a;
+      boxes.push({ x: bx, y: 0.75, z: -7, w: 2.2, h: 0.18, d: 3.2, color: deck });
+      boxes.push({ x: bx, y: 0.36, z: -4.2, w: 2.2, h: 0.18, d: 2.8, rx: 0.28, color: deck });
+      boxes.push({ x: bx, y: 0.36, z: -9.8, w: 2.2, h: 0.18, d: 2.8, rx: -0.28, color: deck });
+      for (const s of [-1.05, 1.05]) {
+        boxes.push({ x: bx + s, y: 1.25, z: -7, w: 0.08, h: 0.08, d: 3.2, color: rail });
+        boxes.push({ x: bx + s, y: 0.86, z: -4.2, w: 0.08, h: 0.08, d: 2.8, rx: 0.28, color: rail });
+        boxes.push({ x: bx + s, y: 0.86, z: -9.8, w: 0.08, h: 0.08, d: 2.8, rx: -0.28, color: rail });
+        for (const pz of [-5.4, -7, -8.6]) boxes.push({ x: bx + s, y: 1.0, z: pz, w: 0.06, h: 0.5, d: 0.06, color: rail });
+      }
+      for (const pz of [-5.6, -8.4]) boxes.push({ x: bx, y: -0.1, z: pz, w: 1.8, h: 1.5, d: 0.4, color: 0x7d6f62 });
+    }
+    // Barcos estreitos atracados.
+    narrowboat(boxes, 18, -6.2, 9, true, 0);
+    narrowboat(boxes, 29, -7.8, 8, true, 1);
+    narrowboat(boxes, -6.2, 9, 9, false, 2);
+    narrowboat(boxes, -7.8, 22, 8, false, 3);
+    const boatMesh = kit.boxes(boxes.splice(boxes.length - 24)); // 4 barcos × 6 peças balançam juntos
+    // Casarões de tijolo do outro lado (altos, ao norte e a oeste).
+    const houses = [];
+    const brick = [0xb0553e, 0x9c4a3a, 0xc27b5a, 0x8a5a48, 0xc9ab84, 0x7f6a5c];
+    const windows = [];
+    for (let i = 0, x = -14; x < W + 10; i++, x += 6.2) {
+      const h = 2.6 + hash(i, 1, 61) * 2.6;
+      houses.push({ x, y: h / 2 - 0.05, z: -17.5, w: 5.6, h, d: 7, color: pick(brick, hash(i, 2, 61)) });
+      for (let k = 0; k < 2; k++) if (hash(i, 3 + k, 61) < 0.6) windows.push({ x: x - 1.2 + k * 2.4, y: h * 0.62, z: -13.95 });
+    }
+    for (let i = 0, z = -6; z < H + 10; i++, z += 6.2) {
+      const h = 2.6 + hash(i, 1, 62) * 2.6;
+      houses.push({ x: -17.5, y: h / 2 - 0.05, z, w: 7, h, d: 5.6, color: pick(brick, hash(i, 2, 62)) });
+      for (let k = 0; k < 2; k++) if (hash(i, 3 + k, 62) < 0.6) windows.push({ x: -13.95, y: h * 0.62, z: z - 1.2 + k * 2.4 });
+    }
+    const side = new T.MeshLambertMaterial({ map: TEX.brick(T) });
+    const top = new T.MeshLambertMaterial({ map: TEX.slate(T) });
+    const houseMesh = instanced(T, new T.BoxGeometry(1, 1, 1), [side, side, top, top, side, side], houses);
+    scene.add(houseMesh);
+    // Árvores nas margens de lá e postes de luz nas de cá.
+    const trunks = [];
+    const leaves = [];
+    const greens = [0x4f7d3a, 0x5d8f44, 0x3f6b33, 0x6d9a4c];
+    const tree = (x, z, i) => {
+      const s = 0.8 + hash(i, 1, 63) * 0.5;
+      trunks.push({ x, y: 0.65 * s, z, w: 0.24, h: 1.4 * s, d: 0.24, color: 0x5a3d26 });
+      leaves.push({ x, y: 1.9 * s, z, w: 1.9 * s, h: 1.6 * s, d: 1.9 * s, ry: hash(i, 2, 63) * 3, color: pick(greens, hash(i, 3, 63)) });
+      leaves.push({ x: x + 0.35, y: 2.6 * s, z: z - 0.2, w: 1.1 * s, h: 1.0 * s, d: 1.1 * s, ry: hash(i, 4, 63) * 3, color: pick(greens, hash(i, 5, 63)) });
+    };
+    for (let i = 0, x = -12; x < W + 8; i++, x += 3.6) tree(x + hash(i, 6, 63), -12.6, i);
+    for (let i = 0, z = -9; z < H + 8; i++, z += 3.6) tree(-12.6, z + hash(i, 7, 63), i + 40);
+    kit.cyl(trunks, 8);
+    const leafMesh = instanced(T, new T.IcosahedronGeometry(0.5, 0), new T.MeshLambertMaterial({ flatShading: true }), leaves);
+    scene.add(leafMesh);
+    const lamps = [];
+    for (let x = 4; x < W; x += 8) {
+      cyl.push({ x, y: 0.8, z: -2.5, w: 0.08, h: 1.6, d: 0.08, color: 0x22302c });
+      boxes.push({ x, y: 1.66, z: -2.5, w: 0.22, h: 0.26, d: 0.22, color: 0xfff0c8 });
+      lamps.push({ x, y: 1.66, z: -2.5 });
+    }
+    for (let z = 4; z < H; z += 8) {
+      cyl.push({ x: -2.5, y: 0.8, z, w: 0.08, h: 1.6, d: 0.08, color: 0x22302c });
+      boxes.push({ x: -2.5, y: 1.66, z, w: 0.22, h: 0.26, d: 0.22, color: 0xfff0c8 });
+      lamps.push({ x: -2.5, y: 1.66, z });
+    }
+    // Sul/leste: só cerca viva baixa e cabeços.
+    for (let x = 1; x < W; x += 4) boxes.push({ x: x + 1.2, y: 0.18, z: H + 2.2, w: 2.6, h: 0.42, d: 0.6, color: 0x3f6b33 });
+    for (let z = 1; z < H; z += 4) boxes.push({ x: W + 2.2, y: 0.18, z: z + 1.2, w: 0.6, h: 0.42, d: 2.6, color: 0x3f6b33 });
+    kit.boxes(boxes);
+    kit.cyl(cyl, 10);
+    kit.points(lamps, 0xffd890, 40);
+    kit.points(windows, 0xffc070, 30);
+    kit.water('#2d5e52', 0x86b8a6, 0.02, 0.004);
+
+    // Patos nadando ao sul e a leste (corpo + cabeça, instanciados).
+    const ducks = [];
+    for (let i = 0; i < 7; i++) {
+      const south = i < 4;
+      ducks.push({
+        cx: south ? 6 + i * 11 : W + 6 + hash(i, 1, 64) * 3,
+        cz: south ? H + 6 + hash(i, 1, 64) * 3 : 4 + (i - 4) * 10,
+        rad: 0.8 + hash(i, 2, 64) * 1.2, sp: (0.2 + hash(i, 3, 64) * 0.2) * (i % 2 ? 1 : -1), a: hash(i, 4, 64) * 6,
+      });
+    }
+    const duckBody = new T.InstancedMesh(new T.BoxGeometry(0.34, 0.16, 0.2), new T.MeshLambertMaterial({ color: 0x8b6b4a }), ducks.length);
+    const duckHead = new T.InstancedMesh(new T.BoxGeometry(0.12, 0.13, 0.12), new T.MeshLambertMaterial({ color: 0x2f6b3a }), ducks.length);
+    duckBody.frustumCulled = duckHead.frustumCulled = false;
+    scene.add(duckBody, duckHead);
+    const o = new T.Object3D();
+    return (dt, t) => {
+      boatMesh.position.y = Math.sin(t * 0.7) * 0.04;
+      ducks.forEach((k, i) => {
+        k.a += k.sp * dt;
+        const x = k.cx + Math.cos(k.a) * k.rad;
+        const z = k.cz + Math.sin(k.a) * k.rad;
+        const yaw = -k.a - Math.PI / 2 + (k.sp > 0 ? 0 : Math.PI); // de frente para onde nada
+        o.position.set(x, -0.66 + Math.sin(t * 2 + i) * 0.015, z);
+        o.rotation.set(0, yaw, 0);
+        o.updateMatrix();
+        duckBody.setMatrixAt(i, o.matrix);
+        o.position.set(x + Math.cos(yaw) * 0.16, -0.52, z - Math.sin(yaw) * 0.16);
+        o.updateMatrix();
+        duckHead.setMatrixAt(i, o.matrix);
+      });
+      duckBody.instanceMatrix.needsUpdate = true;
+      duckHead.instanceMatrix.needsUpdate = true;
+    };
+  }
+
+  /** Tanque de armazenamento: corpo, faixa, teto cônico, escada e mureta de contenção. */
+  function storageTank(out, x, z, r, h, band) {
+    out.cyl.push({ x, y: h / 2, z, w: r * 2, h, d: r * 2, color: 0xe2ddd0 });
+    out.cyl.push({ x, y: h * 0.62, z, w: r * 2 + 0.04, h: 0.3, d: r * 2 + 0.04, color: band });
+    out.cones.push({ x, y: h + 0.3, z, w: r * 2 + 0.08, h: 0.6, d: r * 2 + 0.08, color: 0xc9c4b8 });
+    out.boxes.push({ x: x + r * 0.7, y: h / 2, z: z + r * 0.72, w: 0.22, h, d: 0.05, ry: -Math.PI / 4, color: 0x3a3d40 });
+    const m = r + 0.8;
+    out.boxes.push({ x, y: 0.17, z: z - m, w: m * 2, h: 0.34, d: 0.25, color: 0x9b8a72 });
+    out.boxes.push({ x, y: 0.17, z: z + m, w: m * 2, h: 0.34, d: 0.25, color: 0x9b8a72 });
+    out.boxes.push({ x: x - m, y: 0.17, z, w: 0.25, h: 0.34, d: m * 2, color: 0x9b8a72 });
+    out.boxes.push({ x: x + m, y: 0.17, z, w: 0.25, h: 0.34, d: m * 2, color: 0x9b8a72 });
+  }
+
+  /** Coluna alta com plataformas (torre de destilação, chaminé). */
+  function tower(out, x, z, r, h, bands) {
+    out.cyl.push({ x, y: h / 2, z, w: r * 2, h, d: r * 2, color: 0xbfc3c6 });
+    for (let y = 2.4; y < h - 0.5; y += 2.4) out.cyl.push({ x, y, z, w: r * 2 + 0.7, h: 0.1, d: r * 2 + 0.7, color: 0x8a8f94 });
+    if (bands) for (let y = h - 1.2; y > h - 5; y -= 2) out.cyl.push({ x, y, z, w: r * 2 + 0.02, h: 0.9, d: r * 2 + 0.02, color: 0xc0392b });
+    out.boxes.push({ x, y: h / 2, z: z + r + 0.02, w: 0.24, h, d: 0.05, color: 0x3a3d40 });
+    out.beacons.push({ x, y: h + 0.15, z, p: hash(x | 0, z | 0, 65) * 3 });
+  }
+
+  /** Refinaria: chão de areia, tanques, esfera de gás, torres, tocha, tubovias e fumaça. */
+  function exteriorRefinaria(kit) {
+    const { T, scene, W, H } = kit;
+    const out = { boxes: [], cyl: [], cones: [], beacons: kit.beacons };
+    // Chão de areia em volta (sem água).
+    const sandTex = sandTexture(T);
+    sandTex.repeat.set(40, 40);
+    const ground = new T.Mesh(new T.PlaneGeometry(240, 240), new T.MeshLambertMaterial({ map: sandTex, color: 0xb48d60 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(W / 2, -0.04, H / 2);
+    scene.add(ground);
+    out.boxes.push({ x: W / 2, y: -0.035, z: H / 2, w: W + 1.2, h: 0.02, d: H + 1.2, color: 0x6e6458 }); // calçada em volta
+    // Tanques ao norte e a oeste; esfera de gás no meio do norte.
+    storageTank(out, 5, -7.5, 3.0, 3.4, 0xc0392b);
+    storageTank(out, 14.5, -8.5, 3.4, 4.0, 0x2e6fb8);
+    storageTank(out, 33.5, -8.5, 3.4, 4.0, 0xc0392b);
+    storageTank(out, 43, -7.5, 3.0, 3.4, 0x2e6fb8);
+    storageTank(out, -7.5, 7, 2.6, 3.0, 0xd6a82a);
+    storageTank(out, -7.5, 17, 2.6, 3.2, 0xc0392b);
+    storageTank(out, -7.5, 27, 2.6, 3.0, 0x2e6fb8);
+    const spheres = [{ x: 24, y: 3.4, z: -9.5, w: 5.4, h: 5.4, d: 5.4, color: 0xe8e4da }];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      out.boxes.push({ x: 24 + Math.cos(a) * 2.2, y: 1.1, z: -9.5 + Math.sin(a) * 2.2, w: 0.25, h: 2.2, d: 0.25, color: 0x8a8f94 });
+    }
+    // Torres de destilação e chaminé listrada, longe a noroeste.
+    tower(out, -9, -10, 0.9, 12, false);
+    tower(out, -5.5, -14, 0.7, 9.5, false);
+    tower(out, -13, -5, 0.6, 8, false);
+    tower(out, 31, -18, 0.6, 11, true);
+    // Tocha de gás (flare).
+    tower(out, 3, -15, 0.3, 12, true);
+    // Tubovias junto às bordas norte e oeste.
+    for (let x = -2; x <= W + 2; x += 4) {
+      for (const oz of [-1.0, -1.8]) out.boxes.push({ x, y: 0.85, z: oz, w: 0.14, h: 1.7, d: 0.14, color: 0x6a6e72 });
+      out.boxes.push({ x, y: 1.62, z: -1.4, w: 0.16, h: 0.12, d: 1.0, color: 0x6a6e72 });
+    }
+    for (let z = 2; z <= H + 2; z += 4) {
+      for (const ox of [-1.0, -1.8]) out.boxes.push({ x: ox, y: 0.85, z, w: 0.14, h: 1.7, d: 0.14, color: 0x6a6e72 });
+      out.boxes.push({ x: -1.4, y: 1.62, z, w: 1.0, h: 0.12, d: 0.16, color: 0x6a6e72 });
+    }
+    const pipeCols = [[0.28, 0xb9bcbe], [0.36, 0xd6a82a], [0.24, 0x8a4b2b]];
+    pipeCols.forEach(([r, color], k) => {
+      out.cyl.push({ x: W / 2, y: 1.84, z: -1.15 - k * 0.25, w: r, h: W + 4.4, d: r, rz: Math.PI / 2, color });
+      out.cyl.push({ x: -1.15 - k * 0.25, y: 1.84, z: H / 2 + 0.5, w: r, h: H + 3.4, d: r, rx: Math.PI / 2, color });
+    });
+    // Sul/leste: dutos no chão e tambores (baixos).
+    out.cyl.push({ x: W / 2, y: 0.22, z: H + 1.4, w: 0.44, h: W + 4, d: 0.44, rz: Math.PI / 2, color: 0x9a9ea2 });
+    out.cyl.push({ x: W + 1.4, y: 0.22, z: H / 2, w: 0.44, h: H + 4, d: 0.44, rx: Math.PI / 2, color: 0x9a9ea2 });
+    for (let x = 2; x < W; x += 5) out.boxes.push({ x, y: 0.06, z: H + 1.4, w: 0.3, h: 0.12, d: 0.9, color: 0x7a7066 });
+    for (let z = 2; z < H; z += 5) out.boxes.push({ x: W + 1.4, y: 0.06, z, w: 0.9, h: 0.12, d: 0.3, color: 0x7a7066 });
+    const drums = [];
+    for (const [dx, dz] of [[W + 3, 5], [W + 3.8, 5.6], [W + 3.2, 6.4], [12, H + 3], [12.8, H + 3.5], [30, H + 3.2], [W + 3.4, 24]]) {
+      drums.push({ x: dx, y: 0.45, z: dz, w: 0.8, h: 0.9, d: 0.8, color: pick([0x222222, 0xc0392b, 0xd6a82a, 0x2e6fb8], hash(dx | 0, dz | 0, 66)) });
+    }
+    kit.boxes(out.boxes);
+    kit.cyl(out.cyl.concat(drums), 18);
+    scene.add(instanced(T, new T.ConeGeometry(0.5, 1, 24), new T.MeshLambertMaterial(), out.cones));
+    scene.add(instanced(T, new T.SphereGeometry(0.5, 20, 14), new T.MeshLambertMaterial(), spheres));
+
+    // Chama da tocha: sprites aditivos que tremulam.
+    const dot = softDot(T, 0.3);
+    const flame = [0xff4a10, 0xff8a20, 0xffd870].map((color, i) => {
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: dot, color, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+      sp.position.set(3, 12.6 + i * 0.25, -15);
+      sp.userData.base = 2.4 - i * 0.6;
+      scene.add(sp);
+      return sp;
+    });
+    // Fumaça escura saindo da chaminé e da torre maior.
+    kit.smoke([{ x: 31, y: 11.2, z: -18 }, { x: -9, y: 12.2, z: -10 }], {
+      color: 0x4a4440, opacity: 0.55, per: 6, life: 6, rise: 3.5, drift: [-0.9, -0.3], size: [0.9, 3.2],
+    });
+    return (dt, t) => {
+      flame.forEach((sp, i) => {
+        const f = 0.8 + 0.25 * Math.sin(t * 11 + i * 2) + 0.15 * Math.sin(t * 23 + i);
+        sp.scale.set(sp.userData.base * 0.7 * f, sp.userData.base * 1.3 * f, 1);
+        sp.position.x = 3 + Math.sin(t * 7 + i) * 0.08;
+      });
+    };
+  }
+
+  // ── Temas ──────────────────────────────────────────────────────────
+  const THEMES = {
+    porto: {
+      floor: {
+        '.': PAINT.concrete([108, 111, 114]),
+        ',': PAINT.asphalt([60, 63, 68]),
+        '=': PAINT.plate([86, 92, 100]),
+        '~': PAINT.dirt([94, 77, 58]),
+      },
+      solidFloor: '#1b2026',
+      siteLetter: 'rgba(240,196,64,0.32)',
+      arrow: 'rgba(235,235,225,0.55)',
+      lampPool: 'rgba(255,190,110,0.2)',
+      lampColor: 0xffe2a8,
+      lampGlow: 0xffb766,
+      buildingColors: [0x8e949b, 0xa8775d, 0x6f8f92, 0xbcae92, 0x7f829e, 0x93a37a, 0x9c8a7a],
+      facade: TEX.panels,
+      roofTex: TEX.gravel,
+      crate: (T) => TEX.crate(T, '#b8894f', '#7a5428'),
+      barrel: (T) => TEX.drum(T, false),
+      barrelColors: [0xb8402e, 0x2e6fb8, 0xd6a82a, 0x3d8a4a],
+      barrelLid: 0x9a9a9a,
+      containerColors: CONTAINER_COLORS,
+      roof: roofPorto,
+      exterior: exteriorPorto,
+      smoke: { color: 0xdfe6ee, opacity: 0.4 },
+      birds: { n: 5, color: 0xf2f2f2, scale: 1, h: 4.5, speed: 1 },
+      dust: { n: 260, color: 0xfff4dc, opacity: 0.35 },
+      ambience: {
+        background: 0x101820, sky: 0xe4ecff, ground: 0x2f3540, hemi: 1.55,
+        sun: 0xfff0da, sunIntensity: 1.35, sunPosition: [-6, 12, 4], fog: [0.02, 0.035, 0.06],
+      },
+    },
+    canal: {
+      floor: {
+        '.': PAINT.cobble([122, 114, 104]),
+        ',': PAINT.asphalt([50, 56, 58], { puddle: 0.09, crack: 0.05, puddleColor: 'rgba(30,58,56,0.65)', puddleShine: 'rgba(190,230,215,0.35)' }),
+        '=': PAINT.plate([66, 94, 84], { rust: 0.1, rustColor: 'rgba(110,70,30,0.3)' }),
+        '~': PAINT.grass([88, 82, 56]),
+      },
+      solidFloor: '#1d2220',
+      siteLetter: 'rgba(250,236,200,0.3)',
+      arrow: 'rgba(245,240,225,0.55)',
+      lampPool: 'rgba(255,220,150,0.2)',
+      lampColor: 0xfff0c8,
+      lampGlow: 0xffd890,
+      buildingColors: [0xb0553e, 0x9c4a3a, 0xc27b5a, 0x8a5a48, 0xc9ab84, 0xa86a50, 0x7f6a5c],
+      facade: TEX.brick,
+      roofTex: TEX.slate,
+      crate: (T) => TEX.crate(T, '#97704a', '#5e4024'),
+      barrel: TEX.woodBarrel,
+      barrelColors: [0x9a6a42, 0x8a5c38, 0xa8784c],
+      barrelLid: 0x7a5636,
+      containerColors: [0x2f5a4a, 0x7a2e26, 0x3a4d6b, 0x8a6a2a, 0x4f6b3a],
+      roof: roofCanal,
+      exterior: exteriorCanal,
+      smoke: { color: 0xb8bcc0, opacity: 0.45 },
+      birds: { n: 4, color: 0x8a8f99, scale: 0.8, h: 3.6, speed: 1.3 },
+      dust: { n: 180, color: 0xeaffd0, opacity: 0.3 },
+      ambience: {
+        background: 0x0d1918, sky: 0xd4eee4, ground: 0x2c3a30, hemi: 1.5,
+        sun: 0xe9f1ff, sunIntensity: 1.2, sunPosition: [-4, 12, 6], fog: [0.02, 0.05, 0.05],
+      },
+    },
+    refinaria: {
+      floor: {
+        '.': PAINT.concrete([150, 138, 118], { stainRate: 0.14, stain: 'rgba(18,14,10,0.38)' }),
+        ',': PAINT.asphalt([76, 70, 64], { puddle: 0.02, puddleColor: 'rgba(16,12,10,0.7)', puddleShine: 'rgba(160,120,200,0.35)' }),
+        '=': PAINT.plate([116, 94, 74], { rust: 0.3, rustColor: 'rgba(140,60,20,0.4)' }),
+        '~': PAINT.sand([170, 134, 90]),
+      },
+      solidFloor: '#241c16',
+      siteLetter: 'rgba(255,120,40,0.32)',
+      arrow: 'rgba(255,238,215,0.55)',
+      lampPool: 'rgba(255,150,60,0.22)',
+      lampColor: 0xffc070,
+      lampGlow: 0xff9a40,
+      buildingColors: [0xd8cdb4, 0xb7a88a, 0xc56a3a, 0x9aa1a3, 0xe0b060, 0x8f8f86, 0xa8563a],
+      facade: TEX.corrugated,
+      roofTex: (T) => TEX.ribs(T, false, '#c8c8c8'),
+      crate: TEX.hazardCrate,
+      barrel: (T) => TEX.drum(T, true),
+      barrelColors: [0x222222, 0xb8402e, 0x2e6fb8, 0x3d6b3a],
+      barrelLid: 0x6a6a6a,
+      containerColors: [0xe07a2a, 0xe8e4da, 0x8a8f94, 0xb8402e, 0x3a6b8a],
+      roof: roofRefinaria,
+      exterior: exteriorRefinaria,
+      smoke: { color: 0x9a9088, opacity: 0.4 },
+      birds: { n: 3, color: 0x2a2420, scale: 1.7, h: 7.5, speed: 0.6 },
+      dust: { n: 360, color: 0xffc890, opacity: 0.42 },
+      ambience: {
+        background: 0x1a110b, sky: 0xffe3c2, ground: 0x3d2b1c, hemi: 1.4,
+        sun: 0xffb27a, sunIntensity: 1.6, sunPosition: [-10, 8, 2], fog: [0.06, 0.035, 0.02],
+      },
+    },
+  };
+
+  function themeFor(world) {
+    return (world.map && THEMES[world.map.id]) || THEMES.porto;
+  }
+
   // ── Montagem ───────────────────────────────────────────────────────
   function build(T, scene, world, opts) {
     const W = world.width;
     const H = world.height;
+    const theme = themeFor(world);
     const solidAt = (x, y) => opts.isSolidTile(world, x, y);
     const charAt = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? '#' : world.rows[y][x]);
     const pr = opts.pixelRatio || 1;
-    const anim = { fans: null, fanList: [], glow: null, lamps: [], beacons: null, beaconList: [], puffs: [], vents: [], birds: [], dust: null, water: null, hook: null };
+    const updaters = [];
+    const glowTex = softDot(T, 0.25);
+
+    const points = (list, color, size) => {
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(list.flatMap((p) => [p.x, p.y, p.z]), 3));
+      geo.setAttribute('color', new T.Float32BufferAttribute(list.flatMap(() => [1, 1, 1]), 3));
+      const mat = new T.PointsMaterial({
+        size: size * pr, sizeAttenuation: false, map: glowTex, color, vertexColors: true,
+        transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      });
+      const pts = new T.Points(geo, mat);
+      pts.frustumCulled = false;
+      scene.add(pts);
+      return pts;
+    };
+    /** Fumaça: sprites que sobem e somem a partir de cada fonte. */
+    const smoke = (sources, o) => {
+      if (!sources.length) return;
+      const mat = new T.SpriteMaterial({ map: softDot(T, 0.5), color: o.color, transparent: true, depthWrite: false, opacity: 0 });
+      const puffs = [];
+      for (let i = 0; i < sources.length * o.per; i++) {
+        const sp = new T.Sprite(mat.clone());
+        sp.visible = false;
+        sp.userData = { life: 0, src: sources[i % sources.length], delay: i * (o.life / o.per) / sources.length };
+        scene.add(sp);
+        puffs.push(sp);
+      }
+      updaters.push((dt) => {
+        for (const sp of puffs) {
+          const u = sp.userData;
+          if (u.delay > 0) { u.delay -= dt; continue; }
+          if (u.life <= 0) { u.life = o.life; sp.visible = true; }
+          u.life -= dt;
+          const k = 1 - u.life / o.life;
+          sp.position.set(u.src.x + k * o.drift[0], u.src.y + k * o.rise, u.src.z + k * o.drift[1]);
+          sp.scale.setScalar(o.size[0] + k * (o.size[1] - o.size[0]));
+          sp.material.opacity = o.opacity * Math.sin(Math.PI * Math.min(1, k));
+          if (u.life <= 0) { sp.visible = false; u.delay = 0.4 + (sp.id % 5) * 0.3; }
+        }
+      });
+    };
+    const kit = {
+      T, scene, W, H, points, smoke,
+      beacons: [],
+      boxes(list, mat) {
+        const m = instanced(T, new T.BoxGeometry(1, 1, 1), mat || new T.MeshLambertMaterial(), list);
+        if (m) scene.add(m);
+        return m;
+      },
+      cyl(list, segs) {
+        const m = instanced(T, new T.CylinderGeometry(0.5, 0.5, 1, segs || 12), new T.MeshLambertMaterial(), list);
+        if (m) scene.add(m);
+        return m;
+      },
+      water(base, tint, sx, sz) {
+        const tex = waterTexture(T, base);
+        tex.repeat.set(30, 30);
+        const water = new T.Mesh(new T.PlaneGeometry(240, 240), new T.MeshLambertMaterial({ map: tex, color: tint }));
+        water.rotation.x = -Math.PI / 2;
+        water.position.set(W / 2, -0.75, H / 2);
+        scene.add(water);
+        updaters.push((dt, t) => tex.offset.set((t * sx) % 1, (t * sz) % 1));
+      },
+    };
 
     // Distância (Chebyshev) de cada prédio até o chão mais próximo.
     const dist = new Int16Array(W * H).fill(-1);
@@ -552,7 +1315,7 @@ var MapArt = (function () {
     // Chão pintado.
     const floor = new T.Mesh(
       new T.PlaneGeometry(W, H),
-      new T.MeshLambertMaterial({ map: paintFloor(T, world, solidAt, lamps) }),
+      new T.MeshLambertMaterial({ map: paintFloor(T, world, solidAt, lamps, theme) }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(W / 2, 0, H / 2);
@@ -571,13 +1334,13 @@ var MapArt = (function () {
         const extra = [0, 0.45, 0.9, 1.5][Math.floor(hash(bx, by, 70) * 4)];
         const h = d <= 1 ? 1.15 : 1.15 + extra * Math.min(1, (d - 1) / 2);
         heightAt[y * W + x] = h;
-        const base = new T.Color(BUILDING_COLORS[Math.floor(hash(bx, by, 71) * BUILDING_COLORS.length)]);
+        const base = new T.Color(pick(theme.buildingColors, hash(bx, by, 71)));
         base.multiplyScalar(0.92 + hash(x, y, 72) * 0.12);
         buildings.push({ x: x + 0.5, y: h / 2, z: y + 0.5, w: 1, h, d: 1, color: base.getHex() });
       }
     }
-    const side = new T.MeshLambertMaterial({ map: facadeTexture(T) });
-    const top = new T.MeshLambertMaterial({ map: roofTexture(T) });
+    const side = new T.MeshLambertMaterial({ map: theme.facade(T) });
+    const top = new T.MeshLambertMaterial({ map: theme.roofTex(T) });
     const bMesh = instanced(T, new T.BoxGeometry(1, 1, 1), [side, side, top, top, side, side], buildings);
     if (bMesh) scene.add(bMesh);
 
@@ -595,190 +1358,151 @@ var MapArt = (function () {
             crates.push({ x: x + 0.5, y: 1.13, z: y + 0.5, w: 0.62, h: 0.54, d: 0.62, ry: hash(x, y, 83) * 1.2, color: tint });
           }
         } else if (ch === 'o') {
-          barrels.push({ x: x + 0.5, y: 0.48, z: y + 0.5, w: 0.84, h: 0.96, d: 0.84, color: BARREL_COLORS[Math.floor(hash(x, y, 84) * BARREL_COLORS.length)] });
+          barrels.push({ x: x + 0.5, y: 0.48, z: y + 0.5, w: 0.84, h: 0.96, d: 0.84, color: pick(theme.barrelColors, hash(x, y, 84)) });
         } else if (ch === 'n') {
           // Contêineres vizinhos formam um só (mesma cor).
           let ax = x;
           let ay = y;
           while (charAt(ax - 1, ay) === 'n') ax--;
           while (charAt(ax, ay - 1) === 'n') ay--;
-          containers.push({ x: x + 0.5, y: 0.66, z: y + 0.5, w: 1, h: 1.32, d: 1, color: CONTAINER_COLORS[Math.floor(hash(ax, ay, 85) * CONTAINER_COLORS.length)] });
+          containers.push({ x: x + 0.5, y: 0.66, z: y + 0.5, w: 1, h: 1.32, d: 1, color: pick(theme.containerColors, hash(ax, ay, 85)) });
         }
       }
     }
-    const crateMesh = instanced(T, new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial({ map: crateTexture(T) }), crates);
+    const crateMesh = instanced(T, new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial({ map: theme.crate(T) }), crates);
     if (crateMesh) scene.add(crateMesh);
-    const barrelSide = new T.MeshLambertMaterial({ map: barrelTexture(T) });
-    const barrelLid = new T.MeshLambertMaterial({ color: 0x9a9a9a });
+    const barrelSide = new T.MeshLambertMaterial({ map: theme.barrel(T) });
+    const barrelLid = new T.MeshLambertMaterial({ color: theme.barrelLid });
     const barrelMesh = instanced(T, new T.CylinderGeometry(0.5, 0.5, 1, 14), [barrelSide, barrelLid, barrelLid], barrels);
     if (barrelMesh) scene.add(barrelMesh);
-    const contSide = new T.MeshLambertMaterial({ map: ribTexture(T, true, '#e8e8e8') });
-    const contTop = new T.MeshLambertMaterial({ map: ribTexture(T, false, '#d0d0d0') });
+    const contSide = new T.MeshLambertMaterial({ map: TEX.ribs(T, true, '#e8e8e8') });
+    const contTop = new T.MeshLambertMaterial({ map: TEX.ribs(T, false, '#d0d0d0') });
     const contMesh = instanced(T, new T.BoxGeometry(1, 1, 1), [contSide, contSide, contTop, contTop, contSide, contSide], containers);
     if (contMesh) scene.add(contMesh);
 
-    // Telhados: ar-condicionado com ventoinha, exaustores, placas solares,
-    // caixas d'água e antenas com luz piscando.
-    const roofBoxes = [];
-    const roofCyl = [];
-    const fans = [];
-    const beacons = [];
+    // Enfeites de telhado do tema.
+    const roof = { boxes: [], cyl: [], fans: [], beacons: kit.beacons, vents: [], flames: [] };
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const d = dist[y * W + x];
         if (charAt(x, y) !== '#' || d < 2) continue;
-        const h = heightAt[y * W + x];
-        const r = hash(x, y, 90);
-        const cx = x + 0.5;
-        const cz = y + 0.5;
-        if (r < 0.05) {
-          roofBoxes.push({ x: cx, y: h + 0.17, z: cz, w: 0.66, h: 0.34, d: 0.62, color: 0xc9ccd0 });
-          fans.push({ x: cx, y: h + 0.36, z: cz, a: hash(x, y, 91) * 6, s: 6 + hash(x, y, 92) * 6 });
-        } else if (r < 0.1) {
-          roofCyl.push({ x: cx, y: h + 0.18, z: cz, w: 0.22, h: 0.36, d: 0.22, color: 0x9aa0a6 });
-          roofCyl.push({ x: cx, y: h + 0.39, z: cz, w: 0.34, h: 0.06, d: 0.34, color: 0x7d8288 });
-          anim.vents.push({ x: cx, y: h + 0.45, z: cz });
-        } else if (r < 0.14) {
-          roofBoxes.push({ x: cx, y: h + 0.25, z: cz, w: 0.86, h: 0.04, d: 0.62, rx: -0.4, color: 0x2a3d5c });
-          roofBoxes.push({ x: cx, y: h + 0.1, z: cz + 0.1, w: 0.06, h: 0.2, d: 0.06, color: 0x666666 });
-        } else if (r < 0.165 && d >= 3) {
-          roofCyl.push({ x: cx, y: h + 0.5, z: cz, w: 0.9, h: 0.8, d: 0.9, color: 0x8c6d4f });
-          roofCyl.push({ x: cx, y: h + 0.95, z: cz, w: 0.95, h: 0.1, d: 0.95, color: 0x6b5139 });
-        } else if (r < 0.178 && d >= 3) {
-          roofCyl.push({ x: cx, y: h + 0.75, z: cz, w: 0.06, h: 1.5, d: 0.06, color: 0x55595e });
-          beacons.push({ x: cx, y: h + 1.55, z: cz, p: hash(x, y, 93) * 3 });
-        }
+        theme.roof({ cx: x + 0.5, cz: y + 0.5, h: heightAt[y * W + x], d, r: hash(x, y, 90), x, y }, roof);
       }
     }
+    kit.boxes(roof.boxes);
+    kit.cyl(roof.cyl, 12);
 
-    // Exterior: cais (laje), água, guindastes e navio ao norte, pátio de
-    // contêineres a oeste, boias ao sul/leste (baixas: não escondem nada).
-    const yard = [];
-    // Tampos um pouco abaixo do chão (y = 0) para não brigar no z-buffer.
-    yard.push({ x: W / 2, y: -0.47, z: H / 2, w: W + 0.6, h: 0.9, d: H + 0.6, color: 0x4a5058 });
-    yard.push({ x: W / 2, y: -0.5, z: -4, w: W + 0.6, h: 0.9, d: 8, color: 0x5a5f66 }); // cais norte
-    yard.push({ x: -4, y: -0.5, z: H / 2 - 4, w: 8, h: 0.9, d: H + 8, color: 0x5a5f66 }); // cais oeste
-    for (let i = 0; i < W; i += 3) yard.push({ x: i + 1, y: 0.06, z: -7.75, w: 0.3, h: 0.12, d: 0.3, color: 0xd9a21b }); // cabeços
-    crane(yard, 12, -3.5);
-    crane(yard, 34, -3.5);
-    for (let i = 0; i < 6; i++) {
-      for (let j = 0; j < 3; j++) {
-        const n = 1 + Math.floor(hash(i, j, 50) * 3);
-        for (let k = 0; k < n; k++) {
-          yard.push({
-            x: -2 - j * 2.2, y: 0.62 + k * 1.25, z: 2 + i * 2.8,
-            w: 1.9, h: 1.22, d: 2.5, color: CONTAINER_COLORS[Math.floor(hash(i + k * 3, j, 51) * CONTAINER_COLORS.length)],
-          });
-        }
-      }
-    }
-    const yardMesh = instanced(T, new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial(), yard.concat(roofBoxes));
-    if (yardMesh) scene.add(yardMesh);
-    const cylMesh = instanced(T, new T.CylinderGeometry(0.5, 0.5, 1, 12), new T.MeshLambertMaterial(), roofCyl);
-    if (cylMesh) scene.add(cylMesh);
-
-    const shipBoxes = [];
-    ship(shipBoxes, 6, -12.6, 34);
-    const shipMesh = instanced(T, new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial(), shipBoxes);
-    scene.add(shipMesh);
-    anim.ship = shipMesh;
-
-    // Contêiner pendurado no guindaste (balança).
-    const hook = new T.Group();
-    const cable = new T.Mesh(new T.BoxGeometry(0.04, 3.6, 0.04), new T.MeshLambertMaterial({ color: 0x222222 }));
-    cable.position.y = -1.8;
-    const box = new T.Mesh(new T.BoxGeometry(2.4, 1.2, 1), new T.MeshLambertMaterial({ color: 0x2e86c1 }));
-    box.position.y = -4.2;
-    hook.add(cable, box);
-    hook.position.set(34, 7.35, -9);
-    scene.add(hook);
-    anim.hook = hook;
-
-    const buoys = [];
-    for (const [bx, bz] of [[W + 4, 6], [W + 6, 20], [20, H + 4], [36, H + 6], [W + 3, H + 3]]) {
-      buoys.push({ x: bx, y: -0.45, z: bz, w: 0.6, h: 0.9, d: 0.6, color: 0xd0402c, bx, bz });
-    }
-    const buoyMesh = instanced(T, new T.CylinderGeometry(0.5, 0.5, 1, 10), new T.MeshLambertMaterial(), buoys);
-    scene.add(buoyMesh);
-    anim.buoys = { mesh: buoyMesh, list: buoys };
-
-    const waterTex = waterTexture(T);
-    waterTex.repeat.set(30, 30);
-    const water = new T.Mesh(new T.PlaneGeometry(240, 240), new T.MeshLambertMaterial({ map: waterTex, color: 0x6aa6bd }));
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(W / 2, -0.75, H / 2);
-    scene.add(water);
-    anim.water = waterTex;
+    // Exterior do tema (cais, canal, refinaria...).
+    const exteriorUpdate = theme.exterior(kit);
+    if (exteriorUpdate) updaters.push(exteriorUpdate);
 
     // Ventoinhas (giram), luminárias e antenas (brilho aditivo, sem luzes reais).
-    if (fans.length) {
-      anim.fans = new T.InstancedMesh(new T.BoxGeometry(0.46, 0.03, 0.08), new T.MeshLambertMaterial({ color: 0x3b3f44 }), fans.length * 2);
-      anim.fanList = fans;
+    const m4 = new T.Matrix4();
+    const q = new T.Quaternion();
+    const e = new T.Euler();
+    const v = new T.Vector3();
+    const one = new T.Vector3(1, 1, 1);
+    if (roof.fans.length) {
+      const fans = new T.InstancedMesh(new T.BoxGeometry(0.46, 0.03, 0.08), new T.MeshLambertMaterial({ color: 0x3b3f44 }), roof.fans.length * 2);
       // Matrizes mudam todo frame: o volume calculado no 1º render ficaria velho.
-      anim.fans.frustumCulled = false;
-      scene.add(anim.fans);
+      fans.frustumCulled = false;
+      scene.add(fans);
+      updaters.push((dt) => {
+        roof.fans.forEach((f, i) => {
+          f.a += f.s * dt;
+          for (let k = 0; k < 2; k++) {
+            q.setFromEuler(e.set(0, f.a + k * Math.PI / 2, 0));
+            m4.compose(v.set(f.x, f.y, f.z), q, one);
+            fans.setMatrixAt(i * 2 + k, m4);
+          }
+        });
+        fans.instanceMatrix.needsUpdate = true;
+      });
     }
-    const lampMesh = instanced(T, new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: 0xffe2a8 }),
+    const lampMesh = instanced(T, new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: theme.lampColor }),
       lamps.map((l) => ({ x: l.lx, y: 0.92, z: l.lz, w: 0.26, h: 0.1, d: 0.14 })));
     if (lampMesh) scene.add(lampMesh);
-    const glowTex = softDot(T, 0.25);
-    const points = (list, color, size) => {
-      const geo = new T.BufferGeometry();
-      geo.setAttribute('position', new T.Float32BufferAttribute(list.flatMap((p) => [p.x, p.y, p.z]), 3));
-      geo.setAttribute('color', new T.Float32BufferAttribute(list.flatMap(() => [1, 1, 1]), 3));
-      const mat = new T.PointsMaterial({
-        size: size * pr, sizeAttenuation: false, map: glowTex, color, vertexColors: true,
-        transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-      });
-      const pts = new T.Points(geo, mat);
-      pts.frustumCulled = false;
-      scene.add(pts);
-      return pts;
-    };
     if (lamps.length) {
-      anim.glow = points(lamps.map((l) => ({ x: l.lx, y: 0.95, z: l.lz })), 0xffb766, 64);
-      anim.lamps = lamps;
+      const glow = points(lamps.map((l) => ({ x: l.lx, y: 0.95, z: l.lz })), theme.lampGlow, 64);
+      updaters.push((dt, t) => {
+        const c = glow.geometry.attributes.color;
+        lamps.forEach((l, i) => {
+          let k = 0.85 + 0.15 * Math.sin(t * 2 + i);
+          if (l.flicker && Math.sin(t * 13 + i * 7) * Math.sin(t * 3.1 + i) > 0.55) k = 0.15;
+          c.setXYZ(i, k, k, k);
+        });
+        c.needsUpdate = true;
+      });
     }
-    if (beacons.length) {
-      anim.beacons = points(beacons, 0xff3020, 26);
-      anim.beaconList = beacons;
+    if (kit.beacons.length) {
+      const beacons = points(kit.beacons, 0xff3020, 26);
+      updaters.push((dt, t) => {
+        const c = beacons.geometry.attributes.color;
+        kit.beacons.forEach((b, i) => {
+          const k = (t + b.p) % 1.6 < 0.5 ? 1 : 0.08;
+          c.setXYZ(i, k, k, k);
+        });
+        c.needsUpdate = true;
+      });
+    }
+    // Chaminés com chama nos telhados (Refinaria): pontos que tremulam.
+    if (roof.flames.length) {
+      const flames = points(roof.flames, 0xff8a30, 24);
+      updaters.push((dt, t) => {
+        const c = flames.geometry.attributes.color;
+        roof.flames.forEach((f, i) => {
+          const k = 0.7 + 0.3 * Math.sin(t * 12 + f.p) * Math.sin(t * 5.3 + f.p * 2);
+          c.setXYZ(i, k, k * 0.9, k * 0.7);
+        });
+        c.needsUpdate = true;
+      });
     }
 
-    // Vapor saindo de alguns exaustores.
-    const puffMat = new T.SpriteMaterial({ map: softDot(T, 0.5), color: 0xdfe6ee, transparent: true, depthWrite: false, opacity: 0 });
-    anim.vents = anim.vents.filter((_, i) => i % 3 === 0).slice(0, 8);
-    for (let i = 0; i < anim.vents.length * 3; i++) {
-      const sp = new T.Sprite(puffMat.clone());
-      sp.visible = false;
-      sp.userData = { life: 0, vent: anim.vents[i % anim.vents.length], delay: i * 0.7 };
-      scene.add(sp);
-      anim.puffs.push(sp);
-    }
+    // Vapor/fumaça saindo de alguns exaustores e chaminés.
+    smoke(roof.vents.filter((_, i) => i % 3 === 0).slice(0, 8), {
+      color: theme.smoke.color, opacity: theme.smoke.opacity, per: 3, life: 2.2, rise: 1.1, drift: [0.5, -0.3], size: [0.25, 1.05],
+    });
 
-    // Gaivotas circulando bem acima do mapa.
+    // Pássaros circulando bem acima do mapa (gaivotas, pombos, urubus).
+    const birds = theme.birds;
     const wingGeo = new T.BoxGeometry(0.42, 0.02, 0.14);
     wingGeo.translate(0.21, 0, 0);
-    const birdMat = new T.MeshLambertMaterial({ color: 0xf2f2f2 });
-    for (let i = 0; i < 5; i++) {
+    const birdMat = new T.MeshLambertMaterial({ color: birds.color });
+    const birdList = [];
+    for (let i = 0; i < birds.n; i++) {
       const g = new T.Group();
       const body = new T.Mesh(new T.BoxGeometry(0.1, 0.08, 0.32), birdMat);
       const l = new T.Mesh(wingGeo, birdMat);
       const r = new T.Mesh(wingGeo, birdMat);
       r.rotation.y = Math.PI;
       g.add(body, l, r);
+      g.scale.setScalar(birds.scale);
       g.userData = {
         cx: 8 + hash(i, 1, 30) * (W - 16), cz: 4 + hash(i, 2, 30) * (H - 8),
-        rad: 5 + hash(i, 3, 30) * 7, h: 4.5 + hash(i, 4, 30) * 2, sp: (0.25 + hash(i, 5, 30) * 0.2) * (i % 2 ? 1 : -1),
+        rad: 5 + hash(i, 3, 30) * 7, h: birds.h + hash(i, 4, 30) * 2,
+        sp: (0.25 + hash(i, 5, 30) * 0.2) * birds.speed * (i % 2 ? 1 : -1),
         a: hash(i, 6, 30) * 6.28, l, r,
       };
       scene.add(g);
-      anim.birds.push(g);
+      birdList.push(g);
     }
+    updaters.push((dt, t) => {
+      for (const b of birdList) {
+        const u = b.userData;
+        u.a += u.sp * dt;
+        b.position.set(u.cx + Math.cos(u.a) * u.rad, u.h + Math.sin(t * 0.7 + u.cz) * 0.3, u.cz + Math.sin(u.a) * u.rad);
+        b.rotation.y = -u.a + (u.sp > 0 ? 0 : Math.PI);
+        // Urubus planam (asa quase parada); os outros batem asa.
+        const flap = Math.sin(t * 9 * birds.speed + u.cx) * (birds.speed < 1 ? 0.12 : 0.55);
+        u.l.rotation.z = flap;
+        u.r.rotation.z = -flap;
+      }
+    });
 
     // Portais: anel, disco girando, coluna de luz e faíscas subindo.
     const portalEnds = [];
     for (const pair of world.portals || []) for (const p of pair) portalEnds.push({ x: p.x + 0.5, z: p.y + 0.5 });
-    anim.portals = portalEnds.map((p) => {
+    const portals = portalEnds.map((p) => {
       const g = new T.Group();
       g.position.set(p.x, 0, p.z);
       const add = { transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide };
@@ -792,18 +1516,34 @@ var MapArt = (function () {
       scene.add(g);
       return { g, ring, disc, col, flash: 0 };
     });
-    if (portalEnds.length) {
-      const sparks = [];
+    if (portals.length) {
+      const sparkList = [];
       for (let i = 0; i < portalEnds.length * 14; i++) {
         const p = portalEnds[i % portalEnds.length];
-        sparks.push({ x: p.x, y: hash(i, 1, 44) * 1.8, z: p.z, a: hash(i, 2, 44) * 6.28, r: 0.15 + hash(i, 3, 44) * 0.28, home: p });
+        sparkList.push({ x: p.x, y: hash(i, 1, 44) * 1.8, z: p.z, a: hash(i, 2, 44) * 6.28, r: 0.15 + hash(i, 3, 44) * 0.28, home: p });
       }
-      anim.sparkList = sparks;
-      anim.sparks = points(sparks, 0xd8c0ff, 7);
+      const sparks = points(sparkList, 0xd8c0ff, 7);
+      updaters.push((dt, t) => {
+        for (const p of portals) {
+          p.flash = Math.max(0, p.flash - dt * 2.2);
+          p.disc.rotation.y = -t * 2.4;
+          const pulse = 0.85 + 0.15 * Math.sin(t * 4);
+          p.ring.scale.setScalar(pulse + p.flash * 0.6);
+          p.col.scale.set(1 + p.flash * 0.5, 1 + p.flash * 0.6, 1 + p.flash * 0.5);
+          p.col.material.opacity = 0.4 + 0.15 * Math.sin(t * 3) + p.flash * 0.5;
+        }
+        const sp = sparks.geometry.attributes.position;
+        sparkList.forEach((k, i) => {
+          k.y = (k.y + dt * (0.5 + (i % 5) * 0.12)) % 1.9;
+          const ang = k.a + t * 1.5;
+          sp.setXYZ(i, k.home.x + Math.cos(ang) * k.r, k.y, k.home.z + Math.sin(ang) * k.r);
+        });
+        sp.needsUpdate = true;
+      });
     }
 
-    // Poeira no ar (pontinhos à deriva).
-    const N = 260;
+    // Poeira no ar (pontinhos à deriva; pólen no Canal, areia na Refinaria).
+    const N = theme.dust.n;
     const dust = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
       dust[i * 3] = hash(i, 1, 20) * W;
@@ -813,89 +1553,13 @@ var MapArt = (function () {
     const dustGeo = new T.BufferGeometry();
     dustGeo.setAttribute('position', new T.BufferAttribute(dust, 3));
     const dustPts = new T.Points(dustGeo, new T.PointsMaterial({
-      size: 3 * pr, sizeAttenuation: false, map: glowTex, color: 0xfff4dc, transparent: true,
-      opacity: 0.35, depthWrite: false, blending: T.AdditiveBlending,
+      size: 3 * pr, sizeAttenuation: false, map: glowTex, color: theme.dust.color, transparent: true,
+      opacity: theme.dust.opacity, depthWrite: false, blending: T.AdditiveBlending,
     }));
     dustPts.frustumCulled = false;
     scene.add(dustPts);
-    anim.dust = dustPts;
-
-    const m4 = new T.Matrix4();
-    const q = new T.Quaternion();
-    const e = new T.Euler();
-    const v = new T.Vector3();
-    const one = new T.Vector3(1, 1, 1);
-    const buoyScale = new T.Vector3(0.6, 0.9, 0.6);
-
-    function update(dt, t) {
-      for (const p of anim.portals || []) {
-        p.flash = Math.max(0, p.flash - dt * 2.2);
-        p.disc.rotation.y = -t * 2.4;
-        const pulse = 0.85 + 0.15 * Math.sin(t * 4);
-        p.ring.scale.setScalar(pulse + p.flash * 0.6);
-        p.col.scale.set(1 + p.flash * 0.5, 1 + p.flash * 0.6, 1 + p.flash * 0.5);
-        p.col.material.opacity = 0.4 + 0.15 * Math.sin(t * 3) + p.flash * 0.5;
-      }
-      if (anim.sparks) {
-        const sp = anim.sparks.geometry.attributes.position;
-        anim.sparkList.forEach((k, i) => {
-          k.y = (k.y + dt * (0.5 + (i % 5) * 0.12)) % 1.9;
-          const ang = k.a + t * 1.5;
-          sp.setXYZ(i, k.home.x + Math.cos(ang) * k.r, k.y, k.home.z + Math.sin(ang) * k.r);
-        });
-        sp.needsUpdate = true;
-      }
-      anim.water.offset.set((t * 0.012) % 1, (t * 0.02) % 1);
-      if (anim.fans) {
-        anim.fanList.forEach((f, i) => {
-          f.a += f.s * dt;
-          for (let k = 0; k < 2; k++) {
-            e.set(0, f.a + k * Math.PI / 2, 0);
-            q.setFromEuler(e);
-            m4.compose(v.set(f.x, f.y, f.z), q, one);
-            anim.fans.setMatrixAt(i * 2 + k, m4);
-          }
-        });
-        anim.fans.instanceMatrix.needsUpdate = true;
-      }
-      if (anim.glow) {
-        const c = anim.glow.geometry.attributes.color;
-        anim.lamps.forEach((l, i) => {
-          let k = 0.85 + 0.15 * Math.sin(t * 2 + i);
-          if (l.flicker && Math.sin(t * 13 + i * 7) * Math.sin(t * 3.1 + i) > 0.55) k = 0.15;
-          c.setXYZ(i, k, k, k);
-        });
-        c.needsUpdate = true;
-      }
-      if (anim.beacons) {
-        const c = anim.beacons.geometry.attributes.color;
-        anim.beaconList.forEach((b, i) => {
-          const k = (t + b.p) % 1.6 < 0.5 ? 1 : 0.08;
-          c.setXYZ(i, k, k, k);
-        });
-        c.needsUpdate = true;
-      }
-      for (const sp of anim.puffs) {
-        const u = sp.userData;
-        if (u.delay > 0) { u.delay -= dt; continue; }
-        if (u.life <= 0) { u.life = 2.2; sp.visible = true; }
-        u.life -= dt;
-        const k = 1 - u.life / 2.2;
-        sp.position.set(u.vent.x + k * 0.5, u.vent.y + k * 1.1, u.vent.z - k * 0.3);
-        sp.scale.setScalar(0.25 + k * 0.8);
-        sp.material.opacity = 0.4 * Math.sin(Math.PI * Math.min(1, k));
-        if (u.life <= 0) { sp.visible = false; u.delay = 0.4 + (sp.id % 5) * 0.3; }
-      }
-      for (const b of anim.birds) {
-        const u = b.userData;
-        u.a += u.sp * dt;
-        b.position.set(u.cx + Math.cos(u.a) * u.rad, u.h + Math.sin(t * 0.7 + u.cz) * 0.3, u.cz + Math.sin(u.a) * u.rad);
-        b.rotation.y = -u.a + (u.sp > 0 ? 0 : Math.PI);
-        const flap = Math.sin(t * 9 + u.cx) * 0.55;
-        u.l.rotation.z = flap;
-        u.r.rotation.z = -flap;
-      }
-      const dp = anim.dust.geometry.attributes.position;
+    updaters.push((dt, t) => {
+      const dp = dustGeo.attributes.position;
       for (let i = 0; i < N; i++) {
         let x = dp.getX(i) + Math.sin(t * 0.3 + i) * 0.004 + 0.003;
         let z = dp.getZ(i) + Math.cos(t * 0.25 + i * 1.7) * 0.004 + 0.0015;
@@ -904,30 +1568,25 @@ var MapArt = (function () {
         dp.setXYZ(i, x, dp.getY(i) + Math.sin(t * 0.5 + i * 0.37) * 0.0015, z);
       }
       dp.needsUpdate = true;
-      anim.hook.rotation.x = Math.sin(t * 0.6) * 0.05;
-      anim.hook.rotation.z = Math.sin(t * 0.45 + 1) * 0.04;
-      anim.ship.position.y = Math.sin(t * 0.5) * 0.06;
-      anim.buoys.list.forEach((b, i) => {
-        m4.compose(v.set(b.bx, -0.45 + Math.sin(t * 1.3 + i) * 0.08, b.bz),
-          q.setFromEuler(e.set(Math.sin(t + i) * 0.12, 0, Math.cos(t * 0.8 + i) * 0.12)), buoyScale);
-        anim.buoys.mesh.setMatrixAt(i, m4);
-      });
-      anim.buoys.mesh.instanceMatrix.needsUpdate = true;
+    });
+
+    function update(dt, t) {
+      for (const u of updaters) u(dt, t);
     }
 
     /** Clarão num portal (alguém passou): o mais perto de (x, y). */
     function portalFlash(x, y) {
       let best = null;
       let bestD = 1.5;
-      for (const p of anim.portals || []) {
+      for (const p of portals) {
         const d = Math.hypot(p.g.position.x - x, p.g.position.z - y);
         if (d < bestD) { bestD = d; best = p; }
       }
       if (best) best.flash = 1;
     }
 
-    return { update, portalFlash };
+    return { update, portalFlash, ambience: theme.ambience };
   }
 
-  return Object.freeze({ build, hash });
+  return Object.freeze({ build, hash, themes: Object.freeze(Object.keys(THEMES)) });
 })();
