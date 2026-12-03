@@ -1018,7 +1018,7 @@ const ICE = Object.freeze({
   orbR: 1.9, orbTime: 20,
   waveSpeed: 15, waveRange: 30, chill: 20, chillTime: 5, fireSlow: 1.6,
   fieldR: 2.2, fieldTime: 6, fieldDps: 20,
-  stormR: 7.5, stormGrow: 2.2, stormFuel: 5, stormDps: 10, stormFloor: 20, stormSight: 0.1,
+  stormR: 10, stormGrow: 2.8, stormFuel: 5, stormDps: 10, stormFloor: 20, stormSight: 0.1,
 });
 
 // Campo de Cura (Aurora): anda com ela e cura cada aliado dentro (não ela).
@@ -2265,6 +2265,8 @@ function smokeBlocks(round, x0, y0, x1, y1) {
   if (!round.zones) return false;
   for (const z of round.zones) {
     if (z.kind !== 'smoke') continue;
+    // Os dois dentro da mesma Cortina: se veem (só o interior é visível).
+    if (Math.hypot(x0 - z.x, y0 - z.y) < z.r && Math.hypot(x1 - z.x, y1 - z.y) < z.r) continue;
     if (segmentCircle(x0, y0, x1, y1, z.x, z.y, z.r * 0.9)) return true;
   }
   return false;
@@ -3685,6 +3687,7 @@ function initializeScene() {
   hud.blind = document.getElementById('hud-blind');
   hud.ultBar = document.getElementById('hud-ultbar');
   hud.frost = document.getElementById('hud-frost');
+  hud.vision = document.getElementById('hud-vision');
   hud.shock = document.getElementById('hud-shock');
   hud.dmg = document.getElementById('hud-dmg');
   hud.shop = document.getElementById('hud-shop');
@@ -4014,8 +4017,8 @@ function vortexTexture() {
 /** Nevasca: um bloco de neve por tile coberto (cresce do centro). */
 function makeBlizzardMesh(z) {
   const tiles = [...z.tiles.entries()];
-  const geo = new THREE.BoxGeometry(1.02, 2.2, 1.02);
-  const mat = new THREE.MeshLambertMaterial({ color: 0xf4f8fb, emissive: 0x8899aa, transparent: true, opacity: 0.62, depthWrite: false });
+  const geo = new THREE.BoxGeometry(1.04, 2.6, 1.04);
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xc8d4e0, transparent: true, opacity: 0.78, depthWrite: false });
   const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, tiles.length));
   mesh.userData.ownMat = true;
   mesh.userData.tiles = tiles;
@@ -4023,9 +4026,19 @@ function makeBlizzardMesh(z) {
   const g = new THREE.Group();
   g.add(mesh);
   g.userData.mat = mat;
-  g.userData.base = 0.62;
+  g.userData.base = 0.78;
   g.userData.blizzard = mesh;
   g.userData.dummy = new THREE.Object3D();
+  // Neve caindo e girando por cima da tempestade.
+  const n = Math.min(900, tiles.length * 5);
+  const pos = new Float32Array(n * 3);
+  const snow = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, transparent: true, opacity: 0.95, depthWrite: false }));
+  snow.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  snow.userData.ownMat = true;
+  snow.userData.seed = tiles.map(([k]) => k);
+  snow.frustumCulled = false;
+  g.add(snow);
+  g.userData.snow = snow;
   return g;
 }
 
@@ -4190,6 +4203,22 @@ function syncAbilityScene(dt) {
         inst.setMatrixAt(i, d.matrix);
       });
       inst.instanceMatrix.needsUpdate = true;
+      const snow = m.userData.snow;
+      if (snow) {
+        const pos = snow.geometry.attributes.position;
+        const keys = snow.userData.seed;
+        for (let i = 0; i < pos.count; i++) {
+          const k = keys[i % keys.length];
+          const dist = z.tiles.get(k);
+          const tx = k % world.width;
+          const ty = Math.floor(k / world.width);
+          const ph = (i * 0.618) % 1;
+          const fall = (ph + t * 0.35) % 1;
+          const on = dist <= reach;
+          pos.setXYZ(i, tx + ((i * 0.37) % 1) + Math.sin(t * 2 + i) * 0.25, on ? 2.8 * (1 - fall) : -5, ty + ((i * 0.71) % 1) + Math.cos(t * 1.7 + i) * 0.25);
+        }
+        pos.needsUpdate = true;
+      }
     }
   }
   for (const [id, m] of zoneMeshes) {
@@ -4330,6 +4359,7 @@ const beamBolts = new Map(); // id do agente → raio do Curto Circuito
 const handOrbs = new Map(); // id do agente → esfera de energia na mão
 const stunBolts = new Map(); // id do agente → choque em volta de quem está paralisado
 const blindBalls = new Map(); // id do agente → esfera preta no rosto de quem está cego
+const frostAuras = new Map(); // id do agente → casca de gelo em quem foi pego pelo frio
 const headTops = new Map(); // modelo → altura do topo da cabeça (m)
 
 /** Altura do topo do boneco (calculada uma vez por modelo). */
@@ -4380,15 +4410,31 @@ function makeProjMesh(p) {
     [core, shell].forEach((m) => { m.userData.ownMat = true; g.add(m); });
     g.userData.bolts = [makeBolt(FAISCA_TEAL, 5), makeBolt(FAISCA_ORANGE, 5)];
   } else if (p.kind === 'wave') {
-    // Frente Fria: faixa de vento gelado em arco (o cone da visão) que se abre.
-    const geo = new THREE.RingGeometry(0.82, 1, 40, 1, -CONFIG.playerFov, CONFIG.playerFov * 2);
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2;
-    m.userData.ownMat = true;
+    // Frente Fria: frente de vento gelado em arco (o cone da visão) que se
+    // abre — três faixas de névoa em alturas diferentes + riscos de vento.
     const g2 = new THREE.Group();
-    g2.add(m);
+    const bands = [];
+    for (const [inner, h, o] of [[0.8, 0.25, 0.5], [0.88, 0.7, 0.38], [0.93, 1.15, 0.25]]) {
+      const geo = new THREE.RingGeometry(inner, 1, 48, 1, -CONFIG.playerFov, CONFIG.playerFov * 2);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xe8f7ff, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.y = h;
+      m.userData.ownMat = true;
+      m.userData.base = o;
+      g2.add(m);
+      bands.push(m);
+    }
+    // Riscos de vento: segmentos curtos ao longo do arco, que correm junto.
+    const N = 36;
+    const streakGeo = new THREE.BufferGeometry();
+    streakGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
+    const streaks = new THREE.LineSegments(streakGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
+    streaks.userData.ownMat = true;
+    streaks.frustumCulled = false;
+    g2.add(streaks);
     g2.rotation.y = -p.angle;
-    g2.userData.wave = m;
+    g2.userData.wave = bands;
+    g2.userData.streaks = streaks;
     scene.add(g2);
     return g2;
   } else {
@@ -4509,9 +4555,26 @@ function syncFaiscaScene(dt) {
     if (m.userData.wave) {
       // A onda nasce em quem lançou e o arco cresce até 30 m, sumindo no fim.
       const r = Math.max(0.5, p.traveled);
-      m.position.set(p.ox, 0.5, p.oy);
-      m.userData.wave.scale.set(r, r, 1);
-      m.userData.wave.material.opacity = 0.6 * (1 - p.traveled / p.maxDist) + 0.05;
+      const fade = 1 - p.traveled / p.maxDist;
+      m.position.set(p.ox, 0, p.oy);
+      m.userData.wave.forEach((b, k) => {
+        const rr = Math.max(0.4, r - k * 0.6);
+        b.scale.set(rr, rr, 1);
+        b.material.opacity = b.userData.base * fade + 0.03;
+      });
+      const pos = m.userData.streaks.geometry.attributes.position;
+      const n = pos.count / 2;
+      for (let i = 0; i < n; i++) {
+        const ang = -CONFIG.playerFov + (2 * CONFIG.playerFov * ((i * 0.618 + t * 0.07) % 1));
+        const rr = Math.max(0.3, r - ((i * 0.37) % 1) * 1.6);
+        const h = 0.2 + ((i * 0.53) % 1) * 1.2;
+        const len = 0.5 + ((i * 0.29) % 1) * 0.8;
+        // No grupo girado, +x local aponta para onde a onda vai.
+        pos.setXYZ(i * 2, Math.cos(ang) * rr, h, Math.sin(ang) * rr);
+        pos.setXYZ(i * 2 + 1, Math.cos(ang) * (rr - len), h, Math.sin(ang) * (rr - len));
+      }
+      pos.needsUpdate = true;
+      m.userData.streaks.material.opacity = 0.85 * fade;
       m.visible = true;
       continue;
     }
@@ -4571,6 +4634,25 @@ function syncFaiscaScene(dt) {
         ball.material.opacity = 0.92 * Math.min(1, left / 0.4); // some no fim
       }
     }
+    // Gelado (Frente Fria, Geada, Nevasca): casca azul-gelo em volta do corpo,
+    // para quem lançou ver que pegou.
+    const frozen = a.alive && (a.frostUntil > t || a.chillDebt > 0);
+    let aura = frostAuras.get(a.id);
+    if (frozen && !aura) {
+      aura = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 1.3, 14, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+      aura.userData.ownMat = true;
+      scene.add(aura);
+      frostAuras.set(a.id, aura);
+    }
+    if (aura) {
+      const am = a.dummy ? agentModels.get('dummy:' + a.id) : model;
+      aura.visible = frozen && !!am && am.visible;
+      if (aura.visible) {
+        aura.position.set(a.x, 0.65, a.y);
+        aura.material.opacity = 0.28 + 0.1 * Math.sin(t * 5 + a.id);
+      }
+    }
     // Paralisado (Pacificador): choques em volta do corpo.
     let stun = stunBolts.get(a.id);
     if (held && !stun) { stun = makeBolt(FAISCA_TEAL, 6); stunBolts.set(a.id, stun); }
@@ -4615,6 +4697,50 @@ function showDamage(ev) {
   if (a) { item.x = a.x; item.y = a.y; }
   item.el.textContent = String(Math.max(1, Math.round(item.total)));
   item.el.className = item.total >= 50 ? 'dmg big' : 'dmg';
+}
+
+// ── Visão de dentro da Cortina Gélida e da Nevasca ───────────────────
+// Dentro da Cortina: só se vê o interior dela, o resto da tela fica preto.
+// Dentro da Nevasca: a visão cai para 10% (um círculo pequeno em volta de
+// você), o resto fica branco de neve. Desenhado por cima da cena.
+let visionVec = null;
+function toScreen(x, h, y, rect) {
+  visionVec.set(x, h, y).project(camera);
+  return { x: (visionVec.x * 0.5 + 0.5) * rect.width, y: (-visionVec.y * 0.5 + 0.5) * rect.height };
+}
+
+function syncInsideVision() {
+  const el = hud.vision;
+  if (!el || !round) return;
+  const me = focusAgent();
+  const orb = me && me.alive ? round.zones.find((z) => z.kind === 'smoke' && Math.hypot(me.x - z.x, me.y - z.y) < z.r) : null;
+  const storm = me && me.alive && !orb ? blizzardAt(round, me.x, me.y) : null;
+  const on = !!(orb || storm);
+  if (hudCache.vision !== on) { hudCache.vision = on; el.style.display = on ? 'block' : 'none'; }
+  if (!on || !el.getContext) return;
+  if (!visionVec) visionVec = new THREE.Vector3();
+  const rect = container.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(rect.width * dpr);
+  const h = Math.round(rect.height * dpr);
+  if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
+  const g = el.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, rect.width, rect.height);
+  // Centro e raio do "buraco" na tela (o que dá para ver).
+  const cx = orb ? orb.x : me.x;
+  const cy = orb ? orb.y : me.y;
+  const r = orb ? orb.r : CONFIG.viewRange * ICE.stormSight;
+  const c = toScreen(cx, 0.6, cy, rect);
+  const e1 = toScreen(cx + r / Math.SQRT2, 0.6, cy - r / Math.SQRT2, rect); // ponto na horizontal da tela
+  const radius = Math.max(20, Math.hypot(e1.x - c.x, e1.y - c.y));
+  const grad = g.createRadialGradient(c.x, c.y, radius * 0.82, c.x, c.y, radius * 1.12);
+  const color = orb ? '4,6,9' : '238,244,250';
+  grad.addColorStop(0, `rgba(${color},0)`);
+  grad.addColorStop(1, `rgba(${color},${orb ? 1 : 0.97})`);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, rect.width, rect.height);
 }
 
 // Contagem do Pacificador em cima dele (quem vê o objeto vê a contagem).
@@ -5079,6 +5205,7 @@ function syncScene(dt) {
   syncFaiscaScene(dt);
   syncPlaceMarker();
   syncPeaceLabels();
+  syncInsideVision();
   syncDrops(performance.now() / 1000);
   updateDamageTexts(dt);
   for (const t of tracers) {

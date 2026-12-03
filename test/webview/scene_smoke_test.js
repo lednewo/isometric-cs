@@ -75,7 +75,7 @@ function loadScene(options = {}) {
       if (!elements[id]) {
         elements[id] = fakeElement();
         // O minimapa é um <canvas> de verdade na página.
-        if (id === 'hud-minimap') elements[id].getContext = () => ctx2d;
+        if (id === 'hud-minimap' || id === 'hud-vision') elements[id].getContext = () => ctx2d;
       }
       return elements[id];
     },
@@ -740,6 +740,31 @@ test('cego (Relâmpago): esfera preta no rosto de quem está cego, e some depois
   assert.equal(out.on, true);
   assert.ok(out.y > 0.5 && out.y < 2, 'na altura da cabeça: ' + out.y);
   assert.equal(out.off, true);
+});
+
+test('visão de dentro: Cortina deixa o resto preto; Nevasca deixa só 10% (resto branco)', () => {
+  const s = loadScene();
+  s.App.startTraining({ playerAgent: 'nevoa' });
+  s.pump(3);
+  const out = s.run(`(() => {
+    const me = round.agents.find((a) => a.isPlayer);
+    const r = {};
+    syncScene(0.016);
+    r.off = hud.vision.style.display;
+    me.placeAt = { x: me.x, y: me.y }; useAbility(world, round, me, 'q', Math.random); me.placeAt = null;
+    syncScene(0.016);
+    r.orb = hud.vision.style.display;
+    round.zones = round.zones.filter((z) => z.kind !== 'smoke');
+    me.ult = 5; useAbility(world, round, me, 'x', Math.random);
+    round.elapsed += 3;
+    syncScene(0.016);
+    r.storm = hud.vision.style.display;
+    return r;
+  })()`);
+  assert.equal(out.off, 'none');
+  assert.equal(out.orb, 'block');
+  assert.equal(out.storm, 'block');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
 test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contagem e paralisia', () => {

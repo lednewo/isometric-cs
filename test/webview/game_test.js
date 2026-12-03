@@ -1001,6 +1001,8 @@ test('Névoa: Cortina Gélida vai no ponto tocado, 3 cargas, 20 s e fecha a vis�
   assert.equal(me.ab.q, 2);
   assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y), false, 'fora não vê através');
   assert.equal(g.clearSight(world, round, 22, 15.5, me.x, me.y), false, 'dentro não vê fora');
+  // Dois dentro da mesma Cortina se veem (só o interior é visível).
+  assert.equal(g.clearSight(world, round, 21.5, 15.5, 22.8, 15.9), true);
   // Tiro atravessa: o inimigo atrás da orbe leva dano.
   const shot = g.traceShot(world, round, me, 0);
   assert.equal(shot.target, foe);
