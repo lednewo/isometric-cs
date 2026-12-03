@@ -60,5 +60,12 @@ Map<String, String> hudLabels(AppLocalizations l10n) => {
   'statusSilenced': l10n.hudStatusSilenced,
   'statusOvercharge': l10n.hudStatusOvercharge,
   'statusClone': l10n.hudStatusClone,
+  'abilityActive': l10n.hudAbilityActive,
+  'abilityTapForBeam': l10n.hudAbilityTapForBeam,
+  'statusDetained': l10n.hudStatusDetained,
+  'statusChilled': l10n.hudStatusChilled,
+  'pacified': l10n.hudPacified('{n}'),
+  'pacifiedOne': l10n.hudPacifiedOne,
+  'pacifiedNone': l10n.hudPacifiedNone,
   'trainingObjective': l10n.hudTrainingObjective,
 };

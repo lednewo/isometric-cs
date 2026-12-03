@@ -238,5 +238,12 @@
     "hudStatusSlow": "LENTO",
     "hudStatusSilenced": "SEM HABILIDADES",
     "hudStatusOvercharge": "SOBRECARGA",
-    "hudStatusClone": "CLONE DE ÁGUA"
+    "hudStatusClone": "CLONE DE ÁGUA",
+    "hudAbilityActive": "ATIVA",
+    "hudAbilityTapForBeam": "TOQUE: RAIO",
+    "hudStatusDetained": "PARALISADO",
+    "hudStatusChilled": "GELADO",
+    "hudPacified": "{count} INIMIGOS PARALISADOS",
+    "hudPacifiedOne": "1 INIMIGO PARALISADO",
+    "hudPacifiedNone": "NENHUM INIMIGO PARALISADO"
 }

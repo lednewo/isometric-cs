@@ -732,5 +732,38 @@
     "hudStatusClone": "WATER CLONE",
     "@hudStatusClone": {
         "description": "Isometric CS game text"
+    },
+    "hudAbilityActive": "ACTIVE",
+    "@hudAbilityActive": {
+        "description": "Isometric CS game text"
+    },
+    "hudAbilityTapForBeam": "TAP: BEAM",
+    "@hudAbilityTapForBeam": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusDetained": "DETAINED",
+    "@hudStatusDetained": {
+        "description": "Isometric CS game text"
+    },
+    "hudStatusChilled": "CHILLED",
+    "@hudStatusChilled": {
+        "description": "Isometric CS game text"
+    },
+    "hudPacified": "{count} ENEMIES DETAINED",
+    "@hudPacified": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "count": {
+                "type": "String"
+            }
+        }
+    },
+    "hudPacifiedOne": "1 ENEMY DETAINED",
+    "@hudPacifiedOne": {
+        "description": "Isometric CS game text"
+    },
+    "hudPacifiedNone": "NO ENEMIES DETAINED",
+    "@hudPacifiedNone": {
+        "description": "Isometric CS game text"
     }
 }
