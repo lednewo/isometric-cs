@@ -11,6 +11,10 @@ import 'package:isometric_cs/config/inject/app_injector.dart';
 import 'package:isometric_cs/config/routes/app_routes.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
+import 'package:isometric_cs/presentation/hud/view/round_controls.dart';
+import 'package:isometric_cs/presentation/hud/view/round_hud.dart';
+import 'package:isometric_cs/presentation/hud/view/round_menus.dart';
+import 'package:isometric_cs/presentation/hud/view_model/hud_cubit.dart';
 import 'package:isometric_cs/presentation/match/match_hud_labels.dart';
 import 'package:isometric_cs/presentation/match/match_web_gateway.dart';
 import 'package:isometric_cs/presentation/training/view_model/training_cubit.dart';
@@ -32,13 +36,16 @@ class TrainingView extends StatefulWidget {
 }
 
 class _TrainingViewState extends State<TrainingView> {
-  /// = `background` do `assets/webview/index.html` (sem flash na abertura).
+  /// = `background` do `assets/webview/styles/hud.css` (sem flash na abertura).
   static const Color _background = Color(0xFF101820);
 
   /// Altura do botão Sair (no topo, no meio); o JS desce o objetivo por ela.
   static const double _quitHeight = 36;
 
   final TrainingCubit _cubit = AppInjector.inject.get<TrainingCubit>();
+
+  /// HUD do round (retrato `hudState` da cena).
+  final HudCubit _hud = AppInjector.inject.get<HudCubit>();
   late final WebViewController _web;
   late final MatchWebGateway _gateway;
   EdgeInsets? _sentInsets;
@@ -108,7 +115,16 @@ class _TrainingViewState extends State<TrainingView> {
     }
     if (payload is! Map<String, dynamic>) return;
     switch (payload['type']) {
+      case 'hudState':
+        _hud.onHudState(payload['state']);
+      case 'hudEvent':
+        _hud.onHudEvent(payload['event']);
+      case 'shopState':
+        _hud.onShopState(payload['state']);
+      case 'scoreState':
+        _hud.onScoreState(payload['state']);
       case 'ready':
+        _hud.clear();
         // Página nova: textos do HUD e o treino com o agente escolhido.
         unawaited(_start());
         _cubit.setWebReady();
@@ -118,6 +134,11 @@ class _TrainingViewState extends State<TrainingView> {
         _cubit.reportWebFailure();
     }
   }
+
+  /// Comando para a cena; WebView fechando no meio não é erro.
+  void _send(Future<void> command) => unawaited(
+    command.catchError((Object _) {}, test: (e) => e is PlatformException),
+  );
 
   Future<void> _start() async {
     try {
@@ -158,6 +179,21 @@ class _TrainingViewState extends State<TrainingView> {
               children: [
                 WebViewWidget(controller: _web),
                 if (status == TrainingWebStatus.ready)
+                  RoundHud(cubit: _hud, topBar: _quitHeight + AppSpacing.xs),
+                if (status == TrainingWebStatus.ready)
+                  RoundControls(
+                    cubit: _hud,
+                    onAction: (down) => _send(_gateway.holdAction(down: down)),
+                    onReload: () =>
+                        _send(_gateway.pressButton(HudButton.reload)),
+                    onDropBomb: () =>
+                        _send(_gateway.pressButton(HudButton.drop)),
+                    onPickup: () =>
+                        _send(_gateway.pressButton(HudButton.pickup)),
+                    onWalk: (on) => _send(_gateway.setWalk(on: on)),
+                    onAbility: (slot) => _send(_gateway.useAbility(slot)),
+                  ),
+                if (status == TrainingWebStatus.ready)
                   // No topo, no meio: o canto esquerdo é do minimapa.
                   SafeArea(
                     child: Align(
@@ -179,6 +215,11 @@ class _TrainingViewState extends State<TrainingView> {
                         ),
                       ),
                     ),
+                  ),
+                if (status == TrainingWebStatus.ready)
+                  RoundMenus(
+                    cubit: _hud,
+                    onBuy: (item) => _send(_gateway.buy(item)),
                   ),
                 if (status == TrainingWebStatus.loading)
                   ColoredBox(
@@ -208,6 +249,7 @@ class _TrainingViewState extends State<TrainingView> {
   void dispose() {
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     unawaited(_cubit.close());
+    unawaited(_hud.close());
     super.dispose();
   }
 }

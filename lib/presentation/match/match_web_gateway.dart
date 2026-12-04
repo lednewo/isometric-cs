@@ -3,11 +3,12 @@ import 'dart:convert';
 import 'package:flutter/painting.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/game_map.dart';
+import 'package:isometric_cs/domain/entities/hud_state.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 /// Único ponto de saída Flutter → JS da cena do jogo
-/// (`assets/webview/game.js`, objeto `window.App`).
+/// (`assets/webview/presentation/match/commands.js` e `main.js`, objeto `window.App`).
 ///
 /// Contrato da ponte (mudou um lado, atualize o outro e os testes):
 ///
@@ -24,11 +25,29 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// |              |              | `enemyScore}`: placar geral e MVPs   |
 /// |              |              | no fim da partida (some no próximo   |
 /// |              |              | `startRound`/`startTraining`)        |
+/// | Flutter → JS | `input`      | botões do HUD: `{button: action,`    |
+/// |              |              | `down}`, `{button: reload/drop/`     |
+/// |              |              | `pickup}`, `{button: walk, on}`,     |
+/// |              |              | `{button: ability, slot: q/e/c/x}`   |
+/// | Flutter → JS | `buy`        | `{item}`: compra/vende na loja (id   |
+/// |              |              | do arsenal, `ab_e`, `ab_c`)          |
 /// | Flutter → JS | `setInsets`  | `{top, right, bottom, left, bar}`    |
 /// |              |              | em px lógicos (áreas seguras + faixa |
 /// |              |              | do Flutter no topo, no meio)         |
 /// | JS → Flutter | `ready`      | —                                    |
 /// | JS → Flutter | `roundEnded` | `{roundId, winner, reason}`          |
+/// | JS → Flutter | `hudState`   | `{state}`: retrato do HUD, só dados  |
+/// |              |              | (ver `HudState`); sai quando muda,   |
+/// |              |              | no máximo ~15 por segundo            |
+/// | JS → Flutter | `hudEvent`   | `{event}`: `{kind: clear}`,          |
+/// |              |              | `{kind: kill, killer?, victim}`      |
+/// |              |              | (`{name, team}`), `{kind: banner,`   |
+/// |              |              | `banner, ms, map?, count?}`,         |
+/// |              |              | `{kind: shop, open: bool/'toggle'}`, |
+/// |              |              | `{kind: scoreboard, open}`           |
+/// | JS → Flutter | `shopState`  | `{state}`: loja (ver `ShopState`) ou |
+/// |              |              | `null` sem fase de compra            |
+/// | JS → Flutter | `scoreState` | `{state}`: placar (ver `ScoreState`) |
 /// | JS → Flutter | `error`      | `{message}`                          |
 ///
 /// `matchRound`: número do round na partida (1 = partida nova, o JS zera o
@@ -75,6 +94,26 @@ class MatchWebGateway {
     'enemyScore': enemyScore,
   });
 
+  /// Segura (`true`) ou solta o botão de plantar/desarmar.
+  Future<void> holdAction({required bool down}) =>
+      _run('input', {'button': 'action', 'down': down});
+
+  /// Toque num botão de uma vez só do HUD.
+  Future<void> pressButton(HudButton button) =>
+      _run('input', {'button': button.wireName});
+
+  /// Toque na habilidade: prepara (ou cancela); o próximo tiro usa.
+  Future<void> useAbility(AbilitySlot slot) =>
+      _run('input', {'button': 'ability', 'slot': slot.wireName});
+
+  /// Liga/desliga o andar sem som (botão ANDAR).
+  Future<void> setWalk({required bool on}) =>
+      _run('input', {'button': 'walk', 'on': on});
+
+  /// Compra (ou vende, se já comprou neste round) o item da loja: id do
+  /// arsenal ou `ab_e`/`ab_c`.
+  Future<void> buy(String item) => _run('buy', {'item': item});
+
   Future<void> pause() => _run('pause');
 
   Future<void> resume() => _run('resume');
@@ -102,4 +141,15 @@ class MatchWebGateway {
     final arg = payload == null ? '' : jsonEncode(payload);
     return _controller.runJavaScript('window.App?.$command($arg);');
   }
+}
+
+/// Botões de um toque do HUD que vão para a cena (`input`).
+enum HudButton {
+  reload('reload'),
+  drop('drop'),
+  pickup('pickup');
+
+  HudButton(this.wireName);
+
+  final String wireName;
 }

@@ -14,6 +14,24 @@ abstract final class GameColors {
   static const Color text = Color(0xFFEEF1F4);
   static const Color muted = Color(0xFF9AA3AF);
 
-  /// Fonte embutida (`pubspec.yaml`, arquivos em `assets/webview/`).
+  // HUD do round (as mesmas cores da cena).
+  static const Color attack = Color(0xFFF0A040);
+  static const Color defense = Color(0xFF4AA8FF);
+
+  /// Cronômetro com a bomba plantada.
+  static const Color bomb = Color(0xFFFF5A4E);
+
+  /// Explosão da bomba no feed de abates.
+  static const Color bombKill = Color(0xFFFF7A1A);
+  static const Color credits = Color(0xFF7EE0A1);
+  static const Color armor = Color(0xFF9CC8FF);
+
+  /// Barra de plantar/desarmar.
+  static const Color progress = Color(0xFFFFD24A);
+
+  /// Fundo translúcido dos painéis do HUD.
+  static const Color hudPanel = Color(0x88000000);
+
+  /// Fonte embutida (`pubspec.yaml`, arquivos em `assets/webview/fonts/`).
   static const String font = 'ChakraPetch';
 }

@@ -1,0 +1,67 @@
+'use strict';
+// Comandos do jogador e preparo de habilidades. Ordem de carga: index.html.
+
+function applyPlayer(world, round, a, input, dt, rng) {
+  if (typeof input.aim === 'number' && Number.isFinite(input.aim)) {
+    a.angle = input.aim; // sem ajuda de mira: o tiro vai para onde o jogador mira
+  }
+  if (input.drop) dropBomb(round, a, true);
+  // Pegar a arma do chão (botão PEGAR / tecla V): troca pela que tem na mão.
+  if (input.pickup && round.phase === 'live') {
+    const d = nearestDrop(round, a);
+    if (d) pickupWeapon(round, a, d);
+  }
+  a.wantsAction = !!input.action && actionFor(world, round, a) !== null;
+  if (input.reload) startReload(a);
+  // Confuso (Ressaca, Fosso do Diabo): o movimento sai invertido.
+  const flip = a.confusedUntil > round.elapsed ? -1 : 1;
+  const mx = (input.move ? input.move.x : 0) * flip;
+  const my = (input.move ? input.move.y : 0) * flip;
+  // Tocar na habilidade só prepara (ou cancela); o próximo "tiro" a usa.
+  // Habilidade que já está no ar (Relâmpago) ou ativa (Curto Circuito): o
+  // toque age nela. Instantânea (ultimate da Faísca): usa na hora.
+  if (input.ability && round.phase === 'live' && recastAbility(world, round, a, input.ability)) {
+    // já usou o toque
+  } else if (input.ability && abilityInfo(KITS[a.kind] && KITS[a.kind][input.ability]).instant) {
+    if (canUseAbility(round, a, input.ability)) useAbility(world, round, a, input.ability, rng);
+  } else if (input.ability) toggleEquip(round, a, input.ability);
+  if (a.equipped && !canUseAbility(round, a, a.equipped)) a.equipped = null;
+  const mag = Math.min(1, Math.hypot(mx, my));
+  a.moving = !a.wantsAction && mag > 0.05;
+  a.walking = a.moving && !!input.walk;
+  if (a.moving) {
+    const walk = a.walking ? CONFIG.walkSpeed : 1;
+    const k = (CONFIG.playerSpeed * speedMul(round, a) * walk * dt * mag) / Math.hypot(mx, my);
+    moveAgent(world, a, mx * k, my * k);
+  }
+  if (!input.fire) a.fireLock = false;
+  const held = a.detainedUntil > round.elapsed; // Pacificador: sem arma na mão
+  if (held) {
+    // paralisado: não atira nem usa habilidade
+  } else if (input.fire && a.equipped && !a.fireLock && round.phase === 'live') {
+    // Atirar com a habilidade preparada: usa a habilidade (não gasta munição).
+    // As de posicionar (Cortina Gélida) vão no ponto tocado/clicado.
+    a.placeAt = input.point && Number.isFinite(input.point.x) ? { x: input.point.x, y: input.point.y } : null;
+    useAbility(world, round, a, a.equipped, rng);
+    a.placeAt = null;
+    a.equipped = null;
+    a.fireLock = true; // a arma só volta a atirar depois de soltar o gatilho
+  } else if (input.fire && !a.wantsAction && !a.fireLock && !a.equipped && a.beam && a.voltUntil > round.elapsed) {
+    fireBeam(world, round, a, dt); // Curto Circuito: raio contínuo enquanto segura
+  } else if (input.fire && !a.wantsAction && !a.fireLock && !a.equipped) {
+    tryFire(world, round, a, rng, CONFIG.playerSpread);
+  }
+}
+
+/** A habilidade do slot pode ser usada agora? */
+function canUseAbility(round, a, slot) {
+  if (!a.alive || round.phase !== 'live' || a.silencedUntil > round.elapsed || a.detainedUntil > round.elapsed) return false;
+  if (!KITS[a.kind] || !KITS[a.kind][slot]) return false;
+  return slot === 'x' ? a.ult >= CONFIG.ultKills : a.ab[slot] > 0;
+}
+
+/** Prepara a habilidade (ou cancela, tocando de novo na mesma). */
+function toggleEquip(round, a, slot) {
+  if (a.equipped === slot) a.equipped = null;
+  else if (canUseAbility(round, a, slot)) a.equipped = slot;
+}

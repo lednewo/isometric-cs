@@ -678,6 +678,12 @@
     },
     "hudWalk": "WALK",
     "hudPickupWeapon": "PICK UP",
+    "hudReloadLabel": "Reload (R)",
+    "@hudReloadLabel": { "description": "Rótulo de acessibilidade do botão R do HUD" },
+    "hudWalkLabel": "Walk silently (Shift)",
+    "@hudWalkLabel": { "description": "Rótulo de acessibilidade do botão ANDAR" },
+    "hudPickupLabel": "Pick up the weapon (V)",
+    "@hudPickupLabel": { "description": "Rótulo de acessibilidade do botão PEGAR" },
     "@hudPickupWeapon": {
         "description": "Isometric CS game text: button to pick up a weapon from the ground (followed by its name)"
     },

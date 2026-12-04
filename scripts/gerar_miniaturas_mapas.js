@@ -1,5 +1,5 @@
-// Gera as miniaturas da seleção de mapa (assets/webview/map_<id>.png) a
-// partir dos próprios mapas do game.js, numa vista isométrica achatada com
+// Gera as miniaturas da seleção de mapa (assets/webview/images/maps/map_<id>.png) a
+// partir dos próprios mapas do jogo (assets/webview/domain/maps.js), numa vista isométrica achatada com
 // as paredes em pé (o desenho fica aqui; o jogo só lê os PNGs). Rode depois de mudar um mapa:
 //
 //   npm i --no-save @napi-rs/canvas
@@ -13,9 +13,8 @@ const vm = require('vm');
 const { createCanvas } = require('@napi-rs/canvas');
 
 const root = path.join(__dirname, '..', 'assets', 'webview');
-const src = fs.readFileSync(path.join(root, 'game.js'), 'utf8');
-const cut = src.indexOf('\n// ════════════════════════════════════════════════════════════════════\n// Cena');
-// Desenho isométrico da miniatura (roda no mesmo contexto do game.js).
+const { simulationScripts, runScripts } = require('../test/webview/support/sources');
+// Desenho isométrico da miniatura (roda no mesmo contexto da simulação: config/ e domain/).
 const THUMB_CODE = String.raw`
 const THUMB = {
   size: 150, // lado do minimapa na tela (px)
@@ -109,14 +108,15 @@ function buildThumbnail() {
 
 const ctx = { console, Math, document: { createElement: () => createCanvas(10, 10) } };
 vm.createContext(ctx);
-vm.runInContext(`${src.slice(0, cut)}\nvar world = null;\n${THUMB_CODE}`, ctx);
+runScripts(ctx, simulationScripts());
+vm.runInContext(`var world = null;\n${THUMB_CODE}`, ctx);
 
 for (const id of vm.runInContext('MAP_IDS', ctx)) {
   const base = vm.runInContext(`
     THUMB.scale = 7; THUMB.res = 2; THUMB.wallH = 0.8;
     world = createWorld(MAPS['${id}'].rows(), MAPS['${id}']);
     buildThumbnail();`, ctx);
-  const file = path.join(root, `map_${id}.png`);
+  const file = path.join(root, 'images', 'maps', `map_${id}.png`);
   fs.writeFileSync(file, base.toBuffer('image/png'));
   console.log(file, base.width + 'x' + base.height);
 }

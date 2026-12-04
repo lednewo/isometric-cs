@@ -44,6 +44,25 @@ void main() {
     ).called(1);
   });
 
+  test('botões do HUD viram o comando input', () async {
+    await gateway.holdAction(down: true);
+    await gateway.holdAction(down: false);
+    await gateway.pressButton(HudButton.reload);
+    await gateway.pressButton(HudButton.pickup);
+    await gateway.setWalk(on: true);
+    await gateway.buy('wasp');
+    for (final js in [
+      'window.App?.buy({"item":"wasp"});',
+      'window.App?.input({"button":"action","down":true});',
+      'window.App?.input({"button":"action","down":false});',
+      'window.App?.input({"button":"reload"});',
+      'window.App?.input({"button":"pickup"});',
+      'window.App?.input({"button":"walk","on":true});',
+    ]) {
+      verify(() => controller.runJavaScript(js)).called(1);
+    }
+  });
+
   test('startRound envia o mapa escolhido', () async {
     await gateway.startRound(
       roundId: 1,

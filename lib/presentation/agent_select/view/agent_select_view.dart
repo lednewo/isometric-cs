@@ -30,7 +30,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// | `agentLocked` | `{agent, map?}`  |
 ///
 /// `agent` é o `wireName` de [AgentKind]. Os bots ficam com os outros quatro
-/// agentes (decidido no `game.js`). Na partida, a página mostra a escolha
+/// agentes (decidido em `assets/webview/domain/`). Na partida, a página mostra a escolha
 /// do mapa depois do time e manda `map` ([GameMap]); no treino não há mapa.
 ///
 /// Com [browseOnly] (botão AGENTES do menu) é só a galeria: a página não
@@ -57,7 +57,7 @@ class AgentSelectView extends StatefulWidget {
 }
 
 class _AgentSelectViewState extends State<AgentSelectView> {
-  /// = `background` do `assets/webview/selecao.html` (sem flash na abertura).
+  /// = `background` do `assets/webview/styles/selecao.css` (sem flash na abertura).
   static const Color _background = Color(0xFF07090C);
 
   final AgentSelectCubit _cubit = AppInjector.inject.get<AgentSelectCubit>();

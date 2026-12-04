@@ -13,6 +13,10 @@ import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
+import 'package:isometric_cs/presentation/hud/view/round_controls.dart';
+import 'package:isometric_cs/presentation/hud/view/round_hud.dart';
+import 'package:isometric_cs/presentation/hud/view/round_menus.dart';
+import 'package:isometric_cs/presentation/hud/view_model/hud_cubit.dart';
 import 'package:isometric_cs/presentation/match/content/match_phase_overlay.dart';
 import 'package:isometric_cs/presentation/match/content/match_score_bar.dart';
 import 'package:isometric_cs/presentation/match/match_hud_labels.dart';
@@ -45,10 +49,13 @@ class MatchView extends StatefulWidget {
 }
 
 class _MatchViewState extends State<MatchView> {
-  /// = `background` do `assets/webview/index.html` (sem flash na abertura).
+  /// = `background` do `assets/webview/styles/hud.css` (sem flash na abertura).
   static const Color _sceneBackground = Color(0xFF101820);
 
   final MatchCubit _cubit = AppInjector.inject.get<MatchCubit>();
+
+  /// HUD do round (retrato `hudState` da cena).
+  final HudCubit _hud = AppInjector.inject.get<HudCubit>();
   late final WebViewController _web;
   late final MatchWebGateway _gateway;
   late final AppLifecycleListener _lifecycle;
@@ -125,7 +132,16 @@ class _MatchViewState extends State<MatchView> {
     }
     if (payload is! Map<String, dynamic>) return;
     switch (payload['type']) {
+      case 'hudState':
+        _hud.onHudState(payload['state']);
+      case 'hudEvent':
+        _hud.onHudEvent(payload['event']);
+      case 'shopState':
+        _hud.onShopState(payload['state']);
+      case 'scoreState':
+        _hud.onScoreState(payload['state']);
       case 'ready':
+        _hud.clear();
         // Página nova = cena sem round: zera os espelhos.
         _sentRoundId = null;
         _scenePaused = false;
@@ -233,6 +249,29 @@ class _MatchViewState extends State<MatchView> {
               fit: StackFit.expand,
               children: [
                 WebViewWidget(controller: _web),
+                if (state.webStatus == MatchWebStatus.ready && inRound)
+                  RoundHud(
+                    cubit: _hud,
+                    topBar: MatchScoreBar.height + AppSpacing.xs,
+                  ),
+                if (state.webStatus == MatchWebStatus.ready &&
+                    state.phase == MatchPhase.playing)
+                  RoundControls(
+                    cubit: _hud,
+                    onAction: (down) =>
+                        unawaited(_guard(_gateway.holdAction(down: down))),
+                    onReload: () => unawaited(
+                      _guard(_gateway.pressButton(HudButton.reload)),
+                    ),
+                    onDropBomb: () =>
+                        unawaited(_guard(_gateway.pressButton(HudButton.drop))),
+                    onPickup: () => unawaited(
+                      _guard(_gateway.pressButton(HudButton.pickup)),
+                    ),
+                    onWalk: (on) => unawaited(_guard(_gateway.setWalk(on: on))),
+                    onAbility: (slot) =>
+                        unawaited(_guard(_gateway.useAbility(slot))),
+                  ),
                 SafeArea(
                   child: Stack(
                     children: [
@@ -262,6 +301,15 @@ class _MatchViewState extends State<MatchView> {
                     ],
                   ),
                 ),
+                // Loja e placar: por cima de tudo do round (o painel aberto
+                // cobre a tela); à esquerda do botão de pausa.
+                if (state.webStatus == MatchWebStatus.ready &&
+                    state.phase == MatchPhase.playing)
+                  RoundMenus(
+                    cubit: _hud,
+                    rightInset: 54,
+                    onBuy: (item) => unawaited(_guard(_gateway.buy(item))),
+                  ),
                 MatchPhaseOverlay(
                   state: state,
                   onResume: _cubit.resume,
@@ -298,6 +346,7 @@ class _MatchViewState extends State<MatchView> {
     _lifecycle.dispose();
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     unawaited(_cubit.close());
+    unawaited(_hud.close());
     super.dispose();
   }
 }

@@ -1,0 +1,247 @@
+'use strict';
+// Bots: objetivo, caminho, mira e reação. Ordem de carga: index.html.
+
+function tileOf(p) {
+  return { x: Math.floor(p.x), y: Math.floor(p.y) };
+}
+
+function setBotGoal(world, a, goal) {
+  const b = a.bot;
+  if (!goal) { b.goalKey = null; b.path = null; return; }
+  const gt = tileOf(goal);
+  const key = gt.x + ',' + gt.y;
+  if (key === b.goalKey && b.path) return;
+  const st = tileOf(a);
+  b.goalKey = key;
+  b.path = findPath(world, st.x, st.y, gt.x, gt.y, a.team === 'attack' ? world.portals : null) || [];
+  b.pathIdx = 0;
+  b.stuck = 0;
+}
+
+function guardSpot(world, bomb, rng) {
+  for (let i = 0; i < 20; i++) {
+    const x = Math.floor(bomb.x + (rng() - 0.5) * 8);
+    const y = Math.floor(bomb.y + (rng() - 0.5) * 8);
+    if (!isSolidTile(world, x, y) && lineOfSight(world, x + 0.5, y + 0.5, bomb.x, bomb.y)) return { x: x + 0.5, y: y + 0.5 };
+  }
+  return { x: bomb.x, y: bomb.y };
+}
+
+function nearestBotTo(round, team, p) {
+  let best = null;
+  let bestD = Infinity;
+  for (const a of round.agents) {
+    if (!a.alive || !a.bot || a.team !== team) continue;
+    const d = Math.hypot(a.x - p.x, a.y - p.y);
+    if (d < bestD) { bestD = d; best = a; }
+  }
+  return best;
+}
+
+function chooseBotGoal(world, round, a, rng) {
+  const b = a.bot;
+  const bomb = round.bomb;
+  // Arma melhor no chão por perto: vai pegar (menos quem tem de desarmar).
+  const mustDefuse = a.team === 'defense' && bomb.state === 'planted' && nearestBotTo(round, 'defense', bomb) === a;
+  const drop = mustDefuse ? null : botDropGoal(round, a);
+  b.dropGoal = drop ? drop.id : null;
+  if (drop) return { x: drop.x, y: drop.y };
+  if (a.team === 'attack') {
+    // Bomba no chão: o bot mais perto vai buscar. No começo do round, se o
+    // jogador ataca, os bots esperam um pouco para ele poder pegar primeiro.
+    const waitPlayer = bomb.fresh && round.playerSide === 'attack' && round.elapsed < CONFIG.bombGrabDelay;
+    if (bomb.state === 'dropped' && !waitPlayer && nearestBotTo(round, 'attack', bomb) === a) return { x: bomb.x, y: bomb.y };
+    if (bomb.state === 'planted') {
+      if (!b.guardGoal) b.guardGoal = guardSpot(world, bomb, rng);
+      return b.guardGoal;
+    }
+    // Perdeu o inimigo de vista há pouco e ele estava perto: vai procurar.
+    const seen = b.lastSeen && round.elapsed - b.lastSeen.t < CONFIG.botSearchMemory ? b.lastSeen : null;
+    if (seen && Math.hypot(seen.x - a.x, seen.y - a.y) < 10) return { x: seen.x, y: seen.y };
+    return { x: b.siteGoal.x + 0.5, y: b.siteGoal.y + 0.5 };
+  }
+  // Bomba plantada: todos vão para cima dela. O bot mais perto desarma
+  // (se o jogador não estiver desarmando) e os outros protegem em volta.
+  if (bomb.state === 'planted') {
+    const player = round.agents.find((x) => x.isPlayer);
+    const playerDefusing = player && player.alive && bomb.defuserId === player.id;
+    if (!playerDefusing && nearestBotTo(round, 'defense', bomb) === a) return { x: bomb.x, y: bomb.y };
+    if (!b.guardGoal) b.guardGoal = guardSpot(world, bomb, rng);
+    return b.guardGoal;
+  }
+  // Zona fixa do papel sorteado no round (`roles` do mapa).
+  return { x: b.hold.x + 0.5, y: b.hold.y + 0.5 };
+}
+
+
+function followPath(world, round, a, dt) {
+  const b = a.bot;
+  a.moving = false;
+  if (!b.path || b.pathIdx >= b.path.length) {
+    // Parado: olha para o último som inimigo que ouviu; senão, para o
+    // lado de onde o inimigo costuma vir (`watch` do mapa).
+    const heard = b.heard && round.elapsed - b.heard.t < CONFIG.botHearMemory ? b.heard : null;
+    const seen = b.lastSeen && round.elapsed - b.lastSeen.t < CONFIG.botSearchMemory ? b.lastSeen : null;
+    const w = heard || seen || world.map.watch[a.team];
+    a.angle = rotateToward(a.angle, Math.atan2(w.y - a.y, w.x - a.x), CONFIG.botTurnRate * (heard ? 0.8 : 0.3) * dt);
+    return;
+  }
+  let wp = b.path[b.pathIdx];
+  let d = Math.hypot(wp.x - a.x, wp.y - a.y);
+  if (d < 0.2) {
+    b.pathIdx++;
+    if (b.pathIdx >= b.path.length) return;
+    wp = b.path[b.pathIdx];
+    d = Math.hypot(wp.x - a.x, wp.y - a.y);
+  }
+  const step = Math.min(d, CONFIG.botSpeed * (a.speedNow || 1) * dt);
+  const flip = a.confusedNow ? -1 : 1;
+  moveAgent(world, a, ((wp.x - a.x) / d) * step * flip, ((wp.y - a.y) / d) * step * flip);
+  a.angle = rotateToward(a.angle, Math.atan2(wp.y - a.y, wp.x - a.x), CONFIG.botTurnRate * dt);
+  a.moving = true;
+}
+
+function updateBot(world, round, a, dt, rng) {
+  const b = a.bot;
+  // Pacificador: paralisado, sem arma na mão.
+  if (a.detainedUntil > round.elapsed) { a.moving = false; a.wantsAction = false; return; }
+  b.think -= dt;
+  if (b.think <= 0) {
+    b.think = 0.15;
+    const enemy = visibleEnemies(world, round, a, true)[0] || null;
+    if (enemy) {
+      if (b.targetId !== enemy.id) {
+        b.targetId = enemy.id;
+        // Quem está parado "segurando o ângulo" reage mais rápido.
+        b.reaction = CONFIG.botReaction * (0.7 + rng() * 0.6) * (a.moving ? 1.25 : 0.7);
+        // Já esperava o inimigo ali (ouviu o som): reage mais rápido.
+        const h = b.heard;
+        if (h && round.elapsed - h.t < CONFIG.botHearMemory && Math.hypot(enemy.x - h.x, enemy.y - h.y) < 4) b.reaction *= 0.6;
+      }
+      round.intel[a.team] = { x: enemy.x, y: enemy.y, t: round.elapsed };
+      b.lastSeen = { x: enemy.x, y: enemy.y, t: round.elapsed };
+    } else {
+      b.targetId = null;
+    }
+    setBotGoal(world, a, chooseBotGoal(world, round, a, rng));
+    // Preso numa quina (ou empurrado por um colega): recalcula o caminho.
+    if (a.moving && Math.hypot(a.x - b.lastX, a.y - b.lastY) < 0.05) {
+      b.stuck += 0.15;
+      if (b.stuck > 1) b.goalKey = null;
+    } else {
+      b.stuck = 0;
+    }
+    b.lastX = a.x;
+    b.lastY = a.y;
+  }
+
+  // Na fase de compra o bot só se posiciona: não persegue nem mira ninguém.
+  const target = b.targetId != null && round.phase === 'live' ? round.agents[b.targetId] : null;
+  a.wantsAction = false;
+  if (target && target.alive) {
+    b.reaction -= dt;
+    a.moving = false;
+    const desired = Math.atan2(target.y - a.y, target.x - a.x);
+    a.angle = rotateToward(a.angle, desired, CONFIG.botTurnRate * dt);
+    const dist = Math.hypot(target.x - a.x, target.y - a.y);
+    const range = weaponOf(a).range;
+    // Defesa antes do plant: segura o ângulo e espera (não vai para cima).
+    const holding = a.team === 'defense' && round.bomb.state !== 'planted';
+    if (dist > range * 0.9 && holding) {
+      // fora do alcance da arma: fica parado mirando, esperando chegar
+    } else if (dist > range * 0.9) {
+      // Arma de alcance curto: chega mais perto antes de atirar.
+      const k = (CONFIG.botSpeed * dt) / dist;
+      moveAgent(world, a, (target.x - a.x) * k, (target.y - a.y) * k);
+      a.moving = true;
+    } else if (b.reaction <= 0 && Math.abs(angleDiff(a.angle, desired)) < 0.12) {
+      botAbilities(world, round, a, target, rng);
+      if (a.beam && a.voltUntil > round.elapsed) fireBeam(world, round, a, dt);
+      else tryFire(world, round, a, rng, CONFIG.botSpread);
+    }
+    return;
+  }
+  // Sem inimigo à vista: atira em objeto inimigo que estiver vendo (clone,
+  // Trabuco, Pacificador, Calafetar).
+  const obj = round.phase === 'live' && !(a.blindUntil > round.elapsed) ? botObjectTarget(world, round, a) : null;
+  if (obj) {
+    a.moving = false;
+    const desired = Math.atan2(obj.y - a.y, obj.x - a.x);
+    a.angle = rotateToward(a.angle, desired, CONFIG.botTurnRate * dt);
+    if (Math.abs(angleDiff(a.angle, desired)) < 0.12) {
+      if (a.beam && a.voltUntil > round.elapsed) fireBeam(world, round, a, dt);
+      else tryFire(world, round, a, rng, CONFIG.botSpread);
+    }
+    return;
+  }
+  if (round.phase === 'live') botAbilities(world, round, a, null, rng);
+  if (actionFor(world, round, a)) {
+    a.wantsAction = true;
+    a.moving = false;
+    return;
+  }
+  if (b.dropGoal != null) {
+    const d = round.drops.find((x) => x.id === b.dropGoal);
+    if (d && Math.hypot(d.x - a.x, d.y - a.y) <= CONFIG.weaponPickupRange) {
+      pickupWeapon(round, a, d);
+      return;
+    }
+  }
+  if (a.ammo < weaponOf(a).mag * 0.4) startReload(a);
+  followPath(world, round, a, dt);
+}
+
+/** Objeto inimigo à vista para o bot atirar (o mais perto, no alcance da arma). */
+function botObjectTarget(world, round, a) {
+  if (a.detainedUntil > round.elapsed) return null;
+  const range = Math.min(weaponOf(a).range, CONFIG.viewRange);
+  let best = null;
+  let bestD = range;
+  for (const dv of round.devices) {
+    if (dv.team === a.team) continue;
+    let x = dv.x;
+    let y = dv.y;
+    if (dv.kind === 'wall') {
+      // Mira no bloco da parede mais perto.
+      let tb = null;
+      for (const t of dv.tiles) {
+        const d = Math.hypot(t.x + 0.5 - a.x, t.y + 0.5 - a.y);
+        if (!tb || d < tb.d) tb = { x: t.x + 0.5, y: t.y + 0.5, d };
+      }
+      if (!tb) continue;
+      x = tb.x; y = tb.y;
+      const d = tb.d;
+      // A parede tapa a si mesma: basta ver até a frente dela.
+      const fx_ = x - ((x - a.x) / d) * 0.6;
+      const fy_ = y - ((y - a.y) / d) * 0.6;
+      if (d < bestD && canSee(world, round, a, fx_, fy_, CONFIG.botFov)) { best = { x, y, dv }; bestD = d; }
+      continue;
+    }
+    if (!shootable(dv)) continue;
+    const d = Math.hypot(x - a.x, y - a.y);
+    if (d < bestD && canSee(world, round, a, x, y, CONFIG.botFov)) { best = { x, y, dv }; bestD = d; }
+  }
+  return best;
+}
+
+function separateAgents(world, round) {
+  const min = CONFIG.agentRadius * 2;
+  const list = round.agents;
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (!p.alive) continue;
+    for (let j = i + 1; j < list.length; j++) {
+      const q = list[j];
+      if (!q.alive) continue;
+      const dx = q.x - p.x;
+      const dy = q.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d >= min) continue;
+      const nx = d > 1e-4 ? dx / d : 1;
+      const ny = d > 1e-4 ? dy / d : 0;
+      const push = (min - d) / 2;
+      if (!p.wantsAction) moveAgent(world, p, -nx * push, -ny * push);
+      if (!q.wantsAction) moveAgent(world, q, nx * push, ny * push);
+    }
+  }
+}

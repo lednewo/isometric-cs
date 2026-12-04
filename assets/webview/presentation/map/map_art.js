@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════════════
 // Arte dos mapas. Script clássico carregado depois do three.min.js e antes
-// do game.js; expõe o global `MapArt`.
+// do jogo; expõe o global `MapArt`.
 //
 // Cada mapa tem o seu tema (`THEMES`, escolhido por `world.map.id`):
 //   porto     — porto industrial: cais, guindastes, navio, gaivotas.
@@ -11,7 +11,7 @@
 // Mapas sem tema (Estande de Treino) usam o do Porto.
 //
 // Só visual: tudo que bloqueia (prédios, caixas, barris, contêineres) vem
-// da grade do game.js (`world.rows`), que continua sendo a única fonte de
+// da grade do mapa (`world.rows`, domain/maps.js), que continua sendo a única fonte de
 // colisão, tiro e visão. Enfeites 3D ficam em cima de tiles sólidos, nos
 // telhados ou fora do mapa; no chão andável só há pintura na textura (fica
 // embaixo da névoa de guerra). A pintura do chão segue o som do passo:
@@ -22,7 +22,7 @@
 //
 // MapArt.build(THREE, scene, world, { isSolidTile, pixelRatio }) →
 //   { update(dt, t), portalFlash(x, y), ambience } — `ambience` traz céu e
-//   luz do tema (o game.js aplica nas luzes da cena).
+//   luz do tema (a cena aplica nas luzes da cena).
 // ════════════════════════════════════════════════════════════════════
 var MapArt = (function () {
   'use strict';
@@ -367,7 +367,7 @@ var MapArt = (function () {
   }
 
   // ── Texturas dos volumes (em tons claros: a cor vem da instância) ──
-  // Todas são criadas de novo a cada build: o game.js descarta as do mapa
+  // Todas são criadas de novo a cada build: a cena descarta as do mapa
   // anterior ao trocar de mapa.
   const TEX = {
     panels(T) { // Porto: painéis pré-moldados

@@ -1,15 +1,17 @@
 'use strict';
 
-// Fumaça da metade "Cena" do game.js: carrega o Three.js real, troca só o
-// WebGLRenderer por um stub e simula DOM/rAF. Garante que a ponte
-// (ready, window.App, roundEnded) funciona sem abrir o app.
-const fs = require('node:fs');
-const path = require('node:path');
+// Fumaça da cena (assets/webview/presentation/match/ e main.js): carrega o
+// Three.js real, troca só o WebGLRenderer por um stub e simula DOM/rAF.
+// Carrega os scripts do index.html na ordem, cada um separado, como o
+// navegador. Garante que a ponte (ready, window.App, roundEnded) funciona sem
+// abrir o app.
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { scriptsOf, runScripts } = require('./support/sources');
 
-const root = path.join(__dirname, '../../assets/webview');
+const THREE_JS = 'vendor/three.min.js';
+const SOUNDS_JS = 'data/sounds.js';
 
 function fakeElement() {
   const el = {
@@ -88,7 +90,8 @@ function loadScene(options = {}) {
   };
   const window = {
     devicePixelRatio: 2,
-    addEventListener() {},
+    listeners: {},
+    addEventListener(type, fn) { (window.listeners[type] = window.listeners[type] || []).push(fn); },
     AppBridge: { postMessage: (s) => sent.push(JSON.parse(s)) },
   };
   const context = {
@@ -107,7 +110,9 @@ function loadScene(options = {}) {
   context.self = context;
   context.globalThis = context;
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync(path.join(root, 'three.min.js'), 'utf8'), context);
+  const scripts = scriptsOf();
+  assert.equal(scripts[0], THREE_JS, 'o Three.js é o primeiro script do index.html');
+  runScripts(context, [THREE_JS]);
   assert.ok(context.THREE, 'three.min.js deveria expor THREE global');
   context.THREE.WebGLRenderer = class {
     constructor() { this.domElement = fakeElement(); }
@@ -115,14 +120,12 @@ function loadScene(options = {}) {
     setSize() {}
     render() {}
   };
-  vm.runInContext(fs.readFileSync(path.join(root, 'agent_models.js'), 'utf8'), context);
-  vm.runInContext(fs.readFileSync(path.join(root, 'map_art.js'), 'utf8'), context);
   if (options.audio) {
     window.AudioContext = fakeAudioContext(options.audio);
     context.atob = (b) => Buffer.from(b, 'base64').toString('latin1');
-    vm.runInContext(fs.readFileSync(path.join(root, 'sounds.js'), 'utf8'), context);
   }
-  vm.runInContext(fs.readFileSync(path.join(root, 'game.js'), 'utf8'), context);
+  // Sem áudio, o jogo segue mudo (sem sounds.js).
+  runScripts(context, scripts.filter((s) => s !== THREE_JS && (options.audio || s !== SOUNDS_JS)));
   return {
     sent,
     rootStyle,
@@ -140,10 +143,17 @@ function loadScene(options = {}) {
   };
 }
 
+/** Último retrato do HUD mandado ao Flutter (`hudState`). */
+const lastHud = (s) => s.sent.filter((m) => m.type === 'hudState').pop()?.state;
+/** Últimos estados da loja e do placar mandados ao Flutter. */
+const lastState = (s, type) => s.sent.filter((m) => m.type === type).pop()?.state;
+/** Eventos do HUD (`hudEvent`) de um tipo, na ordem. */
+const hudEvents = (s, kind) => s.sent.filter((m) => m.type === 'hudEvent' && m.event.kind === kind).map((m) => m.event);
+
 test('cena inicia, envia ready e expõe window.App', () => {
   const s = loadScene();
   assert.deepEqual(s.sent.map((m) => m.type), ['ready']);
-  assert.deepEqual(Object.keys(s.App).sort(), ['pause', 'resume', 'setInsets', 'setLabels', 'showMatchSummary', 'startRound', 'startTraining']);
+  assert.deepEqual(Object.keys(s.App).sort(), ['buy', 'input', 'pause', 'resume', 'setInsets', 'setLabels', 'showMatchSummary', 'startRound', 'startTraining']);
 });
 
 test('um round com bots termina com exatamente um roundEnded', () => {
@@ -255,18 +265,17 @@ test('arma no chão: modelo deitado na cena e botão PEGAR com o nome', () => {
     const foe = round.agents.find((a) => a.team === 'defense');
     foe.weapon = 'warden'; foe.x = me.x + 0.4; foe.y = me.y;
     killAgent(round, foe, me.id);
-    syncDrops(1); updateHud();
+    syncDrops(1);
     const mesh = dropMeshes.get(round.drops[0].id);
     return { meshes: dropMeshes.size, inScene: !!mesh && mesh.parent === scene, ring: dropRing.visible,
-      btn: hud.pickup.style.display, text: hud.pickup.textContent };
+      pickup: hudStateOf().pickupWeapon };
   })()`);
   assert.equal(out.meshes, 1);
   assert.equal(out.inScene, true);
   assert.equal(out.ring, true);
-  assert.equal(out.btn, 'flex');
-  assert.equal(out.text, 'PEGAR ' + 'Hálux'.toUpperCase());
+  assert.equal(out.pickup, 'Hálux', 'o Flutter mostra PEGAR com o nome');
   // PEGAR: a arma some da cena e a do jogador aparece no chão.
-  s.run('input.pickup = true'); // o mesmo que a tecla V ou o botão PEGAR
+  s.App.input({ button: 'pickup' }); // botão PEGAR do Flutter (ou a tecla V)
   s.pump(2);
   assert.equal(s.run("round.agents.find((a) => a.isPlayer).weapon"), 'warden');
   assert.equal(s.run('dropMeshes.size'), 1);
@@ -440,12 +449,12 @@ test('placar abre, lista os 10 jogadores e zera na partida nova', () => {
     killAgent(round, victim, killer.id);
   })()`);
   s.pump(5);
-  s.run('setScoreboard(true)');
-  const html = s.run("document.getElementById('hud-score').innerHTML");
-  assert.equal((html.match(/<tr class=/g) || []).length, 10);
-  assert.match(html, /SEU TIME[\s\S]*INIMIGOS/);
-  assert.match(html, /<tr class="me">[\s\S]*?<td class="pc">100<\/td><td>1<\/td><td>0<\/td><td>0<\/td>/);
-  assert.equal(s.run("document.getElementById('btn-score').attrs['aria-expanded']"), 'true');
+  const score = lastState(s, 'scoreState');
+  assert.equal(score.ally.length + score.enemy.length, 10);
+  assert.equal(score.allySide, 'attack');
+  const me = score.ally.find((x) => x.isPlayer);
+  assert.deepEqual([me.score, me.k, me.d, me.a], [100, 1, 0, 0]);
+  assert.equal(score.ally[0], me, 'ordenado por pontos');
   // Round seguinte da mesma partida mantém; partida nova zera.
   s.App.startRound({ roundId: 10, playerSide: 'attack', matchRound: 2 });
   assert.equal(s.run("matchStats['ally:0'].k"), 1);
@@ -477,52 +486,64 @@ test('HUD mostra os créditos do jogador e o placar mostra os do seu time', () =
   const s = loadScene();
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
   s.pump(3);
-  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 800');
+  assert.equal(lastHud(s).credits, 800);
+  assert.equal(lastHud(s).creditsGain, 0);
   s.run("endRound(round, 'attack', 'elimination')");
   s.pump(3);
   s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 2 });
   s.pump(3);
-  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 2300  +1500');
-  s.run('setScoreboard(true)');
-  const html = s.run("document.getElementById('hud-score').innerHTML");
+  assert.equal(lastHud(s).credits, 2300);
+  assert.equal(lastHud(s).creditsGain, 1500, 'na compra mostra quanto entrou');
+  const score = lastState(s, 'scoreState');
   // Seu time mostra créditos (os bots já gastaram parte na compra); o adversário não.
-  assert.equal((html.match(/<td class="cr">\d+<\/td>/g) || []).length, 5);
-  assert.match(html, /<tr class="me">[\s\S]*?<td class="cr">2300<\/td>/);
-  assert.equal((html.match(/<td class="cr">—<\/td>/g) || []).length, 5);
+  assert.ok(score.ally.every((x) => Number.isInteger(x.credits)));
+  assert.equal(score.ally.find((x) => x.isPlayer).credits, 2300);
+  assert.ok(score.enemy.every((x) => x.credits === null));
 });
 
 test('loja: abre na fase de compra, compra, vende e fecha quando o round começa', () => {
   const s = loadScene();
-  s.run("window.SHOP_ART = { tempest: ['0 0 10 10', '<rect/>'] }");
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
   s.pump(2);
   assert.equal(s.run('round.freeze > 19'), true, 'primeiro round tem 20 s de compra');
-  assert.equal(s.run('shopOpen'), true);
-  assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'flex');
-  const html = s.run("document.getElementById('hud-shop').innerHTML");
-  assert.equal((html.match(/data-item=/g) || []).length, 15); // 11 armas, 2 coletes, 2 habilidades
-  assert.match(html, /CRÉDITOS 800/);
-  assert.match(html, /<svg viewBox="0 0 10 10"/);
-  s.run("shopBuy('wasp')");
+  assert.deepEqual(hudEvents(s, 'shop').pop(), { kind: 'shop', open: true }, 'abre no Flutter');
+  let shop = lastState(s, 'shopState');
+  assert.deepEqual(shop.categories.map((c) => c.cat), ['pistols', 'smgs', 'rifles', 'shotguns', 'snipers', 'armor', 'abilities']);
+  const items = shop.categories.flatMap((c) => c.items);
+  assert.equal(items.length, 15); // 11 armas, 2 coletes, 2 habilidades
+  assert.equal(shop.credits, 800);
+  assert.deepEqual(items.find((x) => x.id === 'sparrow'), { id: 'sparrow', kind: 'weapon', name: 'Sparrow', price: 0, owned: true, poor: false });
+  assert.equal(items.find((x) => x.id === 'leviathan').poor, true);
+  assert.equal(items.find((x) => x.id === 'lightarmor').value, 50);
+  s.App.buy({ item: 'wasp' });
   assert.equal(s.run("matchStats['ally:0'].credits"), 350);
-  s.run("shopBuy('wasp')"); // vende
+  s.App.buy({ item: 'wasp' }); // vende
   assert.equal(s.run("round.agents[0].weapon"), 'sparrow');
   assert.equal(s.run("matchStats['ally:0'].credits"), 800);
-  s.run("shopBuy('lightarmor')");
+  s.App.buy({ item: 'lightarmor' });
+  s.App.buy({ item: 42 }); // inválido: ignorado
+  s.App.buy(null);
   assert.equal(s.run("matchStats['ally:0'].credits"), 300);
   s.pump(2);
-  const vitals = s.run("document.getElementById('hud-hp').innerHTML");
-  assert.match(vitals, /✚ 100<\/span>/);
-  assert.match(vitals, /class="v ar" aria-label="Colete">◈ 50<\/span>/);
-  assert.match(vitals, /<b>SPARROW<\/b>/);
-  // Rounds seguintes: 15 s de compra; a loja fecha quando o round começa.
+  shop = lastState(s, 'shopState');
+  assert.equal(shop.credits, 300);
+  assert.equal(shop.categories[5].items[0].owned, true, 'colete leve comprado');
+  const vitals = lastHud(s).player;
+  assert.equal(vitals.hp, 100);
+  assert.equal(vitals.armor, 50);
+  assert.equal(vitals.weapon, 'sparrow');
+  // Rounds seguintes: 15 s de compra; sem fase de compra, a loja some.
   s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 2 });
   s.pump(2);
   assert.equal(s.run('Math.round(round.freeze)'), 15);
   s.run('round.freeze = 0.001');
   s.pump(3);
-  assert.equal(s.run('shopOpen'), false);
-  assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'none');
+  assert.equal(lastState(s, 'shopState'), null);
+  assert.equal(lastHud(s).canShop, false);
+  // Fora da fase de compra, comprar não faz nada.
+  const before = s.run("matchStats['ally:0'].credits");
+  s.App.buy({ item: 'wasp' });
+  assert.equal(s.run("matchStats['ally:0'].credits"), before);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
@@ -586,9 +607,10 @@ test('troca de lado zera créditos e equipamento; desempate mostra crédito infi
   assert.deepEqual(Array.from(me), [800, 4, 'sparrow']);
   s.App.startRound({ roundId: 15, playerSide: 'attack', matchRound: 15 });
   s.pump(2);
-  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS ∞');
-  assert.match(s.run("document.getElementById('hud-shop').innerHTML"), /CRÉDITOS ∞/);
-  s.run("shopBuy('leviathan')");
+  assert.equal(lastHud(s).infiniteCredits, true);
+  assert.equal(lastState(s, 'shopState').infinite, true);
+  assert.equal(lastState(s, 'shopState').credits, null);
+  s.App.buy({ item: 'leviathan' });
   assert.equal(s.run('round.agents[0].weapon'), 'leviathan');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
@@ -598,18 +620,19 @@ test('barra de habilidades: mostra o kit, usa pela tecla e desenha zonas e efeit
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'nevoa' });
   s.run('round.freeze = 0.001');
   s.pump(3);
-  const bar = s.run("document.getElementById('hud-abilities').innerHTML");
-  assert.equal((bar.match(/data-slot=/g) || []).length, 4);
-  assert.match(bar, /Cortina Gélida/);
-  assert.match(bar, /FALTAM 5/);
-  assert.equal((bar.match(/<span><\/span>/g) || []).length, 5, '5 bolinhas vazias');
-  // Q pela tecla prepara; o clique (tiro) usa: fumaça na cena, sem gastar munição.
+  const bar = lastHud(s).abilities;
+  assert.deepEqual(bar.slots.map((x) => x.slot), ['q', 'e', 'c', 'x']);
+  assert.equal(bar.slots[0].name, 'Cortina Gélida');
+  assert.equal(bar.slots[0].charges, 3);
+  assert.deepEqual([bar.slots[3].kills, bar.slots[3].needed, bar.slots[3].ready], [0, 5, false]);
+  // Q pelo botão do Flutter prepara; o clique (tiro) usa: fumaça na cena, sem gastar munição.
   const ammo = s.run('round.agents[0].ammo');
-  s.run("input.ability = 'q'");
+  s.App.input({ button: 'ability', slot: 'q' });
+  s.App.input({ button: 'ability', slot: 'z' }); // slot desconhecido: ignorado
   s.pump(2);
   assert.equal(s.run('round.agents[0].equipped'), 'q');
-  assert.match(s.run("document.getElementById('hud-abilities').innerHTML"), /class="ab on eq"/);
-  assert.match(s.run("document.getElementById('hud-center-text').textContent"), /preparada: atire para usar/);
+  assert.equal(lastHud(s).abilities.slots[0].equipped, true);
+  assert.equal(lastHud(s).equippedAbility, 'Cortina Gélida');
   s.run('input.mouse = { x: 600, y: 200, down: true }');
   s.pump(3);
   s.run('input.mouse.down = false');
@@ -617,7 +640,8 @@ test('barra de habilidades: mostra o kit, usa pela tecla e desenha zonas e efeit
   assert.equal(s.run('round.agents[0].ammo'), ammo, 'não gastou munição');
   assert.equal(s.run("round.zones.some((z) => z.ownerId === 0 && z.kind === 'smoke')"), true);
   assert.ok(s.run('zoneMeshes.size') >= 1);
-  assert.match(s.run("document.getElementById('hud-abilities').innerHTML"), /PRONTA ×2/, 'Cortina: sobram 2');
+  s.pump(2);
+  assert.equal(lastHud(s).abilities.slots[0].charges, 2, 'Cortina: sobram 2');
   // Ferrolho: canhão aparece; Faísca: clarão cega e a tela fica branca.
   s.run("round.agents[0].kind = 'ferrolho'; round.agents[0].ab.q = 1; useAbility(world, round, round.agents[0], 'q', Math.random)");
   s.pump(2);
@@ -650,7 +674,8 @@ test('Faísca na cena: clone 3D, orbe com raios, raio da mão e barra da ultimat
     r.dbg = [me.voltUntil, round.elapsed, me.beam, me.alive, !!rg.gun];
     r.orb = handOrbs.get(me.id) && handOrbs.get(me.id).visible;
     r.bolt = beamBolts.get(me.id) && beamBolts.get(me.id).visible;
-    r.bar = hud.ultBar.style.display;
+    r.bar = hudStateOf().effects.voltage;
+    r.ult = hudStateOf().abilities.slots[3];
     return r;
   })()`);
   assert.equal(out.decoys, 1);
@@ -660,12 +685,13 @@ test('Faísca na cena: clone 3D, orbe com raios, raio da mão e barra da ultimat
   assert.equal(out.gunHidden, true, JSON.stringify(out.dbg));
   assert.equal(out.orb, true);
   assert.equal(out.bolt, true);
-  assert.equal(out.bar, 'block');
+  assert.ok(out.bar > 0.9, 'barra de descarga cheia');
+  assert.deepEqual([out.ult.active, out.ult.beam], [true, true]);
   // Ultimate acaba: arma volta e a barra some.
   s.run('round.agents.find((a) => a.isPlayer).voltUntil = round.elapsed + 0.01');
   s.pump(3);
   assert.equal(s.run("agentModels.get(round.agents.find((a) => a.isPlayer).team + ':faisca').userData.weaponRig.gun.visible"), true);
-  assert.equal(s.run('hud.ultBar.style.display'), 'none');
+  assert.equal(s.run('hudStateOf().effects.voltage'), 0);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
@@ -865,7 +891,7 @@ test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contage
     stepRound(world, round, 0.016, {}, Math.random); drainEvents(); syncScene(0.016);
     return { scaleY: wm ? wm.userData.blocks.scale.y : -1, label: label && label.textContent,
       preview, previewOff, domeOk, domeGone: peaceDomes.size === 0,
-      detained: foe.detainedUntil > round.elapsed, rings: pacifyRings.length, banner: hud.banner ? hud.banner.textContent : '' };
+      detained: foe.detainedUntil > round.elapsed, rings: pacifyRings.length };
   })()`);
   assert.ok(out.scaleY >= 0 && out.scaleY < 0.5, 'a parede começa baixa: ' + out.scaleY);
   assert.equal(out.label, '10');
@@ -889,7 +915,8 @@ test('Estande de Treino: troca de mapa, bonecos 3D, número de dano e volta para
   assert.equal(s.run('world.training'), true);
   assert.equal(s.run("round.mode"), 'training');
   assert.equal(s.run("[...agentModels.keys()].filter((k) => k.startsWith('dummy:')).length"), 9);
-  assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'flex', 'loja a qualquer hora');
+  assert.equal(lastHud(s).canShop, true, 'loja a qualquer hora');
+  assert.ok(lastState(s, 'shopState'));
   s.run('applyDamage(round, round.agents[0], round.agents[1], 26)');
   s.pump(2);
   assert.equal(s.run('damageTexts.length'), 1);
@@ -912,7 +939,8 @@ test('mapa sorteado na partida nova e mantido até o fim dela', () => {
   s.App.startRound({ roundId: 3, playerSide: 'defense', matchRound: 1, map: 'refinaria' });
   s.pump(3);
   assert.equal(s.run('world.map.id'), 'refinaria');
-  assert.match(s.run('hud.objective.textContent'), /A \/ B \/ C/);
+  assert.deepEqual(lastHud(s).objective, { kind: 'defense', sites: ['A', 'B', 'C'] });
+  assert.deepEqual(hudEvents(s, 'banner').pop(), { kind: 'banner', banner: 'map', map: 'refinaria', ms: 2200 });
   // Sorteio: partidas novas sem mapa pedido caem nos três.
   const seen = new Set();
   for (let i = 0; i < 40; i++) {
@@ -995,52 +1023,32 @@ test('setInsets: áreas seguras viram variáveis CSS e payload inválido é igno
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
-test('loja e placar: toque (click) compra e fecha; arrastar (pointerdown) não', () => {
+test('teclado: B abre/fecha a loja e Tab segura o placar (no Flutter)', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
   s.pump(2);
-  assert.equal(s.run('shopOpen'), true);
-  const credits = () => s.run("matchStats['ally:0'].credits");
-  const before = credits();
-  s.run(`(() => {
-    const item = { dataset: { item: 'lightarmor' } };
-    const target = { closest: () => item };
-    const shop = document.getElementById('hud-shop');
-    shop.fire('pointerdown', { target }); // começo de um arrasto para rolar
-    globalThis.__afterDrag = matchStats['ally:0'].credits;
-    shop.fire('click', { target });       // toque de verdade
-  })()`);
-  assert.equal(s.run('__afterDrag'), before, 'pointerdown não compra');
-  assert.equal(credits(), before - 500, 'click compra o colete leve');
-  // Toque fora do painel fecha a loja.
-  s.run("document.getElementById('hud-shop').fire('click', { target: { closest: () => null } })");
-  assert.equal(s.run('shopOpen'), false);
-  // Placar: abrir, arrastar não fecha, tocar fecha.
-  s.run('setScoreboard(true)');
-  s.run("document.getElementById('hud-score').fire('pointerdown', {})");
-  assert.equal(s.run('scoreOpen'), true);
-  s.run("document.getElementById('hud-score').fire('click', {})");
-  assert.equal(s.run('scoreOpen'), false);
-  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+  s.run("window.listeners.keydown.forEach((f) => f({ code: 'KeyB', preventDefault() {} }))");
+  assert.deepEqual(hudEvents(s, 'shop').pop(), { kind: 'shop', open: 'toggle' });
+  s.run("window.listeners.keydown.forEach((f) => f({ code: 'Tab', preventDefault() {} }))");
+  assert.deepEqual(hudEvents(s, 'scoreboard').pop(), { kind: 'scoreboard', open: true });
+  s.run("window.listeners.keyup.forEach((f) => f({ code: 'Tab' }))");
+  assert.deepEqual(hudEvents(s, 'scoreboard').pop(), { kind: 'scoreboard', open: false });
 });
 
 test('HUD: ultimate mostra quantos abates faltam e avisa quando fica pronta; loja mostra o mínimo do próximo round', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'faisca' });
   s.pump(2);
-  s.run("round.agents.find((a) => a.isPlayer).ult = 4; hudCache.abBar = null; updateHud()");
-  assert.match(s.run("document.getElementById('hud-abilities').innerHTML"), /FALTA 1/);
-  s.run("round.agents.find((a) => a.isPlayer).ult = 5; hudCache.abBar = null; updateHud()");
-  const bar = s.run("document.getElementById('hud-abilities').innerHTML");
-  assert.match(bar, /ab ult on ready/);
-  assert.equal(s.run('hud.banner.textContent'), 'ULTIMATE PRONTA!');
+  s.run("round.agents.find((a) => a.isPlayer).ult = 4; updateHud()");
+  assert.deepEqual(Array.from(s.run('(() => { const x = hudStateOf().abilities.slots[3]; return [x.kills, x.ready]; })()')), [4, false]);
+  s.run("round.agents.find((a) => a.isPlayer).ult = 5; updateHud()");
+  assert.equal(s.run('hudStateOf().abilities.slots[3].ready'), true);
+  assert.equal(hudEvents(s, 'banner').pop().banner, 'ultReady');
   // Loja: créditos agora (800) + derrota (1200).
-  s.run('renderShop()');
-  assert.match(s.run("document.getElementById('hud-shop').innerHTML"), /PRÓXIMO ROUND: 2000/);
+  assert.equal(s.run('shopStateOf().nextMinimum'), 2000);
   // Último round da metade: o próximo começa com o valor inicial.
   s.App.startRound({ roundId: 7, playerSide: 'attack', matchRound: 7 });
-  s.run('renderShop()');
-  assert.match(s.run("document.getElementById('hud-shop').innerHTML"), /PRÓXIMO ROUND: 800/);
+  assert.equal(s.run('shopStateOf().nextMinimum'), 800);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
@@ -1066,5 +1074,104 @@ test('fim de partida: placar geral com MVP da partida e MVP da equipe', () => {
   // Partida nova: some.
   s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 1 });
   assert.equal(s.run("document.getElementById('hud-summary').style.display"), 'none');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+// ── hudState (o HUD vai para o Flutter; docs/plan/hud-no-flutter.md) ──
+test('hudState: retrato do HUD sai pela ponte, só quando muda e no máximo ~15/s', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 3, playerSide: 'attack', matchRound: 1 });
+  s.pump(40); // 40 quadros de 50 ms = 2 s
+  const states = s.sent.filter((m) => m.type === 'hudState');
+  assert.ok(states.length >= 2, 'manda retratos enquanto o cronômetro corre');
+  assert.ok(states.length <= 21, `no máximo um a cada 66 ms (veio ${states.length})`);
+  for (let i = 1; i < states.length; i++) {
+    assert.notDeepEqual(states[i].state, states[i - 1].state, 'só manda quando muda');
+  }
+  const h = states[0].state;
+  assert.equal(h.mode, 'match');
+  assert.equal(h.phase, 'freeze');
+  assert.equal(h.playerSide, 'attack');
+  assert.equal(h.aliveAttack, 5);
+  assert.equal(h.aliveDefense, 5);
+  assert.ok(Number.isInteger(h.timer) && h.timer > 0);
+  assert.equal(h.objective.kind, 'bombPickup', 'a bomba começa no chão');
+  assert.equal(h.player.alive, true);
+  assert.equal(h.player.hp, 100);
+  assert.equal(h.canShop, true);
+  assert.ok(Number.isInteger(h.credits));
+  assert.deepEqual(Object.keys(h.effects).sort(), ['blind', 'frost', 'shock', 'voltage']);
+});
+
+test('hudState: treino e defesa', () => {
+  const s = loadScene();
+  s.App.startTraining({ playerAgent: 'nevoa' });
+  s.pump(3);
+  let h = s.sent.filter((m) => m.type === 'hudState').pop().state;
+  assert.equal(h.mode, 'training');
+  assert.equal(h.objective.kind, 'training');
+  assert.equal(h.player.agent, 'nevoa');
+  s.App.startRound({ roundId: 9, playerSide: 'defense' });
+  s.pump(3);
+  h = s.sent.filter((m) => m.type === 'hudState').pop().state;
+  assert.equal(h.objective.kind, 'defense');
+  assert.deepEqual(h.objective.sites, ['A', 'B']);
+});
+
+test('hudEvent: feed de abates, faixas e limpeza no round novo (só dados)', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'defense', matchRound: 1 });
+  assert.deepEqual(hudEvents(s, 'clear').length, 1, 'round novo limpa feed e faixa');
+  s.pump(6000);
+  const kills = hudEvents(s, 'kill');
+  assert.ok(kills.length > 0);
+  for (const k of kills) {
+    assert.ok(['attack', 'defense'].includes(k.victim.team));
+    assert.equal(typeof k.victim.name, 'string');
+    if (k.killer) assert.ok(['attack', 'defense'].includes(k.killer.team));
+  }
+  for (const b of hudEvents(s, 'banner')) {
+    assert.ok(['map', 'pacified', 'bombPlanted', 'ultReady'].includes(b.banner), b.banner);
+    assert.ok(b.ms > 0);
+  }
+});
+
+test('input: botões do Flutter seguram a ação, recarregam, soltam a bomba e ligam o andar', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(2);
+  s.App.input({ button: 'walk', on: true });
+  assert.equal(s.run('input.walkToggle'), true);
+  s.pump(3);
+  assert.equal(lastHud(s).walking, true);
+  s.App.input({ button: 'walk', on: 'sim' }); // tipo errado: ignorado
+  assert.equal(s.run('input.walkToggle'), true);
+  s.App.input({ button: 'walk', on: false });
+  s.App.input({ button: 'action', down: true });
+  assert.equal(s.run('input.action'), true);
+  s.App.input({ button: 'action', down: false });
+  assert.equal(s.run('input.action'), false);
+  s.App.input({ button: 'reload' });
+  assert.equal(s.run('input.reload'), true);
+  s.pump(1);
+  assert.equal(s.run('input.reload'), false, 'toque vale um quadro');
+  s.App.input({ button: 'fly' });
+  s.App.input(null);
+  s.App.input('reload');
+  // Com a bomba: SOLTAR pelo botão do Flutter.
+  s.run(`(() => { round.phase = 'live'; const me = round.agents.find((a) => a.isPlayer);
+    for (const a of round.agents) a.hasBomb = false; me.hasBomb = true;
+    Object.assign(round.bomb, { state: 'carried', carrierId: me.id, fresh: false }); })()`);
+  s.pump(2);
+  assert.equal(lastHud(s).canDropBomb, true);
+  s.App.input({ button: 'drop' });
+  s.pump(2);
+  // Soltou (um bot em cima pode pegar na hora; o jogador não pega de volta).
+  assert.equal(s.run('round.agents.find((a) => a.isPlayer).hasBomb'), false);
+  assert.notEqual(s.run('round.bomb.carrierId'), 0);
+  // Pausado: os botões não fazem nada.
+  s.App.pause();
+  s.App.input({ button: 'action', down: true });
+  assert.equal(s.run('input.action'), false);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

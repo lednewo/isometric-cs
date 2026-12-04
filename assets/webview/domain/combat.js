@@ -1,0 +1,88 @@
+'use strict';
+// Bomba solta, recarga e tiro. Ordem de carga: index.html.
+
+/** Solta a bomba no chão onde o agente está (morte ou botão SOLTAR BOMBA). */
+function dropBomb(round, a, byChoice) {
+  if (!a.hasBomb) return false;
+  const bomb = round.bomb;
+  a.hasBomb = false;
+  a.wantsAction = false;
+  bomb.state = 'dropped';
+  bomb.carrierId = null;
+  bomb.x = a.x;
+  bomb.y = a.y;
+  bomb.plantProgress = 0;
+  // Quem soltou de propósito não pega de volta na hora (é para entregar).
+  bomb.blockId = byChoice ? a.id : null;
+  bomb.blockUntil = round.elapsed + CONFIG.bombDropBlock;
+  if (byChoice) round.events.push({ type: 'bombDropped', agentId: a.id });
+  return true;
+}
+
+function startReload(a) {
+  const w = weaponOf(a);
+  if (a.reload > 0 || a.ammo >= w.mag || a.reserve <= 0) return;
+  a.reload = w.reload;
+}
+
+function traceShot(world, round, shooter, angle) {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  let bestT = raycastWall(world, shooter.x, shooter.y, dx, dy, weaponOf(shooter).range);
+  let best = null;
+  const r2 = CONFIG.hitRadius * CONFIG.hitRadius;
+  for (const t of round.agents) {
+    if (!t.alive || t.team === shooter.team) continue;
+    const ox = t.x - shooter.x;
+    const oy = t.y - shooter.y;
+    const proj = ox * dx + oy * dy;
+    if (proj < 0) continue;
+    const perp2 = ox * ox + oy * oy - proj * proj;
+    if (perp2 > r2) continue;
+    const hit = proj - Math.sqrt(r2 - perp2);
+    if (hit < bestT) { bestT = hit; best = t; }
+  }
+  // Objetos inimigos também levam tiro (Trabuco, clone da Impedância, Pacificador).
+  let device = null;
+  for (const dv of round.devices || []) {
+    if (!shootable(dv) || dv.team === shooter.team) continue;
+    const ox = dv.x - shooter.x;
+    const oy = dv.y - shooter.y;
+    const proj = ox * dx + oy * dy;
+    if (proj < 0) continue;
+    const perp2 = ox * ox + oy * oy - proj * proj;
+    if (perp2 > 0.25) continue;
+    const hit = proj - Math.sqrt(0.25 - perp2);
+    if (hit < bestT) { bestT = hit; best = null; device = dv; }
+  }
+  return { target: best, device, dist: bestT, dx, dy };
+}
+
+function tryFire(world, round, a, rng, spread) {
+  if (round.phase !== 'live') return false;
+  if (!a.alive || a.reload > 0 || a.cooldown > 0) return false;
+  if (a.ammo <= 0) { startReload(a); return false; }
+  const w = weaponOf(a);
+  a.ammo--;
+  // Frente Fria: atira mais devagar por um tempo.
+  a.cooldown = w.interval * (a.fireSlowUntil > round.elapsed ? ICE.fireSlow : 1);
+  // Desvio da arma; andando, soma a imprecisão por movimentação (IMP).
+  const dev = spread + w.spread
+    + (a.moving ? CONFIG.moveInaccuracy * (a.walking ? CONFIG.walkInaccuracy : 1)
+      * CONFIG.moveSpreadMax * (w.moveSpread || 1) : 0);
+  // Escopeta: vários bagos, cada um com o próprio desvio.
+  for (let i = 0; i < (w.pellets || 1); i++) {
+    const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * dev);
+    if (i < 3) {
+      round.events.push({
+        type: 'shot', id: a.id, shooterId: a.id, pellet: i, team: a.team, x0: a.x, y0: a.y, hear: w.sound,
+        x1: a.x + shot.dx * shot.dist, y1: a.y + shot.dy * shot.dist,
+      });
+    }
+    if (shot.target) applyDamage(round, a, shot.target, w.damage);
+    else if (shot.device) damageDevice(world, round, shot.device, w.damage);
+    else hitWallTile(world, round, a.x + shot.dx * (shot.dist + 0.05), a.y + shot.dy * (shot.dist + 0.05), w.damage);
+  }
+  if (a.ammo === 0) startReload(a);
+  return true;
+}

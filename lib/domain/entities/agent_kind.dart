@@ -1,25 +1,29 @@
 /// Agente jogável. O `wireName` é o id usado no JS: `AGENT_KINDS` em
-/// `assets/webview/game.js` e `AGENTS` em `assets/webview/selecao.html`.
+/// `assets/webview/config/config.js` e `AGENTS` em `assets/webview/presentation/agent_select/selecao.js`.
 enum AgentKind {
   /// Assassino elétrico.
-  faisca('faisca'),
+  faisca('faisca', 'Faísca'),
 
   /// Assassino da água.
-  arpao('arpao'),
+  arpao('arpao', 'Arpão'),
 
   /// Suporte que cura.
-  aurora('aurora'),
+  aurora('aurora', 'Aurora'),
 
   /// Especialista do gelo.
-  nevoa('nevoa'),
+  nevoa('nevoa', 'Névoa'),
 
   /// Operador ciborgue.
-  ferrolho('ferrolho');
+  ferrolho('ferrolho', 'Ferrolho');
 
-  AgentKind(this.wireName);
+  AgentKind(this.wireName, this.title);
 
   /// Nome usado no contrato com o JS.
   final String wireName;
+
+  /// Nome do agente na tela (nome próprio, igual em todos os idiomas; o
+  /// mesmo de `AGENT_NAMES` no JS).
+  final String title;
 
   /// Converte o valor recebido da ponte; `null` para qualquer valor
   /// desconhecido (contrato tolerante).

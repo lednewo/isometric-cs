@@ -1,0 +1,38 @@
+'use strict';
+// Barra de habilidades e aviso da ultimate. Ordem de carga: index.html.
+
+// ── Barra de habilidades (desenhada no Flutter) ─────────────────────
+/**
+ * Barra de habilidades para o Flutter (`hudState.abilities`): só dados, sem
+ * texto. `null` quando não aparece (morto, fim do round).
+ */
+function abilityBarOf(player) {
+  const kit = player && KITS[player.kind];
+  if (!kit || !player.alive || round.phase === 'ended') return null;
+  const t = round.elapsed;
+  const volt = player.voltUntil > t;
+  const slots = ['q', 'e', 'c', 'x'].map((slot) => {
+    const id = kit[slot];
+    const base = { slot, ability: id, name: ABILITY_NAMES[id], equipped: player.equipped === slot };
+    if (slot === 'x') {
+      const kills = Math.min(player.ult, CONFIG.ultKills);
+      return { ...base, kills, needed: CONFIG.ultKills, ready: kills >= CONFIG.ultKills || volt,
+        active: volt, beam: volt && !!player.beam };
+    }
+    const charges = player.ab[slot];
+    return { ...base, charges, ready: charges > 0,
+      // Assinatura gasta: segundos até voltar (null = não volta).
+      cooldown: slot === 'q' && charges <= 0 && player.ab.qCd > 0 ? Math.ceil(player.ab.qCd) : null };
+  });
+  return { silenced: player.silencedUntil > t, slots };
+}
+
+/** Ultimate ficou pronta: aviso no meio da tela (uma vez por vez que enche). */
+function checkUltReady(player) {
+  const ready = !!player && player.alive && player.ult >= CONFIG.ultKills && round.mode !== 'training';
+  const key = round.id + ':' + (player ? player.id : '');
+  if (ready && hudCache.ultReady !== key) {
+    hudCache.ultReady = key;
+    flashBanner('ultReady', {}, 2200);
+  } else if (!ready && hudCache.ultReady === key) hudCache.ultReady = null;
+}

@@ -55,7 +55,7 @@ test/.../feature_web_gateway_test.dart
 pubspec.yaml                        # assets: - assets/webview/
 ```
 
-Declare a **pasta** (`assets/webview/`) no `pubspec.yaml`, não arquivo a arquivo: todo `.js` novo entra sozinho.
+Declare as **pastas** no `pubspec.yaml`, não arquivo a arquivo: todo `.js` novo numa pasta declarada entra sozinho. Atenção: o Flutter **não inclui subpastas** — cada subpasta (`assets/webview/domain/`, …) precisa da sua linha. E mantenha o HTML na raiz de `assets/webview/` (no iOS a WebView só lê da pasta do HTML para baixo).
 
 ## 4. Esqueleto mínimo
 

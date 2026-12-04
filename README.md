@@ -43,7 +43,7 @@ To run all unit and widget tests use the following command:
 $ very_good test --coverage --test-randomize-ordering-seed random
 ```
 
-The game scene (`assets/webview/game.js`) has its own Node tests (simulation + scene smoke test):
+The game scene (`assets/webview/`: simulation in `config/` + `domain/`, scene in `presentation/`) has its own Node tests (simulation + scene smoke test):
 
 ```sh
 $ node --test test/webview/*.js

@@ -1,0 +1,127 @@
+'use strict';
+// Loop do jogo (para em pause e em segundo plano). Ordem de carga: index.html.
+
+// ── Loop (contínuo durante o jogo; para em pause e em segundo plano) ──
+function startLoop() {
+  if (rafId || paused || document.hidden) return;
+  lastTime = performance.now();
+  rafId = requestAnimationFrame(frame);
+}
+
+function stopLoop() {
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = 0;
+}
+
+function frame(now) {
+  rafId = requestAnimationFrame(frame);
+  const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+  lastTime = now;
+  if (round) {
+    stepRound(world, round, dt, readInput(), Math.random);
+    input.reload = false;
+    input.drop = false;
+    input.pickup = false;
+    input.ability = null;
+    input.tapPoint = null;
+    drainEvents();
+    if (round.phase === 'ended' && !round.reported) {
+      round.reported = true;
+      awardRound(matchStats, round);
+      keepLoadouts(matchStats, round);
+      postMessage('roundEnded', { roundId: round.id, winner: round.winner, reason: round.reason });
+      if (!window.AppBridge) scheduleStandaloneRound();
+    }
+  }
+  syncScene(dt);
+  updateHud();
+  publishHudState(now);
+  drawMinimap(now);
+  renderer.render(scene, camera);
+}
+
+function scheduleStandaloneRound() {
+  clearTimeout(standaloneTimer);
+  standaloneTimer = setTimeout(() => {
+    startRound({ roundId: round.id + 1, playerSide: round.playerSide === 'attack' ? 'defense' : 'attack' });
+  }, 3500);
+}
+
+/**
+ * Alcance do som: o dono do Trabuco e da mina ouve de qualquer lugar do
+ * mapa (baixinho quando está longe).
+ */
+function ownerRange(ev, listener, range) {
+  if (!listener || ev.ownerId == null || ev.ownerId !== listener.id) return range;
+  const x = ev.x0 != null ? ev.x0 : ev.x;
+  const y = ev.y0 != null ? ev.y0 : ev.y;
+  return Math.max(range, Math.hypot(x - listener.x, y - listener.y) * 1.25 + 4);
+}
+
+function drainEvents() {
+  for (const ev of round.events.splice(0)) {
+    if (ev.type === 'shot' || ev.type === 'step') {
+      // Tiro de quem a equipe vê: traçante. De quem não vê: só o som.
+      const source = round.agents[ev.id];
+      const seen = !source || source.team === round.playerSide || visibleToTeam(world, round, round.playerSide, source);
+      if (ev.type === 'step') playStep(ev, source);
+      // Escopeta: vários bagos num disparo, um som só.
+      const firstPellet = ev.type === 'shot' && !ev.pellet;
+      if (firstPellet) {
+        const listener = focusAgent();
+        const own = !!source && source.isPlayer;
+        playWorldSound(ev.beam ? 'zap' : 'shot', ev.x0, ev.y0, listener, ownerRange(ev, listener, (ev.hear || CONFIG.shotHearRange) * 1.6),
+          own ? AUDIO.ownShotVolume : AUDIO.shotVolume);
+      }
+      if (ev.type === 'shot' && seen && !ev.beam) spawnTracer(ev);
+      else if ((ev.type === 'step' || firstPellet) && hearsSound(world, round, focusAgent(), ev)) {
+        spawnSoundPing(ev.type === 'shot' ? ev.x0 : ev.x, ev.type === 'shot' ? ev.y0 : ev.y, ev.type);
+      }
+    } else if (ev.type === 'portal') {
+      // Clarão nas duas pontas (todos veem) e som na saída.
+      if (mapArt && mapArt.portalFlash) { mapArt.portalFlash(ev.x0, ev.y0); mapArt.portalFlash(ev.x1, ev.y1); }
+      playWorldSound('portal', ev.x1, ev.y1, focusAgent(), 14, 0.45, 1.2);
+    } else if (ev.type === 'pacified') {
+      const me = round.agents.find((a) => a.isPlayer);
+      if (me && ev.ownerId === me.id) {
+        flashBanner('pacified', { count: ev.count || 0 }, 2200);
+      }
+      playWorldSound('chime', ev.x, ev.y, focusAgent(), 40, 0.7, 0.6, AUDIO.maxVoices, 0.8);
+    } else if (ev.type === 'peaceArmed') {
+      playWorldSound('chime', ev.x, ev.y, focusAgent(), 30, 0.55, 0.8);
+    } else if (ev.type === 'boom') {
+      const listener = focusAgent();
+      playWorldSound('boom', ev.x, ev.y, listener, ownerRange(ev, listener, ev.hear || 22), 0.7, 1.1);
+    } else if (ev.type === 'wind') {
+      if (ev.water) playWorldSound('splash', ev.x, ev.y, focusAgent(), 30, 0.6, 0.8);
+      playWorldSound('wind', ev.x, ev.y, focusAgent(), 30, ev.water ? 0.35 : 0.55, 0.8);
+    } else if (ev.type === 'splash') {
+      playWorldSound('splash', ev.x, ev.y, focusAgent(), ev.big ? 26 : 18, ev.big ? 0.75 : 0.55, 1.1);
+    } else if (ev.type === 'defuseStart') {
+      playWorldSound('defuse', ev.x, ev.y, focusAgent(), 26, 0.85, 1.1, AUDIO.maxVoices + 2);
+    } else if (ev.type === 'sonar') {
+      playWorldSound('sonar', ev.x, ev.y, focusAgent(), 22, 0.4, 1.2, AUDIO.maxVoices);
+    } else if (ev.type === 'barrierHit') {
+      spawnBarrierFx(ev);
+    } else if (ev.type === 'fx') {
+      spawnAbilityFx(ev);
+      if (ev.fx === 'zap') playWorldSound('zap', ev.x1, ev.y1, focusAgent(), 16, 0.5, 1.2);
+      if (ev.fx === 'flash') playWorldSound('zap', ev.x, ev.y, focusAgent(), 18, 0.6, 1.2, AUDIO.maxVoices, 0.7);
+    } else if (ev.type === 'damage' && round.mode === 'training') {
+      showDamage(ev);
+      const dm = agentModels.get('dummy:' + ev.targetId);
+      if (dm && dm.userData.hit) dm.userData.hit();
+    } else if (ev.type === 'kill') {
+      recordKill(matchStats, round, ev);
+      const killer = ev.killerId == null ? null : round.agents[ev.killerId];
+      const victim = round.agents[ev.victimId];
+      pushFeed(killer, victim);
+    } else if (ev.type === 'exploded') {
+      explosionMesh.position.set(ev.x, 0.3, ev.y);
+      explosionMesh.userData.life = 0.9;
+      explosionMesh.visible = true;
+    } else if (ev.type === 'planted') {
+      flashBanner('bombPlanted', {}, 1800);
+    }
+  }
+}

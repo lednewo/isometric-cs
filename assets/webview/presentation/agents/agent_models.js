@@ -2,13 +2,13 @@
 
 // ════════════════════════════════════════════════════════════════════
 // Modelos 3D dos agentes (low-poly, sombreamento em 3 tons + contorno).
-// Script clássico: expõe `AgentModels` como global para o game.js.
+// Script clássico: expõe `AgentModels` como global para a cena da partida.
 //
 // Convenções de cada modelo:
-// - pés em y = 0, frente para +z (o game.js gira o grupo pelo ângulo do agente);
+// - pés em y = 0, frente para +z (a cena gira o grupo pelo ângulo do agente);
 // - altura total ≈ 1,15 (mesma escala do boneco genérico);
 // - `group.userData.animate(dt, speed, alive)` anima caminhada/respiração,
-//   onde `speed` é a velocidade no chão (unidades/s) medida pelo game.js;
+//   onde `speed` é a velocidade no chão (unidades/s) medida pela cena;
 // - `group.userData.pack` é a mochila da bomba (visível só com a bomba);
 // - `group.userData.legs` são os pivôs das pernas (usados nos testes).
 // ════════════════════════════════════════════════════════════════════
@@ -1056,7 +1056,7 @@ const AgentModels = (() => {
     };
   }
 
-  /** Troca a arma na mão do boneco (`id` = chave de WEAPONS no game.js). */
+  /** Troca a arma na mão do boneco (`id` = chave de WEAPONS em domain/weapons.js). */
   function equip(root, id) {
     const ud = root.userData;
     const rig = ud.weaponRig;

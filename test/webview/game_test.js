@@ -1,20 +1,16 @@
 'use strict';
 
-// Testes da simulação do round (assets/webview/game.js) sem WebGL nem DOM.
+// Testes da simulação do round (assets/webview/config/ e domain/) sem WebGL nem DOM.
 // Executar: node --test test/webview/*.js
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { runScripts, simulationScripts } = require('./support/sources');
 
-const src = fs.readFileSync(path.join(__dirname, '../../assets/webview/game.js'), 'utf8');
-const cut = src.indexOf('\ntry {\n  initializeScene();');
-assert.ok(cut > 0, 'game.js precisa terminar com o bloco try { initializeScene(); ... }');
-const sandbox = {};
-vm.runInNewContext(
-  src.slice(0, cut) +
-    '\n;this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
+const sandbox = vm.createContext({});
+runScripts(sandbox, simulationScripts());
+vm.runInContext(
+  'this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
     ' canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, pickupWeapon, nearestDrop, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
