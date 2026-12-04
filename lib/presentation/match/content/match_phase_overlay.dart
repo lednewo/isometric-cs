@@ -107,6 +107,36 @@ class MatchPhaseOverlay extends StatelessWidget {
 
     if (title.isEmpty) return const SizedBox.shrink();
 
+    // Fim de partida: o placar geral e os MVPs vêm da cena (JS); aqui fica
+    // só uma faixa embaixo com o resultado e os botões.
+    if (state.phase == MatchPhase.finished) {
+      return SafeArea(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: AppTextStyles.headlineLarge.copyWith(
+                    color: progress.playerWonMatch
+                        ? Colors.greenAccent
+                        : Colors.redAccent,
+                  ),
+                ),
+                for (final action in actions) ...[
+                  const SizedBox(width: AppSpacing.md),
+                  SizedBox(width: 200, child: action),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final short = MediaQuery.sizeOf(context).height < 480;
     final accent = state.phase == MatchPhase.roundOver && last != null
         ? (last.playerWon ? Colors.greenAccent : Colors.redAccent)

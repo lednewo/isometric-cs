@@ -16,14 +16,17 @@ const CONFIG = Object.freeze({
   freezeTime: 15,
   firstFreezeTime: 20,
   roundTime: 100,
-  bombTime: 40,
+  bombTime: 30,
   // Bipe da bomba plantada: intervalo entre bipes (s) com o timer cheio e
   // no fim. Encurta com o tempo que falta (curva `bombBeepCurve`).
   bombBeepSlow: 1.0,
   bombBeepFast: 0.1,
   bombBeepCurve: 1.5,
-  plantTime: 3,
-  defuseTime: 5,
+  plantTime: 5,
+  defuseTime: 6,
+  // Desarme em dois níveis (como no Valorant): passou da metade, parar não
+  // perde o meio feito — recomeça de 3 s.
+  defuseHalf: 3,
   // Raio da explosão: 10% maior que os 7,5 m do efeito antigo. Mata qualquer
   // agente dentro dele, das duas equipes, mesmo atrás de parede.
   bombRadius: 8.25,
@@ -43,7 +46,12 @@ const CONFIG = Object.freeze({
   botSpeed: 3.1,
   hp: 100,
   viewRange: 16,
-  botFov: 1.9,
+  // Cone de visão dos bots igual ao do jogador: de costas, não veem.
+  botFov: 1.05,
+  // Bots só percebem de costas quem está quase encostado neles.
+  botNearSense: 1.2,
+  // Quanto tempo o bot lembra onde viu o inimigo pela última vez (vai procurar).
+  botSearchMemory: 5,
   // Visão (névoa de guerra): meio-ângulo do cone do jogador e raio em que
   // qualquer agente percebe o que está colado nele, mesmo de costas.
   playerFov: 1.05,
@@ -75,19 +83,19 @@ const CONFIG = Object.freeze({
   assistScore: 25,
   deathScore: -20,
   // Economia (créditos de cada jogador; somam de um round para o outro).
-  startCredits: 1000,
+  startCredits: 800, // round de pistola (início de cada metade)
   winCredits: 1500,
   lossCredits: 1200,
   killCredits: 200,
   deathCredits: 50, // quem morre no round ganha um pouco
   assistCredits: 50,
   // Rounds por metade (igual a MatchProgress.roundsPerHalf no Flutter). Na
-  // troca de lado a economia recomeça; no desempate (depois do 6x6, round
-  // 13 em diante) o dinheiro é infinito.
+  // troca de lado a economia recomeça; no desempate (depois do 7x7, round
+  // 15 em diante) o dinheiro é infinito.
   halfRounds: 7,
-  // Habilidades: a assinatura (Q) é grátis, 1 uso, e recarrega em 30 s; a
+  // Habilidades: a assinatura (Q) é grátis, 1 uso, e recarrega em 20 s; a
   // 2ª (E) e a 3ª (C) são compradas na loja; a ultimate (X) carrega com abates.
-  signatureCooldown: 30,
+  signatureCooldown: 20,
   abilityPrices: { e: 200, c: 300 },
   ultKills: 5,
 });
@@ -406,7 +414,7 @@ function createTrainingRound(world, options) {
     elapsed: 0,
     plan: 'A',
     agents,
-    bomb: { state: 'none', carrierId: null, x: -10, y: -10, site: null, timer: 0, plantProgress: 0, defuseProgress: 0, defuserId: null, fresh: false, blockId: null, blockUntil: 0 },
+    bomb: { state: 'none', carrierId: null, x: -10, y: -10, site: null, timer: 0, plantProgress: 0, defuseProgress: 0, defuseSaved: 0, defusing: false, defuserId: null, fresh: false, blockId: null, blockUntil: 0 },
     intel: { attack: null, defense: null },
     winner: null,
     reason: null,
@@ -2323,7 +2331,7 @@ function fovOf(a) {
 function canSee(world, round, viewer, x, y, halfFov) {
   const d = Math.hypot(x - viewer.x, y - viewer.y);
   if (d > CONFIG.viewRange) return false;
-  if (halfFov != null && d > CONFIG.nearSense &&
+  if (halfFov != null && d > (viewer.bot ? CONFIG.botNearSense : CONFIG.nearSense) &&
       Math.abs(angleDiff(viewer.angle, Math.atan2(y - viewer.y, x - viewer.x))) > halfFov) return false;
   return clearSight(world, round, viewer.x, viewer.y, x, y, viewer);
 }
@@ -2341,7 +2349,7 @@ function canSeeAgent(world, round, viewer, e, halfFov) {
   if (!revealedTo(round, viewer.team, e)) return canSee(world, round, viewer, e.x, e.y, halfFov);
   const d = Math.hypot(e.x - viewer.x, e.y - viewer.y);
   if (d > CONFIG.viewRange) return false;
-  if (halfFov != null && d > CONFIG.nearSense &&
+  if (halfFov != null && d > (viewer.bot ? CONFIG.botNearSense : CONFIG.nearSense) &&
       Math.abs(angleDiff(viewer.angle, Math.atan2(e.y - viewer.y, e.x - viewer.x))) > halfFov) return false;
   return lineOfSight(world, viewer.x, viewer.y, e.x, e.y);
 }
@@ -2599,6 +2607,9 @@ function chooseBotGoal(world, round, a, rng) {
       if (!b.guardGoal) b.guardGoal = guardSpot(world, bomb, rng);
       return b.guardGoal;
     }
+    // Perdeu o inimigo de vista há pouco e ele estava perto: vai procurar.
+    const seen = b.lastSeen && round.elapsed - b.lastSeen.t < CONFIG.botSearchMemory ? b.lastSeen : null;
+    if (seen && Math.hypot(seen.x - a.x, seen.y - a.y) < 10) return { x: seen.x, y: seen.y };
     return { x: b.siteGoal.x + 0.5, y: b.siteGoal.y + 0.5 };
   }
   // Bomba plantada: todos vão para cima dela. O bot mais perto desarma
@@ -2622,7 +2633,8 @@ function followPath(world, round, a, dt) {
     // Parado: olha para o último som inimigo que ouviu; senão, para o
     // lado de onde o inimigo costuma vir (`watch` do mapa).
     const heard = b.heard && round.elapsed - b.heard.t < CONFIG.botHearMemory ? b.heard : null;
-    const w = heard || world.map.watch[a.team];
+    const seen = b.lastSeen && round.elapsed - b.lastSeen.t < CONFIG.botSearchMemory ? b.lastSeen : null;
+    const w = heard || seen || world.map.watch[a.team];
     a.angle = rotateToward(a.angle, Math.atan2(w.y - a.y, w.x - a.x), CONFIG.botTurnRate * (heard ? 0.8 : 0.3) * dt);
     return;
   }
@@ -2659,6 +2671,7 @@ function updateBot(world, round, a, dt, rng) {
         if (h && round.elapsed - h.t < CONFIG.botHearMemory && Math.hypot(enemy.x - h.x, enemy.y - h.y) < 4) b.reaction *= 0.6;
       }
       round.intel[a.team] = { x: enemy.x, y: enemy.y, t: round.elapsed };
+      b.lastSeen = { x: enemy.x, y: enemy.y, t: round.elapsed };
     } else {
       b.targetId = null;
     }
@@ -2684,7 +2697,11 @@ function updateBot(world, round, a, dt, rng) {
     a.angle = rotateToward(a.angle, desired, CONFIG.botTurnRate * dt);
     const dist = Math.hypot(target.x - a.x, target.y - a.y);
     const range = weaponOf(a).range;
-    if (dist > range * 0.9) {
+    // Defesa antes do plant: segura o ângulo e espera (não vai para cima).
+    const holding = a.team === 'defense' && round.bomb.state !== 'planted';
+    if (dist > range * 0.9 && holding) {
+      // fora do alcance da arma: fica parado mirando, esperando chegar
+    } else if (dist > range * 0.9) {
       // Arma de alcance curto: chega mais perto antes de atirar.
       const k = (CONFIG.botSpeed * dt) / dist;
       moveAgent(world, a, (target.x - a.x) * k, (target.y - a.y) * k);
@@ -2830,13 +2847,20 @@ function updateBomb(world, round, dt) {
   if (!defuser || !defuser.wantsAction || actionFor(world, round, defuser) !== 'defuse') {
     defuser = round.agents.find((a) => a.team === 'defense' && a.wantsAction &&
       actionFor(world, round, a) === 'defuse') || null;
-    bomb.defuseProgress = 0;
+    // Parou: volta para o nível salvo (0, ou a metade se já tinha passado dela).
+    if (bomb.defuseProgress >= CONFIG.defuseHalf) bomb.defuseSaved = CONFIG.defuseHalf;
+    bomb.defuseProgress = bomb.defuseSaved || 0;
+    bomb.defusing = false;
   }
   bomb.defuserId = defuser ? defuser.id : null;
   if (defuser) {
     // Começou (ou recomeçou) a desarmar: barulho de desarme, todas as vezes.
-    if (bomb.defuseProgress === 0) round.events.push({ type: 'defuseStart', x: bomb.x, y: bomb.y, defuserId: defuser.id });
+    if (!bomb.defusing) {
+      bomb.defusing = true;
+      round.events.push({ type: 'defuseStart', x: bomb.x, y: bomb.y, defuserId: defuser.id });
+    }
     bomb.defuseProgress += dt;
+    if (bomb.defuseProgress >= CONFIG.defuseHalf) bomb.defuseSaved = CONFIG.defuseHalf;
     // Desarme concluído vence a explosão no mesmo tick.
     if (bomb.defuseProgress >= CONFIG.defuseTime) {
       bomb.state = 'defused';
@@ -3102,6 +3126,13 @@ const labels = {
   abilityTapForBeam: 'TOQUE: RAIO',
   abilityEquipped: '{name} preparada: atire para usar',
   ultLabel: 'ULT',
+  ultKillsLeft: 'FALTAM {n}',
+  ultKillsLeftOne: 'FALTA 1',
+  ultReadyBanner: 'ULTIMATE PRONTA!',
+  shopNextRound: 'PRÓXIMO ROUND: {n} (mínimo, se perder)',
+  summaryTitle: 'PLACAR FINAL',
+  matchMvp: 'MVP DA PARTIDA',
+  teamMvp: 'MVP DA EQUIPE',
   statusBlind: 'CEGO',
   statusConfused: 'CONFUSO',
   statusSlow: 'LENTO',
@@ -3955,6 +3986,7 @@ function initializeScene() {
   hud.stickAim = document.getElementById('stick-aim');
   hud.scoreBtn = document.getElementById('btn-score');
   hud.score = document.getElementById('hud-score');
+  hud.summary = document.getElementById('hud-summary');
   hud.shopBtn = document.getElementById('btn-shop');
   hud.drop = document.getElementById('btn-drop');
   hud.pickup = document.getElementById('btn-pickup');
@@ -4215,6 +4247,7 @@ function renderShop() {
     <button type="button" class="x" data-close aria-label="✕">✕</button></header>
     <div class="cats">${SHOP_CATS.map(([cat, ids]) =>
       `<section><h3>${escapeHtml(labels[cat])}</h3>${ids.map(item).join('')}</section>`).join('')}</div>
+    ${infinite ? '' : `<p class="next">${escapeHtml(labels.shopNextRound.replace('{n}', String(nextRoundMinimum(row))))}</p>`}
     <p class="hint">${escapeHtml(labels.shopHint)}</p></div>`;
 }
 
@@ -4240,14 +4273,29 @@ function updateAbilityBar(player) {
     const ready = slot === 'x' ? player.ult >= CONFIG.ultKills || volt : player.ab[slot] > 0;
     // Mais de uma carga: mostra quantas (×3, ×2).
     const count = slot !== 'x' && player.ab[slot] > 1 ? ' ×' + player.ab[slot] : '';
+    const left = CONFIG.ultKills - Math.min(player.ult, CONFIG.ultKills);
     const sub = slot === 'x' ? (volt ? (player.beam ? labels.abilityActive : labels.abilityTapForBeam)
-      : ready ? labels.abilityReady : labels.ultLabel + ' ' + state[i]) :
+      : ready ? labels.abilityReady : left === 1 ? labels.ultKillsLeftOne : labels.ultKillsLeft.replace('{n}', String(left))) :
       slot === 'q' && !ready ? (state[i] === '0' ? '—' : state[i]) : ready ? labels.abilityReady + count : '—';
     const cls = 'ab' + (slot === 'x' ? ' ult' : '') + (ready && player.silencedUntil <= round.elapsed ? ' on' : '') +
+      (slot === 'x' && ready && !volt ? ' ready' : '') +
       (player.equipped === slot || (slot === 'x' && volt && player.beam) ? ' eq' : '');
+    // Ultimate: uma bolinha por abate (cheia = já tem).
+    const pips = slot === 'x' && !volt ? `<span class="pips">${Array.from({ length: CONFIG.ultKills },
+      (_, k) => `<span${k < Math.min(player.ult, CONFIG.ultKills) ? ' class="f"' : ''}></span>`).join('')}</span>` : '';
     return `<div class="${cls}" data-slot="${slot}" role="button"><span class="key">${slot.toUpperCase()}</span>` +
-      `<b>${escapeHtml(ABILITY_NAMES[KITS[player.kind][slot]])}</b><i>${escapeHtml(sub)}</i></div>`;
+      `<b>${escapeHtml(ABILITY_NAMES[KITS[player.kind][slot]])}</b>${pips}<i>${escapeHtml(sub)}</i></div>`;
   }).join('');
+}
+
+/** Ultimate ficou pronta: aviso no meio da tela (uma vez por vez que enche). */
+function checkUltReady(player) {
+  const ready = !!player && player.alive && player.ult >= CONFIG.ultKills && round.mode !== 'training';
+  const key = round.id + ':' + (player ? player.id : '');
+  if (ready && hudCache.ultReady !== key) {
+    hudCache.ultReady = key;
+    flashBanner(labels.ultReadyBanner, 2200);
+  } else if (!ready && hudCache.ultReady === key) hudCache.ultReady = null;
 }
 
 // ── Habilidades na cena: zonas, objetos e efeitos ─────────────────
@@ -5521,6 +5569,53 @@ function renderScoreboard() {
     table('enemy', labels.scoreEnemies, allySide === 'attack' ? 'defense' : 'attack') + '</div>';
 }
 
+/**
+ * Fim de partida (o Flutter chama `showMatchSummary`): placar geral das duas
+ * equipes, MVP da partida (melhor do time que venceu) e MVP da equipe
+ * (melhor do time que perdeu), como no Valorant.
+ */
+function matchMvps(stats, won) {
+  const winners = rankSquad(stats, won ? 'ally' : 'enemy');
+  const losers = rankSquad(stats, won ? 'enemy' : 'ally');
+  return { match: winners[0] || null, team: losers[0] || null };
+}
+
+function showMatchSummary(payload) {
+  if (!hud.summary || !matchStats) return;
+  const won = !!payload?.playerWon;
+  const ps = Number.isInteger(payload?.playerScore) ? payload.playerScore : null;
+  const es = Number.isInteger(payload?.enemyScore) ? payload.enemyScore : null;
+  setShop(false);
+  setScoreboard(false);
+  const mvp = matchMvps(matchStats, won);
+  const card = (label, r, cls) => !r ? '' : `<div class="mvp ${cls}"><i>${escapeHtml(label)}</i>
+    <span class="ag ag-${escapeHtml(r.kind)}">${escapeHtml(AGENT_NAMES[r.kind] || r.kind)}</span>
+    <b>${escapeHtml(r.name)}</b><small>${r.score} · ${r.k}/${r.d}/${r.a}</small></div>`;
+  const table = (squad, title) => {
+    const rows = rankSquad(matchStats, squad).map((r, i) => {
+      const star = r === mvp.match ? ' ★' : r === mvp.team ? ' ☆' : '';
+      return `<tr class="${r.isPlayer ? 'me' : ''}"><td class="n">${i + 1}</td>
+        <td><span class="ag ag-${escapeHtml(r.kind)}">${escapeHtml(AGENT_NAMES[r.kind] || r.kind)}</span></td>
+        <td class="nm">${escapeHtml(r.name)}${star}</td><td class="pc">${r.score}</td>
+        <td>${r.k}</td><td>${r.d}</td><td>${r.a}</td></tr>`;
+    }).join('');
+    return `<section><h3 class="${squad}">${escapeHtml(title)}</h3><table>
+      <thead><tr><th></th><th></th><th class="nm">${escapeHtml(labels.scorePlayer)}</th>
+      <th class="pc">${escapeHtml(labels.scoreCombat)}</th><th>${escapeHtml(labels.scoreKills)}</th>
+      <th>${escapeHtml(labels.scoreDeaths)}</th><th>${escapeHtml(labels.scoreAssists)}</th></tr></thead>
+      <tbody>${rows}</tbody></table></section>`;
+  };
+  hud.summary.innerHTML = `<div class="panel ${won ? 'won' : 'lost'}">
+    <h2>${escapeHtml(labels.summaryTitle)}${ps != null && es != null ? ` <span>${ps} : ${es}</span>` : ''}</h2>
+    <div class="mvps">${card(labels.matchMvp, mvp.match, 'm')}${card(labels.teamMvp, mvp.team, 't')}</div>
+    ${table('ally', labels.scoreAllies)}${table('enemy', labels.scoreEnemies)}</div>`;
+  hud.summary.style.display = 'flex';
+}
+
+function hideMatchSummary() {
+  if (hud.summary) { hud.summary.style.display = 'none'; hud.summary.innerHTML = ''; }
+}
+
 function pushFeed(killer, victim) {
   const row = document.createElement('div');
   const color = (team) => (team === 'attack' ? '#f0a040' : '#4aa8ff');
@@ -5812,7 +5907,8 @@ function syncBomb(dt, bomb) {
   let text;
   let color;
   if (bomb.state === 'planted') {
-    text = bomb.timer < 10 ? bomb.timer.toFixed(1) : formatTime(bomb.timer);
+    // Sem números: o visor só pisca junto com o bipe.
+    text = bombFx.flash > 0.3 ? '• • •' : '';
     color = '#ff3b2f';
     const f = bombFx.flash;
     u.ledMat.color.setRGB(0.3 + 0.7 * f, 0.05 + 0.25 * f, 0.05 + 0.2 * f);
@@ -6184,8 +6280,9 @@ function updateHud() {
   const bomb = round.bomb;
   const player = round.agents.find((a) => a.isPlayer);
   const planted = bomb.state === 'planted';
-  const timerValue = round.phase === 'freeze' ? round.freeze : planted ? bomb.timer : round.time;
-  setText('timer', hud.timer, formatTime(timerValue));
+  // Bomba plantada: sem contagem na tela (só o bipe diz quanto falta).
+  const timerValue = round.phase === 'freeze' ? round.freeze : round.time;
+  setText('timer', hud.timer, planted ? '• • •' : formatTime(timerValue));
   const timerClass = planted ? 'bomb' : '';
   if (hudCache.timerClass !== timerClass) { hudCache.timerClass = timerClass; hud.timer.className = timerClass; }
 
@@ -6271,6 +6368,7 @@ function updateHud() {
   }
   setText('center', hud['center-text'], center);
   updateAbilityBar(player);
+  checkUltReady(player);
   const blind = player && player.alive ? Math.max(0, Math.min(1, (player.blindUntil - round.elapsed) / 0.6)) : 0;
   if (hudCache.blind !== blind) { hudCache.blind = blind; hud.blind.style.opacity = String(blind * 0.96); }
   // Bordas da tela: gelo (Frente Fria, Geada, Nevasca) e choque (Pacificador).
@@ -6525,6 +6623,17 @@ function chooseMap(requested) {
   return MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)];
 }
 
+let currentMatchRound = null;
+
+/**
+ * Créditos mínimos no próximo round: o que sobra agora + o pagamento da
+ * derrota. Se o próximo round começa a outra metade, é o valor inicial.
+ */
+function nextRoundMinimum(row) {
+  if (currentMatchRound != null && economyFor(currentMatchRound + 1).reset) return CONFIG.startCredits;
+  return row.credits + CONFIG.lossCredits;
+}
+
 function startRound(payload) {
   const id = payload?.roundId;
   const side = payload?.playerSide;
@@ -6535,6 +6644,8 @@ function startRound(payload) {
   // Partida nova (round 1 da partida, ou id 1 fora do app): zera placar,
   // créditos e equipamento; o primeiro round tem fase de compra mais longa.
   const matchRound = payload.matchRound;
+  currentMatchRound = Number.isInteger(matchRound) ? matchRound : null;
+  hideMatchSummary();
   const newMatch = matchRound === 1 || (!Number.isInteger(matchRound) && id === 1);
   // Mapa: sorteado no começo da partida e mantido até o fim dela.
   // `payload.map` (ou ?mapa= no navegador) força um mapa específico.
@@ -6584,6 +6695,7 @@ function startTraining(payload) {
   if (AGENT_KINDS.includes(payload?.playerAgent)) chosenAgent = payload.playerAgent;
   clearTimeout(standaloneTimer);
   if (!world.training) setWorld(buildTrainingRows(), true, TRAINING_MAP);
+  hideMatchSummary();
   round = createTrainingRound(world, { playerAgent: chosenAgent, playerName: labels.you });
   matchStats = {};
   ensureStats(matchStats, round);
@@ -6655,7 +6767,7 @@ function setLabels(payload) {
 // ── Fim do arquivo: mantenha SEMPRE nesta forma (ver guia, seção 10) ──
 try {
   initializeScene();
-  window.App = Object.freeze({ startRound, startTraining, pause, resume, setLabels, setInsets });
+  window.App = Object.freeze({ startRound, startTraining, pause, resume, setLabels, setInsets, showMatchSummary });
   postMessage('ready');
 } catch (error) {
   postMessage('error', { message: String(error) });

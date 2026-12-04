@@ -20,6 +20,10 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// | Flutter → JS | `pause`      | —                                    |
 /// | Flutter → JS | `resume`     | —                                    |
 /// | Flutter → JS | `setLabels`  | `{chave: texto}` do HUD              |
+/// | Flutter → JS | `showMatchSummary` | `{playerWon, playerScore,`     |
+/// |              |              | `enemyScore}`: placar geral e MVPs   |
+/// |              |              | no fim da partida (some no próximo   |
+/// |              |              | `startRound`/`startTraining`)        |
 /// | Flutter → JS | `setInsets`  | `{top, right, bottom, left, bar}`    |
 /// |              |              | em px lógicos (áreas seguras + faixa |
 /// |              |              | do Flutter no topo, no meio)         |
@@ -58,6 +62,18 @@ class MatchWebGateway {
     'startTraining',
     {if (playerAgent != null) 'playerAgent': playerAgent.wireName},
   );
+
+  /// Fim de partida: o JS mostra o placar geral e os MVPs (ele tem os
+  /// abates de todo mundo); os botões ficam na barra do Flutter embaixo.
+  Future<void> showMatchSummary({
+    required bool playerWon,
+    required int playerScore,
+    required int enemyScore,
+  }) => _run('showMatchSummary', {
+    'playerWon': playerWon,
+    'playerScore': playerScore,
+    'enemyScore': enemyScore,
+  });
 
   Future<void> pause() => _run('pause');
 

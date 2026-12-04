@@ -143,7 +143,7 @@ function loadScene(options = {}) {
 test('cena inicia, envia ready e expõe window.App', () => {
   const s = loadScene();
   assert.deepEqual(s.sent.map((m) => m.type), ['ready']);
-  assert.deepEqual(Object.keys(s.App).sort(), ['pause', 'resume', 'setInsets', 'setLabels', 'startRound', 'startTraining']);
+  assert.deepEqual(Object.keys(s.App).sort(), ['pause', 'resume', 'setInsets', 'setLabels', 'showMatchSummary', 'startRound', 'startTraining']);
 });
 
 test('um round com bots termina com exatamente um roundEnded', () => {
@@ -477,17 +477,17 @@ test('HUD mostra os créditos do jogador e o placar mostra os do seu time', () =
   const s = loadScene();
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
   s.pump(3);
-  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 1000');
+  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 800');
   s.run("endRound(round, 'attack', 'elimination')");
   s.pump(3);
   s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 2 });
   s.pump(3);
-  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 2500  +1500');
+  assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS 2300  +1500');
   s.run('setScoreboard(true)');
   const html = s.run("document.getElementById('hud-score').innerHTML");
   // Seu time mostra créditos (os bots já gastaram parte na compra); o adversário não.
   assert.equal((html.match(/<td class="cr">\d+<\/td>/g) || []).length, 5);
-  assert.match(html, /<tr class="me">[\s\S]*?<td class="cr">2500<\/td>/);
+  assert.match(html, /<tr class="me">[\s\S]*?<td class="cr">2300<\/td>/);
   assert.equal((html.match(/<td class="cr">—<\/td>/g) || []).length, 5);
 });
 
@@ -501,16 +501,15 @@ test('loja: abre na fase de compra, compra, vende e fecha quando o round começa
   assert.equal(s.run("document.getElementById('btn-shop').style.display"), 'flex');
   const html = s.run("document.getElementById('hud-shop').innerHTML");
   assert.equal((html.match(/data-item=/g) || []).length, 15); // 11 armas, 2 coletes, 2 habilidades
-  assert.match(html, /CRÉDITOS 1000/);
+  assert.match(html, /CRÉDITOS 800/);
   assert.match(html, /<svg viewBox="0 0 10 10"/);
-  s.run("shopBuy('lightarmor')");
   s.run("shopBuy('wasp')");
-  assert.equal(s.run("matchStats['ally:0'].credits"), 50);
-  s.run("shopBuy('deadeye')"); // não cabe: 50 + 450 de volta < 800
-  assert.equal(s.run("round.agents[0].weapon"), 'wasp');
+  assert.equal(s.run("matchStats['ally:0'].credits"), 350);
   s.run("shopBuy('wasp')"); // vende
   assert.equal(s.run("round.agents[0].weapon"), 'sparrow');
-  assert.equal(s.run("matchStats['ally:0'].credits"), 500);
+  assert.equal(s.run("matchStats['ally:0'].credits"), 800);
+  s.run("shopBuy('lightarmor')");
+  assert.equal(s.run("matchStats['ally:0'].credits"), 300);
   s.pump(2);
   const vitals = s.run("document.getElementById('hud-hp').innerHTML");
   assert.match(vitals, /✚ 100<\/span>/);
@@ -584,7 +583,7 @@ test('troca de lado zera créditos e equipamento; desempate mostra crédito infi
   assert.equal(s.run('round.agents[0].weapon'), 'tempest', 'mesma metade: leva a arma');
   s.App.startRound({ roundId: 8, playerSide: 'defense', matchRound: 8 });
   const me = s.run("(() => { const r = matchStats['ally:0']; return [r.credits, r.k, round.agents.find((a) => a.isPlayer).weapon]; })()");
-  assert.deepEqual(Array.from(me), [1000, 4, 'sparrow']);
+  assert.deepEqual(Array.from(me), [800, 4, 'sparrow']);
   s.App.startRound({ roundId: 15, playerSide: 'attack', matchRound: 15 });
   s.pump(2);
   assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS ∞');
@@ -602,7 +601,8 @@ test('barra de habilidades: mostra o kit, usa pela tecla e desenha zonas e efeit
   const bar = s.run("document.getElementById('hud-abilities').innerHTML");
   assert.equal((bar.match(/data-slot=/g) || []).length, 4);
   assert.match(bar, /Cortina Gélida/);
-  assert.match(bar, /ULT 0\/5/);
+  assert.match(bar, /FALTAM 5/);
+  assert.equal((bar.match(/<span><\/span>/g) || []).length, 5, '5 bolinhas vazias');
   // Q pela tecla prepara; o clique (tiro) usa: fumaça na cena, sem gastar munição.
   const ammo = s.run('round.agents[0].ammo');
   s.run("input.ability = 'q'");
@@ -944,7 +944,7 @@ test('portal: efeito e som quando alguém passa', () => {
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
-test('bomba plantada: bipe acelera, LED acende e visor mostra o tempo', () => {
+test('bomba plantada: bipe acelera, LED acende e o visor não mostra o tempo', () => {
   const log = { played: [], gains: [], muffled: 0 };
   const s = loadScene({ audio: log });
   s.App.startRound({ roundId: 1, playerSide: 'defense', matchRound: 1 });
@@ -963,7 +963,7 @@ test('bomba plantada: bipe acelera, LED acende e visor mostra o tempo', () => {
     return { visible: bombMesh.visible, text: bombFx.text };
   })()`);
   let n0 = log.played.length;
-  const slow = beeps(39);
+  const slow = beeps(29);
   slow.n = log.played.length - n0;
   n0 = log.played.length;
   const fast = beeps(5);
@@ -971,7 +971,8 @@ test('bomba plantada: bipe acelera, LED acende e visor mostra o tempo', () => {
   assert.ok(slow.visible);
   assert.ok(slow.n >= 3 && slow.n <= 6, `perto do início ~1 bipe/s (${slow.n})`);
   assert.ok(fast.n > slow.n * 2, `perto do fim bem mais rápido (${fast.n} vs ${slow.n})`);
-  assert.match(fast.text, /^[0-9]\.[0-9]/);
+  assert.doesNotMatch(fast.text.split('#')[0], /[0-9]/, 'sem contagem no visor');
+  assert.doesNotMatch(s.run("document.getElementById('timer').textContent"), /[0-9]/, 'nem no HUD');
   s.run(`round.bomb.state = 'defused'; syncBomb(1 / 60, round.bomb);`);
   assert.match(s.run('bombFx.text'), /- - -/);
   s.pump(5);
@@ -1020,5 +1021,50 @@ test('loja e placar: toque (click) compra e fecha; arrastar (pointerdown) não',
   assert.equal(s.run('scoreOpen'), true);
   s.run("document.getElementById('hud-score').fire('click', {})");
   assert.equal(s.run('scoreOpen'), false);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('HUD: ultimate mostra quantos abates faltam e avisa quando fica pronta; loja mostra o mínimo do próximo round', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'faisca' });
+  s.pump(2);
+  s.run("round.agents.find((a) => a.isPlayer).ult = 4; hudCache.abBar = null; updateHud()");
+  assert.match(s.run("document.getElementById('hud-abilities').innerHTML"), /FALTA 1/);
+  s.run("round.agents.find((a) => a.isPlayer).ult = 5; hudCache.abBar = null; updateHud()");
+  const bar = s.run("document.getElementById('hud-abilities').innerHTML");
+  assert.match(bar, /ab ult on ready/);
+  assert.equal(s.run('hud.banner.textContent'), 'ULTIMATE PRONTA!');
+  // Loja: créditos agora (800) + derrota (1200).
+  s.run('renderShop()');
+  assert.match(s.run("document.getElementById('hud-shop').innerHTML"), /PRÓXIMO ROUND: 2000/);
+  // Último round da metade: o próximo começa com o valor inicial.
+  s.App.startRound({ roundId: 7, playerSide: 'attack', matchRound: 7 });
+  s.run('renderShop()');
+  assert.match(s.run("document.getElementById('hud-shop').innerHTML"), /PRÓXIMO ROUND: 800/);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('fim de partida: placar geral com MVP da partida e MVP da equipe', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(2);
+  s.run(`(() => {
+    const rows = Object.values(matchStats);
+    rows.forEach((r, i) => { r.score = 100 + i * 10; r.k = i; });
+    matchStats['ally:0'].score = 900; // o jogador foi o melhor do time
+    matchStats['enemy:2'].score = 700;
+  })()`);
+  s.App.showMatchSummary({ playerWon: true, playerScore: 8, enemyScore: 5 });
+  const html = s.run("document.getElementById('hud-summary').innerHTML");
+  assert.equal(s.run("document.getElementById('hud-summary').style.display"), 'flex');
+  assert.match(html, /PLACAR FINAL <span>8 : 5<\/span>/);
+  assert.match(html, /class="mvp m"><i>MVP DA PARTIDA<\/i>[\s\S]*?<b>Você<\/b>/);
+  assert.match(html, /MVP DA EQUIPE/);
+  assert.equal((html.match(/<tr class=/g) || []).length, 10, 'os 10 jogadores');
+  assert.equal(s.run("matchMvps(matchStats, true).match === matchStats['ally:0']"), true);
+  assert.equal(s.run("matchMvps(matchStats, true).team === matchStats['enemy:2']"), true);
+  // Partida nova: some.
+  s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 1 });
+  assert.equal(s.run("document.getElementById('hud-summary').style.display"), 'none');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

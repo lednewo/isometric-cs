@@ -322,28 +322,33 @@ function defuseSetup() {
   return { round, p };
 }
 
-test('desarme: segurar 5 s vence pela defesa', () => {
+test('desarme: segurar 6 s vence pela defesa', () => {
   const { round } = defuseSetup();
-  for (let t = 0; t < 5.2 && round.phase !== 'ended'; t += 0.05) {
+  for (let t = 0; t < 4; t += 0.05) g.stepRound(world, round, 0.05, { action: true }, seeded(1));
+  assert.equal(round.phase, 'live', 'com 4 s ainda não');
+  for (let t = 0; t < 2.2 && round.phase !== 'ended'; t += 0.05) {
     g.stepRound(world, round, 0.05, { action: true }, seeded(1));
   }
   assert.equal(round.winner, 'defense');
   assert.equal(round.reason, 'defuse');
 });
 
-test('desarme: soltar zera o progresso', () => {
+test('desarme em dois níveis: antes da metade zera; depois da metade volta de 3 s', () => {
   const { round } = defuseSetup();
-  g.stepRound(world, round, 3, { action: true }, seeded(1));
+  g.stepRound(world, round, 2, { action: true }, seeded(1));
+  g.stepRound(world, round, 0.05, { action: false }, seeded(1));
+  assert.equal(round.bomb.defuseProgress, 0, 'antes da metade: zera');
+  g.stepRound(world, round, 3.5, { action: true }, seeded(1));
   assert.ok(round.bomb.defuseProgress >= 3);
   g.stepRound(world, round, 0.05, { action: false }, seeded(1));
-  assert.equal(round.bomb.defuseProgress, 0);
+  assert.equal(round.bomb.defuseProgress, 3, 'passou da metade: guarda 3 s');
   g.stepRound(world, round, 0.05, { action: true }, seeded(1));
-  assert.ok(round.bomb.defuseProgress < 0.1);
+  assert.ok(round.bomb.defuseProgress > 3 && round.bomb.defuseProgress < 3.1, 'volta de onde parou (metade)');
 });
 
 test('desarme concluído no mesmo tick da explosão: defesa vence', () => {
   const { round } = defuseSetup();
-  g.stepRound(world, round, 4.9, { action: true }, seeded(1));
+  g.stepRound(world, round, 5.9, { action: true }, seeded(1));
   round.bomb.timer = 0.1;
   g.stepRound(world, round, 0.1, { action: true }, seeded(1));
   assert.equal(round.winner, 'defense');
@@ -581,7 +586,7 @@ test('escalação fixa na partida: mesmo nome e agente em todos os rounds e lado
   assert.equal(first['ally:0'].endsWith('/nevoa'), true);
 });
 
-test('economia: começa com 1000, +1500 vitória, +1200 derrota, +200 abate, +50 assistência, +50 por morrer, acumula', () => {
+test('economia: começa com 800, +1500 vitória, +1200 derrota, +200 abate, +50 assistência, +50 por morrer, acumula', () => {
   const stats = {};
   // Round 1: ataque vence; o jogador faz 1 abate e o a1 dá a assistência.
   let round = liveRound('attack');
@@ -590,7 +595,7 @@ test('economia: começa com 1000, +1500 vitória, +1200 derrota, +200 abate, +50
   const row = (a) => stats[a.squad + ':' + a.slot];
   const [p, a1] = round.agents.filter((a) => a.team === 'attack');
   const d1 = round.agents.find((a) => a.team === 'defense');
-  assert.equal(row(p).credits, 1000);
+  assert.equal(row(p).credits, 800);
   g.applyDamage(round, a1, d1);
   d1.hp = 1;
   g.applyDamage(round, p, d1);
@@ -598,9 +603,9 @@ test('economia: começa com 1000, +1500 vitória, +1200 derrota, +200 abate, +50
   g.endRound(round, 'attack', 'elimination');
   g.awardRound(stats, round);
   g.awardRound(stats, round); // segunda chamada não paga de novo
-  assert.equal(row(p).credits, 1000 + 200 + 1500);
-  assert.equal(row(a1).credits, 1000 + 50 + 1500);
-  assert.equal(row(d1).credits, 1000 + 50 + 1200, 'morreu: +50');
+  assert.equal(row(p).credits, 800 + 200 + 1500);
+  assert.equal(row(a1).credits, 800 + 50 + 1500);
+  assert.equal(row(d1).credits, 800 + 50 + 1200, 'morreu: +50');
   assert.equal(row(p).lastGain, 1700);
 
   // Round 2 (mesma partida): acumula; agora o ataque perde.
@@ -612,9 +617,9 @@ test('economia: começa com 1000, +1500 vitória, +1200 derrota, +200 abate, +50
   g.endRound(round, 'defense', 'time');
   g.awardRound(stats, round);
   const me = round.agents.find((a) => a.isPlayer);
-  assert.equal(stats[me.squad + ':' + me.slot].credits, 2700 + 1200);
-  // Defensores do round 1 venceram este: 2250 + 1500.
-  assert.equal(stats['enemy:0'].credits, 1000 + 50 + 1200 + 1500);
+  assert.equal(stats[me.squad + ':' + me.slot].credits, 2500 + 1200);
+  // Defensores do round 1 venceram este: 2050 + 1500.
+  assert.equal(stats['enemy:0'].credits, 800 + 50 + 1200 + 1500);
 });
 
 function freezeRound(opts = {}) {
@@ -835,7 +840,7 @@ test('economia: recomeça na troca de lado e fica infinita no desempate', () => 
   const { round, stats, row } = freezeRound();
   Object.assign(row, { credits: 6400, weapon: 'tempest', armor: 80, k: 9, d: 2, a: 3, score: 935, ult: 4 });
   g.resetEconomy(stats);
-  assert.deepEqual([row.credits, row.weapon, row.armor], [1000, 'sparrow', 0]);
+  assert.deepEqual([row.credits, row.weapon, row.armor], [800, 'sparrow', 0]);
   assert.equal(row.ult, 0, 'pontos de ultimate zeram na troca de lado');
   const next = g.createRound(world, { id: 7, playerSide: 'defense', rng: seeded(5), loadouts: g.loadoutsFrom(stats) });
   assert.equal(next.agents.find((a) => a.isPlayer).ult, 0);
@@ -876,14 +881,14 @@ test('cada agente tem 4 habilidades (q, e, c, x)', () => {
   for (const k of g.AGENT_KINDS) assert.deepEqual(Object.keys(g.KITS[k]), ['q', 'e', 'c', 'x'], k);
 });
 
-test('assinatura: 1 uso e recarrega em 30 s; compradas: 200 e 300, 1 carga', () => {
+test('assinatura: 1 uso e recarrega em 20 s; compradas: 200 e 300, 1 carga', () => {
   const { round, me } = abilityRound('faisca');
   assert.equal(use(round, me, 'q'), true);
   assert.equal(use(round, me, 'q'), false, 'sem carga');
-  tick(round, 29.5);
+  tick(round, 19.5);
   assert.equal(me.ab.q, 0);
   tick(round, 0.6);
-  assert.equal(me.ab.q, 1, 'voltou depois de 30 s');
+  assert.equal(me.ab.q, 1, 'voltou depois de 20 s');
   assert.equal(use(round, me, 'e'), false, 'precisa comprar');
   const fr = freezeRound();
   fr.row.credits = 600;
@@ -1661,4 +1666,25 @@ test('quem morre: habilidades param (menos ultimates)', () => {
   g.applyDamage(r2.round, r2.foe, f, 999);
   assert.deepEqual(Array.from(r2.round.devices, (d) => d.kind), ['peacekeeper']);
   assert.ok(wall.tiles.every((t) => world.dynSolid[t.y * world.width + t.x] === 0), 'parede desceu');
+});
+
+test('bots: não veem quem está atrás deles (só bem colado) e a defesa não vai para cima antes do plant', () => {
+  const { round, me, foe } = abilityRound('faisca', 'attack');
+  const bot = foe; // defensor
+  bot.bot.think = 1e9;
+  bot.x = 20.5; bot.y = 15.5; bot.angle = Math.PI; // olhando para o oeste
+  me.x = bot.x + 5; me.y = bot.y; // atrás dele, a 5 m
+  assert.equal(g.canSeeAgent(world, round, bot, me, g.CONFIG.botFov), false, 'de costas não vê');
+  me.x = bot.x + 1; // quase encostado
+  assert.equal(g.canSeeAgent(world, round, bot, me, g.CONFIG.botFov), true);
+  me.x = bot.x + 2;
+  assert.equal(g.canSeeAgent(world, round, bot, me, g.CONFIG.botFov), false, 'a 2 m de costas ainda não');
+  // Defesa vê o atacante longe (fora do alcance da arma): não avança.
+  bot.angle = 0;
+  bot.weapon = 'sparrow'; // alcance curto
+  me.x = bot.x + 12; me.y = bot.y;
+  bot.bot.think = 0;
+  const x0 = bot.x;
+  for (let t = 0; t < 1; t += 0.05) g.stepRound(world, round, 0.05, {}, seeded(2));
+  assert.ok(Math.abs(bot.x - x0) < 0.3, 'segurou a posição: ' + (bot.x - x0));
 });

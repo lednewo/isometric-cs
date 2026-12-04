@@ -57,6 +57,7 @@ class _MatchViewState extends State<MatchView> {
   int? _sentRoundId;
   bool _scenePaused = false;
   EdgeInsets? _sentInsets;
+  bool _summaryShown = false;
 
   @override
   void initState() {
@@ -129,6 +130,7 @@ class _MatchViewState extends State<MatchView> {
         _sentRoundId = null;
         _scenePaused = false;
         _sentInsets = null;
+        _summaryShown = false;
         unawaited(_guard(_gateway.setLabels(hudLabels(context.l10n))));
         _cubit.setWebReady();
         _syncInsets();
@@ -146,9 +148,23 @@ class _MatchViewState extends State<MatchView> {
   /// Sincroniza a cena com o estado do Cubit usando os espelhos.
   void _syncScene(MatchState state) {
     if (state.webStatus != MatchWebStatus.ready) return;
+    if (state.phase == MatchPhase.finished && !_summaryShown) {
+      _summaryShown = true;
+      unawaited(
+        _guard(
+          _gateway.showMatchSummary(
+            playerWon: state.progress.playerWonMatch,
+            playerScore: state.progress.playerScore,
+            enemyScore: state.progress.enemyScore,
+          ),
+        ),
+      );
+      return;
+    }
     if (state.phase == MatchPhase.playing && state.roundId != _sentRoundId) {
       _sentRoundId = state.roundId;
       _scenePaused = false;
+      _summaryShown = false;
       unawaited(
         _guard(
           _gateway.startRound(

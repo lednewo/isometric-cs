@@ -71,6 +71,20 @@ void main() {
     ).called(1);
   });
 
+  test('showMatchSummary envia o resultado e o placar', () async {
+    await gateway.showMatchSummary(
+      playerWon: true,
+      playerScore: 8,
+      enemyScore: 5,
+    );
+    verify(
+      () => controller.runJavaScript(
+        'window.App?.showMatchSummary({"playerWon":true,"playerScore":8,'
+        '"enemyScore":5});',
+      ),
+    ).called(1);
+  });
+
   test('pause e resume sem payload', () async {
     await gateway.pause();
     await gateway.resume();

@@ -281,7 +281,7 @@
     "@menuRuleAttack": {
         "description": "Isometric CS game text"
     },
-    "menuRuleDefense": "Defenders must stop the plant or hold the defuse button for 5 seconds.",
+    "menuRuleDefense": "Defenders must stop the plant or defuse the bomb (6 seconds; past the halfway mark, stopping keeps the first 3 s).",
     "@menuRuleDefense": {
         "description": "Isometric CS game text"
     },
@@ -764,6 +764,44 @@
     },
     "hudPacifiedNone": "NO ENEMIES DETAINED",
     "@hudPacifiedNone": {
+        "description": "Isometric CS game text"
+    },
+    "hudUltKillsLeft": "{count} TO GO",
+    "@hudUltKillsLeft": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "count": {
+                "type": "String"
+            }
+        }
+    },
+    "hudUltKillsLeftOne": "1 TO GO",
+    "@hudUltKillsLeftOne": {
+        "description": "Isometric CS game text"
+    },
+    "hudUltReadyBanner": "ULTIMATE READY!",
+    "@hudUltReadyBanner": {
+        "description": "Isometric CS game text"
+    },
+    "hudShopNextRound": "NEXT ROUND: {count} (minimum, if you lose)",
+    "@hudShopNextRound": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "count": {
+                "type": "String"
+            }
+        }
+    },
+    "hudSummaryTitle": "FINAL SCOREBOARD",
+    "@hudSummaryTitle": {
+        "description": "Isometric CS game text"
+    },
+    "hudMatchMvp": "MATCH MVP",
+    "@hudMatchMvp": {
+        "description": "Isometric CS game text"
+    },
+    "hudTeamMvp": "TEAM MVP",
+    "@hudTeamMvp": {
         "description": "Isometric CS game text"
     }
 }
