@@ -49,7 +49,7 @@ function startRound(payload) {
   const economy = economyFor(matchRound);
   if (economy.reset) resetEconomy(matchStats);
   round = createRound(world, {
-    id, playerSide: side, playerAgent: chosenAgent, rng: Math.random, playerName: labels.you,
+    id, playerSide: side, playerAgent: chosenAgent, rng: Math.random, playerName,
     freeze: newMatch ? CONFIG.firstFreezeTime : CONFIG.freezeTime,
     loadouts: loadoutsFrom(matchStats),
     infiniteCredits: economy.infinite,
@@ -86,7 +86,7 @@ function startTraining(payload) {
   if (AGENT_KINDS.includes(payload?.playerAgent)) chosenAgent = payload.playerAgent;
   clearTimeout(standaloneTimer);
   if (!world.training) setWorld(buildTrainingRows(), true, TRAINING_MAP);
-  round = createTrainingRound(world, { playerAgent: chosenAgent, playerName: labels.you });
+  round = createTrainingRound(world, { playerAgent: chosenAgent, playerName });
   publishMapInfo();
   matchStats = {};
   ensureStats(matchStats, round);
@@ -116,26 +116,6 @@ function resume() {
   paused = false;
   startLoop();
   unlockAudio();
-}
-
-/**
- * Áreas seguras vindas do Flutter (notch, barras do sistema), em px CSS:
- * `{top, right, bottom, left, bar?}`. `bar` = altura que o Flutter ocupa no
- * topo, no meio (placar da partida, botão Sair do treino); o HUD desce
- * por ela. Somam com `env(safe-area-inset-*)` no CSS (vale o maior), porque
- * nem toda WebView Android informa o recorte da câmera. Valor inválido é
- * ignorado.
- */
-const INSET_KEYS = ['top', 'right', 'bottom', 'left', 'bar'];
-function setInsets(payload) {
-  if (!payload || typeof payload !== 'object') return;
-  const root = document.documentElement;
-  if (!root || !root.style || !root.style.setProperty) return;
-  for (const key of INSET_KEYS) {
-    const v = payload[key];
-    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
-    root.style.setProperty('--inset-' + key, Math.round(Math.max(0, Math.min(200, v))) + 'px');
-  }
 }
 
 /** Compra/venda na loja do Flutter: `{item}` (id do arsenal, `ab_e`, `ab_c`). */
@@ -171,10 +151,7 @@ function playerInput(payload) {
   }
 }
 
-function setLabels(payload) {
-  if (!payload || typeof payload !== 'object') return;
-  for (const key of Object.keys(labels)) {
-    if (typeof payload[key] === 'string') labels[key] = payload[key];
-  }
-  Object.keys(hudCache).forEach((k) => delete hudCache[k]);
+/** Nome do jogador (`{name}`); vale na próxima partida/treino. */
+function setPlayerName(payload) {
+  if (payload && typeof payload.name === 'string' && payload.name.trim()) playerName = payload.name.slice(0, 24);
 }

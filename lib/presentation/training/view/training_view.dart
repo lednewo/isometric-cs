@@ -19,7 +19,6 @@ import 'package:isometric_cs/presentation/hud/view/round_overlays.dart';
 import 'package:isometric_cs/presentation/hud/view_model/hud_cubit.dart';
 import 'package:isometric_cs/presentation/hud/view_model/minimap_cubit.dart';
 import 'package:isometric_cs/presentation/hud/view_model/world_labels_cubit.dart';
-import 'package:isometric_cs/presentation/match/match_hud_labels.dart';
 import 'package:isometric_cs/presentation/match/match_web_gateway.dart';
 import 'package:isometric_cs/presentation/training/view_model/training_cubit.dart';
 import 'package:isometric_cs/presentation/training/view_model/training_state.dart';
@@ -54,7 +53,6 @@ class _TrainingViewState extends State<TrainingView> {
   final WorldLabelsCubit _labels = AppInjector.inject.get<WorldLabelsCubit>();
   late final WebViewController _web;
   late final MatchWebGateway _gateway;
-  EdgeInsets? _sentInsets;
 
   @override
   void initState() {
@@ -65,26 +63,6 @@ class _TrainingViewState extends State<TrainingView> {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
     );
     unawaited(_configureAndLoad());
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncInsets(); // girou o aparelho / mudou o recorte: o HUD do JS acompanha
-  }
-
-  /// Áreas seguras + faixa do botão Sair (no topo, no meio) para o HUD do JS.
-  void _syncInsets() {
-    final padding = MediaQuery.paddingOf(context);
-    if (_cubit.state != TrainingWebStatus.ready || padding == _sentInsets) {
-      return;
-    }
-    _sentInsets = padding;
-    unawaited(
-      _gateway
-          .setInsets(padding, bar: _quitHeight + AppSpacing.xs)
-          .catchError((Object _) {}, test: (e) => e is PlatformException),
-    );
   }
 
   Future<void> _configureAndLoad() async {
@@ -142,8 +120,6 @@ class _TrainingViewState extends State<TrainingView> {
         // Página nova: textos do HUD e o treino com o agente escolhido.
         unawaited(_start());
         _cubit.setWebReady();
-        _sentInsets = null;
-        _syncInsets();
       case 'error':
         _cubit.reportWebFailure();
     }
@@ -156,7 +132,7 @@ class _TrainingViewState extends State<TrainingView> {
 
   Future<void> _start() async {
     try {
-      await _gateway.setLabels(hudLabels(context.l10n));
+      await _gateway.setPlayerName(context.l10n.hudYou);
       await _gateway.startTraining(playerAgent: widget.playerAgent);
     } on PlatformException {
       if (mounted) _cubit.reportWebFailure();

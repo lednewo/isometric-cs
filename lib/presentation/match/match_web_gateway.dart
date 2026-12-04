@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/painting.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/hud_state.dart';
@@ -20,16 +19,13 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// | Flutter → JS | `startTraining` | `{playerAgent?}` (Estande de Treino) |
 /// | Flutter → JS | `pause`      | —                                    |
 /// | Flutter → JS | `resume`     | —                                    |
-/// | Flutter → JS | `setLabels`  | `{chave: texto}` do HUD              |
+/// | Flutter → JS | `setPlayerName` | `{name}`: nome do jogador ("Você") |
 /// | Flutter → JS | `input`      | botões do HUD: `{button: action,`    |
 /// |              |              | `down}`, `{button: reload/drop/`     |
 /// |              |              | `pickup}`, `{button: walk, on}`,     |
 /// |              |              | `{button: ability, slot: q/e/c/x}`   |
 /// | Flutter → JS | `buy`        | `{item}`: compra/vende na loja (id   |
 /// |              |              | do arsenal, `ab_e`, `ab_c`)          |
-/// | Flutter → JS | `setInsets`  | `{top, right, bottom, left, bar}`    |
-/// |              |              | em px lógicos (áreas seguras + faixa |
-/// |              |              | do Flutter no topo, no meio)         |
 /// | JS → Flutter | `ready`      | —                                    |
 /// | JS → Flutter | `roundEnded` | `{roundId, winner, reason}`          |
 /// | JS → Flutter | `hudState`   | `{state}`: retrato do HUD, só dados  |
@@ -108,22 +104,10 @@ class MatchWebGateway {
 
   Future<void> resume() => _run('resume');
 
-  /// Textos do HUD já localizados; `{site}` e `{name}` são preenchidos no JS.
-  Future<void> setLabels(Map<String, String> labels) =>
-      _run('setLabels', labels);
-
-  /// Áreas seguras (notch, barras do sistema) para o HUD do JS desviar,
-  /// porque nem toda WebView Android informa o recorte da câmera no CSS.
-  /// [bar] = altura que o Flutter ocupa no topo, no meio da tela (placar da
-  /// partida, botão Sair do treino): o HUD do round desce por ela.
-  Future<void> setInsets(EdgeInsets padding, {double bar = 0}) =>
-      _run('setInsets', {
-        'top': padding.top.roundToDouble(),
-        'right': padding.right.roundToDouble(),
-        'bottom': padding.bottom.roundToDouble(),
-        'left': padding.left.roundToDouble(),
-        'bar': bar.roundToDouble(),
-      });
+  /// Nome do jogador na tabela e no feed (localizado; vale na próxima
+  /// partida/treino).
+  Future<void> setPlayerName(String name) =>
+      _run('setPlayerName', {'name': name});
 
   Future<void> reload() => _controller.reload();
 

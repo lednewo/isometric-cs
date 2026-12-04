@@ -24,7 +24,6 @@ import 'package:isometric_cs/presentation/hud/view_model/minimap_cubit.dart';
 import 'package:isometric_cs/presentation/hud/view_model/world_labels_cubit.dart';
 import 'package:isometric_cs/presentation/match/content/match_phase_overlay.dart';
 import 'package:isometric_cs/presentation/match/content/match_score_bar.dart';
-import 'package:isometric_cs/presentation/match/match_hud_labels.dart';
 import 'package:isometric_cs/presentation/match/match_web_gateway.dart';
 import 'package:isometric_cs/presentation/match/view_model/match_cubit.dart';
 import 'package:isometric_cs/presentation/match/view_model/match_state.dart';
@@ -70,7 +69,6 @@ class _MatchViewState extends State<MatchView> {
   // Espelhos: o que a página JÁ recebeu. Zerados a cada `ready`.
   int? _sentRoundId;
   bool _scenePaused = false;
-  EdgeInsets? _sentInsets;
 
   @override
   void initState() {
@@ -83,25 +81,6 @@ class _MatchViewState extends State<MatchView> {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
     );
     unawaited(_configureAndLoad());
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncInsets(); // girou o aparelho / mudou o recorte: o HUD do JS acompanha
-  }
-
-  /// Áreas seguras + faixa do placar (no topo, no meio) para o HUD do JS.
-  void _syncInsets() {
-    final padding = MediaQuery.paddingOf(context);
-    if (_cubit.state.webStatus != MatchWebStatus.ready) return;
-    if (padding == _sentInsets) return;
-    _sentInsets = padding;
-    unawaited(
-      _guard(
-        _gateway.setInsets(padding, bar: MatchScoreBar.height + AppSpacing.xs),
-      ),
-    );
   }
 
   Future<void> _configureAndLoad() async {
@@ -159,10 +138,8 @@ class _MatchViewState extends State<MatchView> {
         // Página nova = cena sem round: zera os espelhos.
         _sentRoundId = null;
         _scenePaused = false;
-        _sentInsets = null;
-        unawaited(_guard(_gateway.setLabels(hudLabels(context.l10n))));
+        unawaited(_guard(_gateway.setPlayerName(context.l10n.hudYou)));
         _cubit.setWebReady();
-        _syncInsets();
       case 'roundEnded':
         _cubit.onRoundEnded(
           roundId: payload['roundId'],

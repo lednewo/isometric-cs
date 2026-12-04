@@ -17,8 +17,7 @@ Isso muda a seção 2 de `docs/visao-do-projeto.md` ("JS = mecanismo do round
   eventos (abate, ultimate pronta, dano) vão como mensagens próprias.
 - **Contrato tolerante**, como hoje: os dois lados validam e ignoram o que
   não conhecem; testes dos dois runtimes a cada mensagem nova.
-- **Textos** só em l10n (pt/en). `setLabels` some quando o último texto do
-  HUD sair do JS.
+- **Textos** só em l10n (pt/en). `setLabels` virou `setPlayerName` (o único texto que o JS ainda usa).
 
 ## Fases (cada uma termina com analyze + testes verdes)
 
@@ -54,7 +53,7 @@ Isso muda a seção 2 de `docs/visao-do-projeto.md` ("JS = mecanismo do round
    modo galeria). O agente aparece numa WebView Three.js pequena só com o
    modelo 3D (`AgentModels`) girando; `selecao.html`/`selecao.js`/
    `selecao.css` saem.
-10. **Limpeza.** Sai o que sobrou de HUD no JS (`hud`, `hudCache`,
+10. ✅ **Limpeza.** Sai o que sobrou de HUD no JS (`hud`, `hudCache`,
     `labels`, `setLabels`, `setInsets` se não for mais preciso); atualizar
     visão, guia e testes.
 

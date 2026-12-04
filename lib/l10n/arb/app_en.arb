@@ -564,10 +564,6 @@
     "@hudBombPlanted": {
         "description": "Isometric CS game text"
     },
-    "hudRoundOver": "Round over",
-    "@hudRoundOver": {
-        "description": "Isometric CS game text"
-    },
     "hudBombKill": "BOMB",
     "@hudBombKill": {
         "description": "Isometric CS game text"
@@ -679,11 +675,17 @@
     "hudWalk": "WALK",
     "hudPickupWeapon": "PICK UP",
     "hudReloadLabel": "Reload (R)",
-    "@hudReloadLabel": { "description": "Rótulo de acessibilidade do botão R do HUD" },
+    "@hudReloadLabel": {
+        "description": "Rótulo de acessibilidade do botão R do HUD"
+    },
     "hudWalkLabel": "Walk silently (Shift)",
-    "@hudWalkLabel": { "description": "Rótulo de acessibilidade do botão ANDAR" },
+    "@hudWalkLabel": {
+        "description": "Rótulo de acessibilidade do botão ANDAR"
+    },
     "hudPickupLabel": "Pick up the weapon (V)",
-    "@hudPickupLabel": { "description": "Rótulo de acessibilidade do botão PEGAR" },
+    "@hudPickupLabel": {
+        "description": "Rótulo de acessibilidade do botão PEGAR"
+    },
     "@hudPickupWeapon": {
         "description": "Isometric CS game text: button to pick up a weapon from the ground (followed by its name)"
     },
@@ -711,10 +713,6 @@
             }
         }
     },
-    "hudUltLabel": "ULT",
-    "@hudUltLabel": {
-        "description": "Isometric CS game text"
-    },
     "hudStatusBlind": "BLINDED",
     "@hudStatusBlind": {
         "description": "Isometric CS game text"
@@ -729,10 +727,6 @@
     },
     "hudStatusSilenced": "SUPPRESSED",
     "@hudStatusSilenced": {
-        "description": "Isometric CS game text"
-    },
-    "hudStatusOvercharge": "OVERCHARGE",
-    "@hudStatusOvercharge": {
         "description": "Isometric CS game text"
     },
     "hudStatusClone": "WATER CLONE",
@@ -810,14 +804,6 @@
     "@hudTeamMvp": {
         "description": "Isometric CS game text"
     },
-    "agentPickTitle": "AGENT SELECT",
-    "@agentPickTitle": {
-        "description": "Isometric CS agent select text"
-    },
-    "agentPickGalleryTitle": "AGENTS",
-    "@agentPickGalleryTitle": {
-        "description": "Isometric CS agent select text"
-    },
     "agentPickModeOffline": "OFFLINE BOTS · 5 × 5",
     "@agentPickModeOffline": {
         "description": "Isometric CS agent select text"
@@ -848,10 +834,6 @@
     },
     "agentPickBot": "BOT",
     "@agentPickBot": {
-        "description": "Isometric CS agent select text"
-    },
-    "agentPickRoster": "Agents",
-    "@agentPickRoster": {
         "description": "Isometric CS agent select text"
     },
     "agentPickLabel": "AGENT {number} · {role}",
@@ -896,10 +878,6 @@
     },
     "agentMapLoading": "LOADING…",
     "@agentMapLoading": {
-        "description": "Isometric CS agent select text"
-    },
-    "agentMapChosen": "CHOSEN",
-    "@agentMapChosen": {
         "description": "Isometric CS agent select text"
     },
     "agentMapPorto": "Two bomb sites, A and B, with side routes of dirt and sheet metal.",

@@ -7,7 +7,7 @@
 Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, inspirado no gênero de "plantar e desarmar a bomba". O jogador controla um agente de uma equipe de 5; os outros 9 são bots. Ataque tenta plantar a bomba em um dos dois bomb sites (A ou B); defesa tenta impedir ou desarmar.
 
 - Plataforma principal: celular **deitado** (toque: joystick virtual + botões). O app inteiro fica travado em paisagem (`AppInitializer`). Teclado/mouse funcionam para teste.
-- **Interface para celular deitado** (~640–930 × 360–430 px): o HUD do round (`index.html`) tem uma regra para tela baixa (`max-height: 430px`: minimapa 118 px, topo mais enxuto, loja e placar compactos para caber sem rolar, feed com 3 linhas); loja e placar rolam se precisar, e compram/fecham no toque (`click`), não ao começar a arrastar. O placar da partida (Flutter) fica no topo, no meio (o canto esquerdo é do minimapa) e o botão de pausa no canto direito; no treino, o Sair fica no topo, no meio. A seleção (`selecao.html`) estica o palco de 1280×720 na largura (sem faixas pretas) e aumenta os textos quando a escala fica abaixo de 0,75 (`#stage.small`). O menu fica lado a lado e enxuto em telas baixas, com o JOGAR sem rolar; os overlays entre rounds põem os botões lado a lado. Testes de widget em 800×360 e 640×360 pegam estouro de layout.
+- **Interface para celular deitado** (~640–930 × 360–430 px): todo o HUD é Flutter (`lib/presentation/hud/`, `SafeArea`); loja e placar compactos para caber sem rolar quando der, rolam se precisar, e compram/fecham no toque (`onTap`), não ao começar a arrastar. O placar da partida fica no topo, no meio (o canto esquerdo é do minimapa) e o botão de pausa no canto direito; no treino, o Sair fica no topo, no meio. A seleção de agentes é Flutter e se adapta pela largura/altura (painel, prévia 3D e lista lado a lado). O menu fica lado a lado e enxuto em telas baixas, com o JOGAR sem rolar; os overlays entre rounds põem os botões lado a lado. Testes de widget em 800×360 e 640×360 pegam estouro de layout.
 - Offline, single-player contra bots. Sem multiplayer nem servidor por enquanto.
 - Mapa, nomes, arte e regras são **originais**: o projeto é do gênero, não uma recriação de um jogo existente (não usar nomes, mapas, personagens, arte ou sons de jogos reais).
 
@@ -71,10 +71,9 @@ assets/webview/
 | Flutter → JS | `startRound` | `{roundId, playerSide, matchRound?, playerAgent?, map?}` |
 | Flutter → JS | `startTraining` | `{playerAgent?}` (Estande de Treino) |
 | Flutter → JS | `pause` / `resume` | — |
-| Flutter → JS | `setLabels` | `{chave: texto}` do HUD |
+| Flutter → JS | `setPlayerName` | `{name}`: nome do jogador na tabela (l10n `hudYou`) |
 | Flutter → JS | `input` | botões do HUD: `{button: 'action', down}` (segurar), `{button: 'reload'/'drop'/'pickup'}` (um toque), `{button: 'walk', on}`, `{button: 'ability', slot}` (q/e/c/x: prepara/cancela); ignorado com a cena pausada |
 | Flutter → JS | `buy` | `{item}`: compra (ou vende o que comprou no round) o item da loja: id do arsenal, `ab_e` ou `ab_c`; ignorado fora da fase de compra ou com a cena pausada |
-| Flutter → JS | `setInsets` | `{top, right, bottom, left, bar}` (px lógicos) |
 | JS → Flutter | `ready` | — |
 | JS → Flutter | `roundEnded` | `{roundId, winner, reason}` |
 | JS → Flutter | `hudState` | `{state}`: retrato do HUD, só dados (sem texto); sai quando muda, no máximo ~15/s (`presentation/match/hud/hud_state.js` → `HudState`/`HudCubit`) |
@@ -86,7 +85,7 @@ assets/webview/
 | JS → Flutter | `scoreState` | `{state}`: placar de abates `{allySide, training, infinite, ally, enemy}` (linhas com nome, agente, pontos, K/D/A e créditos do seu time); sai quando muda |
 | JS → Flutter | `error` | `{message}` |
 
-`setInsets`: áreas seguras do Flutter (`MediaQuery.paddingOf`, notch e barras), mandadas depois do `ready` e quando mudam; o JS vira variáveis CSS (`--inset-*`) e usa o maior entre elas e `env(safe-area-inset-*)`, porque nem toda WebView Android informa o recorte da câmera. `bar` = altura que o Flutter ocupa no topo, no meio (placar da partida `MatchScoreBar.height`, botão Sair do treino); o cronômetro/objetivo do JS descem por ela. `winner`: `attack` / `defense`. `reason`: `elimination`, `time`, `bomb`, `defuse`. Mudou um lado, atualize o outro **e** os testes dos dois runtimes.
+`winner`: `attack` / `defense`. `reason`: `elimination`, `time`, `bomb`, `defuse`. Mudou um lado, atualize o outro **e** os testes dos dois runtimes.
 
 ## 3. Regras do jogo (estado atual)
 
@@ -139,7 +138,7 @@ As rotas `login`, `home` e `purchase` e os serviços de HTTP/compra vêm do temp
 2. **Uma grade, uma fonte da verdade.** Em cada mapa, a grade de tiles (`MAPS[id].rows()`) gera malha, colisão, A* e linha de visão. Não crie geometria ou colisão paralela.
 3. **Contrato tolerante.** Cada lado valida o payload e ignora o que não conhece; `roundEnded` sai uma vez por round e o Cubit ignora `roundId` antigo.
 4. **Sem dependências de rede.** Three.js (r159, build clássica) é embarcado em `assets/webview/vendor/`; nada de CDN ou módulos ESM soltos.
-5. **Flutter no padrão do projeto.** Clean Architecture com Cubit + GetIt + GoRouter, imports absolutos, navegação só na View. Textos visíveis via l10n (`lib/l10n/arb/`, pt e en), incluindo os do HUD, que chegam ao JS por `setLabels`.
+5. **Flutter no padrão do projeto.** Clean Architecture com Cubit + GetIt + GoRouter, imports absolutos, navegação só na View. Textos visíveis via l10n (`lib/l10n/arb/`, pt e en); o JS não tem texto visível (só o nome do jogador, por `setPlayerName`).
 6. **Original.** Nada de nomes, mapas, sons ou arte copiados de jogos existentes.
 
 ## 6. Como verificar uma mudança

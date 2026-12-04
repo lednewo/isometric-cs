@@ -127,12 +127,6 @@ function syncScene(dt) {
   syncBomb(dt, round.bomb);
 }
 
-function setText(key, el, text) {
-  if (hudCache[key] === text) return;
-  hudCache[key] = text;
-  el.textContent = text;
-}
-
 function format(template, values) {
   return template.replace(/\{(\w+)\}/g, (_, k) => (values[k] != null ? values[k] : ''));
 }

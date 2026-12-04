@@ -153,12 +153,11 @@ const hudEvents = (s, kind) => s.sent.filter((m) => m.type === 'hudEvent' && m.e
 test('cena inicia, envia ready e expõe window.App', () => {
   const s = loadScene();
   assert.deepEqual(s.sent.map((m) => m.type), ['ready']);
-  assert.deepEqual(Object.keys(s.App).sort(), ['buy', 'input', 'pause', 'resume', 'setInsets', 'setLabels', 'startRound', 'startTraining']);
+  assert.deepEqual(Object.keys(s.App).sort(), ['buy', 'input', 'pause', 'resume', 'setPlayerName', 'startRound', 'startTraining']);
 });
 
 test('um round com bots termina com exatamente um roundEnded', () => {
   const s = loadScene();
-  s.App.setLabels({ you: 'Eu', plant: 'PLANT', unknown: 1 });
   s.App.startRound({ roundId: 5, playerSide: 'defense' });
   // O jogador fica parado; os bots resolvem o round.
   s.pump(6000);
@@ -1040,19 +1039,15 @@ test('bomba plantada: bipe acelera, LED acende e o visor não mostra o tempo', (
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
-test('setInsets: áreas seguras viram variáveis CSS e payload inválido é ignorado', () => {
+test('setPlayerName: o nome vai para o placar; valor inválido é ignorado', () => {
   const s = loadScene();
-  s.App.setInsets({ top: 24, right: 0, bottom: 12.4, left: 44, bar: 32, extra: 'x' });
-  assert.deepEqual(s.rootStyle, {
-    '--inset-top': '24px', '--inset-right': '0px', '--inset-bottom': '12px', '--inset-left': '44px', '--inset-bar': '32px',
-  });
-  s.App.setInsets({ top: 'muito', left: -5, right: 9999, bottom: NaN });
-  assert.equal(s.rootStyle['--inset-top'], '24px', 'texto é ignorado');
-  assert.equal(s.rootStyle['--inset-left'], '0px', 'negativo vira 0');
-  assert.equal(s.rootStyle['--inset-right'], '200px', 'limitado a 200');
-  assert.equal(s.rootStyle['--inset-bottom'], '12px', 'NaN é ignorado');
-  s.App.setInsets(null);
-  s.App.setInsets('x');
+  s.App.setPlayerName({ name: 'You' });
+  s.App.setPlayerName({ name: 42 });
+  s.App.setPlayerName({ name: '   ' });
+  s.App.setPlayerName(null);
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(3);
+  assert.equal(lastState(s, 'scoreState').ally.find((r) => r.isPlayer).name, 'You');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 

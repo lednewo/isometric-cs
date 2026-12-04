@@ -6,12 +6,12 @@ import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Placar compacto exibido sobre a cena (não recebe toque), no topo, no
-/// meio. Altura fixa ([height]): o HUD do JS desce o cronômetro por ela
-/// (`bar` do `setInsets`).
+/// meio. Altura fixa ([height]): o HUD do Flutter desce o cronômetro por ela
+/// (`topBar` do `RoundHud`).
 class MatchScoreBar extends StatelessWidget {
   const MatchScoreBar({required this.progress, super.key});
 
-  /// Altura do placar em px lógicos (o JS recebe em `setInsets.bar`).
+  /// Altura do placar em px lógicos (o `RoundHud` desce por ela).
   static const double height = 28;
 
   static const Color attackColor = Color(0xFFF0A040);
