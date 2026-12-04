@@ -19,46 +19,46 @@ void main() {
       expect(start.isOver, isFalse);
     });
 
-    test('7x0 termina no round 7, antes do round 12', () {
-      final p = play(start, 'WWWWWWW');
+    test('8x0 termina no round 8, antes do round 14', () {
+      final p = play(start, 'WWWWWWWW');
       expect(p.isOver, isTrue);
       expect(p.playerWonMatch, isTrue);
-      expect(p.roundsPlayed, 7);
+      expect(p.roundsPlayed, 8);
     });
 
-    test('7x5 termina', () {
-      final p = play(start, 'WWWWWLLLLLWW');
-      expect(p.playerScore, 7);
-      expect(p.enemyScore, 5);
+    test('8x6 termina', () {
+      final p = play(start, 'WWWWWWLLLLLLWW');
+      expect(p.playerScore, 8);
+      expect(p.enemyScore, 6);
       expect(p.isOver, isTrue);
     });
 
-    test('6x6 → 7x6 ainda não termina', () {
-      final p = play(start, 'WWWWWWLLLLLLW');
-      expect(p.playerScore, 7);
-      expect(p.enemyScore, 6);
+    test('7x7 → 8x7 ainda não termina', () {
+      final p = play(start, 'WWWWWWWLLLLLLLW');
+      expect(p.playerScore, 8);
+      expect(p.enemyScore, 7);
       expect(p.isOver, isFalse);
       expect(p.isOvertime, isTrue);
     });
 
-    test('6x6 → 7x7 continua e 8x6 termina', () {
-      final tied = play(start, 'WWWWWWLLLLLLWL');
+    test('7x7 → 8x8 continua e 9x7 termina', () {
+      final tied = play(start, 'WWWWWWWLLLLLLLWL');
       expect(tied.isOver, isFalse);
-      final won = play(start, 'WWWWWWLLLLLLWW');
+      final won = play(start, 'WWWWWWWLLLLLLLWW');
       expect(won.isOver, isTrue);
       expect(won.playerWonMatch, isTrue);
     });
 
-    test('prorrogação longa 9x9 → 11x9', () {
-      final p = play(start, 'WWWWWWLLLLLL${'WL' * 3}LL');
-      expect(p.playerScore, 9);
-      expect(p.enemyScore, 11);
+    test('prorrogação longa 10x10 → 12x10', () {
+      final p = play(start, 'WWWWWWWLLLLLLL${'WL' * 3}LL');
+      expect(p.playerScore, 10);
+      expect(p.enemyScore, 12);
       expect(p.isOver, isTrue);
       expect(p.playerWonMatch, isFalse);
     });
 
     test('recordRound depois do fim lança StateError', () {
-      final p = play(start, 'LLLLLLL');
+      final p = play(start, 'LLLLLLLL');
       expect(
         () => p.recordRound(playerWon: true),
         throwsStateError,
@@ -67,28 +67,28 @@ void main() {
   });
 
   group('lados', () {
-    test('troca exatamente depois do round 6', () {
-      expect(start.sideForRound(6), TeamSide.attack);
-      expect(start.sideForRound(7), TeamSide.defense);
-      expect(start.sideForRound(12), TeamSide.defense);
+    test('troca exatamente depois do round 7', () {
+      expect(start.sideForRound(7), TeamSide.attack);
+      expect(start.sideForRound(8), TeamSide.defense);
+      expect(start.sideForRound(14), TeamSide.defense);
     });
 
-    test('isHalftime só depois do round 6', () {
-      expect(play(start, 'WWWLL').isHalftime, isFalse);
-      expect(play(start, 'WWWLLL').isHalftime, isTrue);
-      expect(play(start, 'WWWLLLW').isHalftime, isFalse);
+    test('isHalftime só depois do round 7', () {
+      expect(play(start, 'WWWLLL').isHalftime, isFalse);
+      expect(play(start, 'WWWLLLL').isHalftime, isTrue);
+      expect(play(start, 'WWWLLLLW').isHalftime, isFalse);
     });
 
     test('prorrogação alterna a cada round começando pelo lado inicial', () {
-      expect(start.sideForRound(13), TeamSide.attack);
-      expect(start.sideForRound(14), TeamSide.defense);
       expect(start.sideForRound(15), TeamSide.attack);
+      expect(start.sideForRound(16), TeamSide.defense);
+      expect(start.sideForRound(17), TeamSide.attack);
     });
 
     test('playerSide acompanha o round atual', () {
       const defenseStart = MatchProgress(startingSide: TeamSide.defense);
       expect(defenseStart.playerSide, TeamSide.defense);
-      expect(play(defenseStart, 'WWWWWW').playerSide, TeamSide.attack);
+      expect(play(defenseStart, 'WWWWWWW').playerSide, TeamSide.attack);
     });
   });
 

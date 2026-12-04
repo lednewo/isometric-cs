@@ -3,14 +3,14 @@ import 'package:isometric_cs/domain/entities/team_side.dart';
 
 /// Placar e regras da partida 5x5.
 ///
-/// - Cada metade tem [roundsPerHalf] rounds; depois do round 6 as equipes
+/// - Cada metade tem [roundsPerHalf] rounds; depois do round 7 as equipes
 ///   trocam de função.
 /// - Vence quem chegar a [roundsToWin] rounds.
-/// - A partir de 6x6, é preciso vencer dois rounds consecutivos. Isso equivale
+/// - A partir de 7x7, é preciso vencer dois rounds consecutivos. Isso equivale
 ///   a abrir [overtimeLead] de vantagem a partir do empate, por isso a regra
-///   única é `maior >= 7 && maior - menor >= 2`.
-/// - Na prorrogação as funções alternam a cada round (round 13 com a função
-///   inicial, round 14 com a oposta…): os dois rounds consecutivos exigem
+///   única é `maior >= 8 && maior - menor >= 2`.
+/// - Na prorrogação as funções alternam a cada round (round 15 com a função
+///   inicial, round 16 com a oposta…): os dois rounds consecutivos exigem
 ///   vencer uma vez atacando e uma vez defendendo.
 @immutable
 class MatchProgress {
@@ -20,8 +20,8 @@ class MatchProgress {
     this.enemyScore = 0,
   });
 
-  static const int roundsPerHalf = 6;
-  static const int roundsToWin = 7;
+  static const int roundsPerHalf = 7;
+  static const int roundsToWin = 8;
   static const int overtimeLead = 2;
 
   /// Função da equipe do jogador no primeiro round.

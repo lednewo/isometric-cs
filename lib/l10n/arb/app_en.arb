@@ -289,7 +289,7 @@
     "@menuRuleElimination": {
         "description": "Isometric CS game text"
     },
-    "menuRuleScore": "6 rounds on attack, then 6 on defense. First to 7 wins. At 6-6 it goes to the TIEBREAKER: teams swap attack and defense every round, and whoever wins 2 rounds in a row takes it.",
+    "menuRuleScore": "7 rounds on attack, then 7 on defense. First to 8 wins. At 7-7 it goes to the TIEBREAKER: teams swap attack and defense every round, and whoever wins 2 rounds in a row takes it.",
     "@menuRuleScore": {
         "description": "Isometric CS game text"
     },

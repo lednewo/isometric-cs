@@ -109,10 +109,10 @@ void main() {
   });
 
   group('intervalo e fim', () {
-    test('depois do round 6 para no intervalo e troca o lado', () {
+    test('depois do round 7 para no intervalo e troca o lado', () {
       fakeAsync((async) {
         final cubit = readyCubit();
-        for (var i = 0; i < 6; i++) {
+        for (var i = 0; i < 7; i++) {
           endCurrent(cubit, winner: i.isEven ? 'attack' : 'defense');
           async.elapse(const Duration(seconds: 1));
         }
@@ -126,10 +126,10 @@ void main() {
       });
     });
 
-    test('7 vitórias encerram a partida; restart zera o placar', () {
+    test('8 vitórias encerram a partida; restart zera o placar', () {
       fakeAsync((async) {
         final cubit = readyCubit();
-        for (var i = 0; i < 7; i++) {
+        for (var i = 0; i < 8; i++) {
           final side = cubit.state.playerSide.wireName;
           endCurrent(cubit, winner: side);
           async.elapse(const Duration(seconds: 1));

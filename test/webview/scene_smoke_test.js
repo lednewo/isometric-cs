@@ -580,12 +580,12 @@ test('troca de lado zera créditos e equipamento; desempate mostra crédito infi
   s.run(`(() => { const r = matchStats['ally:0']; r.credits = 5000; r.k = 4; })()`);
   s.run("buyItem(matchStats, round, round.agents[0], 'tempest')");
   s.run('keepLoadouts(matchStats, round)');
-  s.App.startRound({ roundId: 6, playerSide: 'attack', matchRound: 6 });
+  s.App.startRound({ roundId: 7, playerSide: 'attack', matchRound: 7 });
   assert.equal(s.run('round.agents[0].weapon'), 'tempest', 'mesma metade: leva a arma');
-  s.App.startRound({ roundId: 7, playerSide: 'defense', matchRound: 7 });
+  s.App.startRound({ roundId: 8, playerSide: 'defense', matchRound: 8 });
   const me = s.run("(() => { const r = matchStats['ally:0']; return [r.credits, r.k, round.agents.find((a) => a.isPlayer).weapon]; })()");
   assert.deepEqual(Array.from(me), [1000, 4, 'sparrow']);
-  s.App.startRound({ roundId: 13, playerSide: 'attack', matchRound: 13 });
+  s.App.startRound({ roundId: 15, playerSide: 'attack', matchRound: 15 });
   s.pump(2);
   assert.equal(s.run("document.getElementById('hud-credits').textContent"), 'CRÉDITOS ∞');
   assert.match(s.run("document.getElementById('hud-shop').innerHTML"), /CRÉDITOS ∞/);

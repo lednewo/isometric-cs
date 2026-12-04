@@ -56,8 +56,8 @@ Future<void> _pump(
 void main() {
   const progress = MatchProgress(
     startingSide: TeamSide.attack,
-    playerScore: 6,
-    enemyScore: 6,
+    playerScore: 7,
+    enemyScore: 7,
   );
   const last = RoundResult(
     winnerSide: TeamSide.defense,

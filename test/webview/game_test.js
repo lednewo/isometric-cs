@@ -826,10 +826,10 @@ test('bomba plantada: um bot da defesa desarma e os outros protegem em volta', (
 
 test('economia: recomeça na troca de lado e fica infinita no desempate', () => {
   assert.deepEqual({ ...g.economyFor(1) }, { reset: false, infinite: false });
-  assert.deepEqual({ ...g.economyFor(6) }, { reset: false, infinite: false });
-  assert.deepEqual({ ...g.economyFor(7) }, { reset: true, infinite: false });
-  assert.deepEqual({ ...g.economyFor(12) }, { reset: false, infinite: false });
-  assert.deepEqual({ ...g.economyFor(13) }, { reset: false, infinite: true });
+  assert.deepEqual({ ...g.economyFor(7) }, { reset: false, infinite: false });
+  assert.deepEqual({ ...g.economyFor(8) }, { reset: true, infinite: false });
+  assert.deepEqual({ ...g.economyFor(14) }, { reset: false, infinite: false });
+  assert.deepEqual({ ...g.economyFor(15) }, { reset: false, infinite: true });
   assert.deepEqual({ ...g.economyFor(20) }, { reset: false, infinite: true });
 
   const { round, stats, row } = freezeRound();
