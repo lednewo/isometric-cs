@@ -1,52 +1,49 @@
 'use strict';
-// Minimapa. Ordem de carga: index.html.
+// Dados do minimapa para o Flutter. Ordem de carga: index.html.
 
 // ── Minimapa ────────────────────────────────────────────────────────
-// Como o do Valorant: mapa visto de cima, você sempre no centro, e o mapa
-// anda por baixo de você. Fica girado como a câmera (45°), então "para
-// cima" no minimapa é "para cima" na tela. Seta verde com o cone de visão =
-// você; setas azuis = aliados vivos; bomba: o ataque vê sempre, a defesa só
-// depois de plantada. Círculo vermelho = até onde os inimigos ouvem os seus
-// passos (some quando você anda com Shift / ANDAR).
-let minimapBase = null;
-let minimapAt = 0;
-const MINI = {
-  size: 160, // diâmetro do minimapa na tela (px)
-  scale: 4.6, // px por metro (≈ 35 m de mapa à vista)
-  res: 2, // resolução do desenho (tela retina)
-};
+// O desenho é do Flutter (lib/presentation/hud/content/hud_minimap.dart):
+// mapa visto de cima, você no centro, girado como a câmera (45°). Aqui só
+// saem dados, sem texto e sem pixel: a grade do mapa uma vez por partida
+// (`mapInfo`) e a cada ~33 ms o que se move (`minimap`). Regras de quem vê
+// o quê (bomba, Nevasca, aliados) são da cena e ficam aqui.
+let minimapSent = '';
+let minimapAt = -Infinity;
 
-/** O mapa inteiro visto de cima, desenhado uma vez (1 tile = scale px). */
-function buildMinimapBase() {
-  const k = MINI.scale * MINI.res;
-  const c = document.createElement('canvas');
-  c.width = Math.ceil(world.width * k);
-  c.height = Math.ceil(world.height * k);
-  const g = c.getContext('2d');
+/** Página/round novo: o próximo quadro sai mesmo se for igual. */
+function resetMinimap() {
+  minimapSent = '';
+  minimapAt = -Infinity;
+}
+
+/**
+ * O mapa inteiro visto de cima, uma letra por tile: `#` parede e `x` caixa
+ * (só a casca; o miolo é ` `, vazio), `s` bomb site, `p` zona roxa, `d` terra
+ * e `.` chão.
+ */
+function minimapRows() {
   const solid = (x, y) => isSolidTile(world, x, y);
+  const rows = [];
   for (let ty = 0; ty < world.height; ty++) {
+    let line = '';
     for (let tx = 0; tx < world.width; tx++) {
       const ch = world.rows[ty][tx];
-      let color;
       if (solid(tx, ty)) {
-        let edge = false; // só a casca das paredes; o miolo fica vazio
+        let edge = false;
         for (let dy = -1; dy <= 1 && !edge; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
             const nx = tx + dx; const ny = ty + dy;
             if (nx >= 0 && ny >= 0 && nx < world.width && ny < world.height && !solid(nx, ny)) { edge = true; break; }
           }
         }
-        if (!edge) continue;
-        color = ch === '#' ? '#1c222b' : '#7a5c3a'; // parede / caixa
+        line += !edge ? ' ' : ch === '#' ? '#' : 'x';
       } else {
-        color = SITE_TILES.includes(ch) ? '#8a5236' : ch === 'P' ? '#6a4c9c' : ch === '~' ? '#5c5546' : '#58616e';
+        line += SITE_TILES.includes(ch) ? 's' : ch === 'P' ? 'p' : ch === '~' ? 'd' : '.';
       }
-      g.fillStyle = color;
-      // Um tico maior que o tile: sem frestas entre eles.
-      g.fillRect(Math.floor(tx * k), Math.floor(ty * k), Math.ceil(k) + 1, Math.ceil(k) + 1);
     }
+    rows.push(line);
   }
-  return c;
+  return rows;
 }
 
 /** Centro de cada bomb site (as letras são escritas em pé, por cima). */
@@ -56,140 +53,84 @@ function minimapSites() {
     if (!tiles.length) return null;
     return {
       site,
-      x: tiles.reduce((sum, t) => sum + t.x + 0.5, 0) / tiles.length,
-      y: tiles.reduce((sum, t) => sum + t.y + 0.5, 0) / tiles.length,
+      x: round2(tiles.reduce((sum, t) => sum + t.x + 0.5, 0) / tiles.length),
+      y: round2(tiles.reduce((sum, t) => sum + t.y + 0.5, 0) / tiles.length),
     };
   }).filter(Boolean);
 }
 
-/** Ponto do mundo na tela do minimapa, com `cx,cy` no centro. */
-function miniPoint(x, y, cx, cy) {
-  const dx = (x - cx) * MINI.scale;
-  const dy = (y - cy) * MINI.scale;
-  // Mesma rotação da câmera: o eixo x do mundo desce para a direita.
-  return { x: MINI.size / 2 + (dx - dy) / Math.SQRT2, y: MINI.size / 2 + (dx + dy) / Math.SQRT2 };
+/** Manda o mapa do minimapa (`mapInfo`): a cada partida/treino novo. */
+function publishMapInfo() {
+  if (!world) return;
+  postMessage('mapInfo', { map: { width: world.width, height: world.height, rows: minimapRows(), sites: minimapSites() } });
 }
 
-/** Seta de um agente, já no plano girado do mapa (unidades em metros). */
-function miniArrow(g, a, color, size) {
-  g.save();
-  g.translate(a.x * MINI.scale, a.y * MINI.scale);
-  g.rotate(a.angle);
-  g.scale(size, size);
-  g.beginPath();
-  g.moveTo(7, 0); g.lineTo(-5, -5.2); g.lineTo(-2.4, 0); g.lineTo(-5, 5.2); g.closePath();
-  g.fillStyle = color; g.fill();
-  g.lineWidth = 1.4 / size; g.lineJoin = 'round'; g.strokeStyle = '#0b0d10'; g.stroke();
-  g.restore();
-}
-
-function drawMinimap(now) {
-  const el = hud.minimap;
-  if (!el || !round || !world) return;
-  if (now - minimapAt < 33) return; // ~30 quadros por segundo
-  minimapAt = now;
-  if (!minimapBase) minimapBase = buildMinimapBase();
-  const S = MINI.size;
-  if (el.width !== S * MINI.res) { el.width = el.height = S * MINI.res; }
-  const g = el.getContext('2d');
-  g.setTransform(MINI.res, 0, 0, MINI.res, 0, 0);
-  g.clearRect(0, 0, S, S);
+/** O que se move no minimapa agora (`null` sem round). Coordenadas em metros. */
+function minimapStateOf(now) {
+  if (!round || !world) return null;
   const player = round.agents.find((a) => a.isPlayer);
   const focus = (player && player.alive ? player : focusAgent()) || player;
-  if (!focus) return;
+  if (!focus) return null;
   const side = player ? player.team : round.playerSide;
-  // Recorte redondo: tudo o que passa da borda some.
-  g.save();
-  g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2); g.clip();
-  g.fillStyle = '#0b0d10'; g.fillRect(0, 0, S, S);
+  const p2 = round2;
+  const state = { fx: p2(focus.x), fy: p2(focus.y) };
   const stormHere = player && player.alive && blizzardAt(round, player.x, player.y);
   if (stormHere && stormHere.until > round.elapsed) {
     // Dentro da Nevasca (de quem for, a Névoa também): minimap todo preto.
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, S, S);
-    g.restore();
-    return;
+    state.dark = true;
+    return state;
   }
-  // Plano do mapa: centro em quem você segue, girado como a câmera.
-  g.save();
-  g.translate(S / 2, S / 2);
-  g.rotate(Math.PI / 4);
-  g.translate(-focus.x * MINI.scale, -focus.y * MINI.scale);
-  g.drawImage(minimapBase, 0, 0, world.width * MINI.scale, world.height * MINI.scale);
-  // Nevasca: o time da Névoa vê a área no minimap.
+  // Nevasca: o time da Névoa vê a área no minimap (índices de tile).
+  const storm = [];
   for (const z of round.zones) {
     if (z.kind !== 'blizzard' || z.team !== side || z.until <= round.elapsed) continue;
     const reach = stormReach(round, z);
-    g.fillStyle = 'rgba(150, 215, 255, 0.45)';
-    for (const [k, dist] of z.tiles) {
-      if (dist > reach) continue;
-      g.fillRect((k % world.width) * MINI.scale, Math.floor(k / world.width) * MINI.scale, MINI.scale + 0.3, MINI.scale + 0.3);
-    }
+    for (const [k, dist] of z.tiles) if (dist <= reach) storm.push(k);
   }
+  if (storm.length) state.storm = storm;
   // Pacificador: a área enquanto o Ferrolho segura a ultimate e durante a
-  // contagem (todo mundo vê; azul-piscina é do seu time, laranja do inimigo).
-  const peaceArea = (x, y, r, ally, holding, left) => {
-    const blink = holding ? 1 : 0.6 + 0.4 * Math.sin(now / Math.max(60, left * 40));
-    const rgb = ally ? '63, 208, 201' : '255, 90, 60';
-    g.beginPath();
-    g.arc(x * MINI.scale, y * MINI.scale, r * MINI.scale, 0, Math.PI * 2);
-    g.fillStyle = `rgba(${rgb}, ${(holding ? 0.1 : 0.2) * blink})`; g.fill();
-    g.lineWidth = 1.6; g.strokeStyle = `rgba(${rgb}, ${0.95 * blink})`;
-    if (holding) g.setLineDash([4, 3]);
-    g.stroke();
-    g.setLineDash([]);
-  };
-  if (holdingPeacekeeper(player)) peaceArea(player.x, player.y, FERROLHO.peaceR, true, true, 0);
+  // contagem (todo mundo vê; do seu time ou do inimigo).
+  const peace = [];
+  if (holdingPeacekeeper(player)) peace.push({ x: p2(player.x), y: p2(player.y), r: FERROLHO.peaceR, ally: true, holding: true, blink: 1 });
   for (const dv of round.devices) {
-    if (dv.kind === 'peacekeeper') peaceArea(dv.x, dv.y, dv.r, dv.team === side, false, dv.fireAt - round.elapsed);
+    if (dv.kind !== 'peacekeeper') continue;
+    const left = dv.fireAt - round.elapsed;
+    peace.push({ x: p2(dv.x), y: p2(dv.y), r: dv.r, ally: dv.team === side, holding: false,
+      blink: p2(0.6 + 0.4 * Math.sin(now / Math.max(60, left * 40))) });
   }
+  if (peace.length) state.peace = peace;
   // Passos: enquanto você faz barulho, o círculo mostra até onde se ouve.
   if (player && player.alive && player.lastStepAt != null && round.elapsed - player.lastStepAt < 0.6) {
-    const fade = 1 - (round.elapsed - player.lastStepAt) / 0.6;
-    g.beginPath();
-    g.arc(player.x * MINI.scale, player.y * MINI.scale, CONFIG.stepHearRange * MINI.scale, 0, Math.PI * 2);
-    g.fillStyle = `rgba(255, 90, 78, ${0.12 * fade})`; g.fill();
-    g.lineWidth = 1.5; g.strokeStyle = `rgba(255, 90, 78, ${0.9 * fade})`; g.stroke();
+    state.steps = { r: CONFIG.stepHearRange, fade: p2(1 - (round.elapsed - player.lastStepAt) / 0.6) };
   }
   // Bomba: o ataque sabe onde está; a defesa só vê depois de plantada.
   const bomb = round.bomb;
   if (bomb.state !== 'none' && bomb.state !== 'exploded' && (side === 'attack' || bomb.state === 'planted' || bomb.state === 'defused')) {
     const carrier = bomb.state === 'carried' ? round.agents.find((a) => a.id === bomb.carrierId) : null;
-    const bx = (carrier ? carrier.x : bomb.x) * MINI.scale;
-    const by = (carrier ? carrier.y : bomb.y) * MINI.scale;
-    const blink = bomb.state === 'planted' ? 0.55 + 0.45 * Math.sin(now / 140) : 1;
-    g.fillStyle = bomb.state === 'defused' ? '#3fd0c9' : `rgba(255, 70, 60, ${blink})`;
-    g.lineWidth = 1.2; g.strokeStyle = '#0b0d10';
-    g.fillRect(bx - 3.5, by - 3.5, 7, 7); g.strokeRect(bx - 3.5, by - 3.5, 7, 7);
+    state.bomb = {
+      x: p2(carrier ? carrier.x : bomb.x),
+      y: p2(carrier ? carrier.y : bomb.y),
+      defused: bomb.state === 'defused',
+      blink: bomb.state === 'planted' ? p2(0.55 + 0.45 * Math.sin(now / 140)) : 1,
+    };
   }
-  for (const a of round.agents) {
-    if (!a.alive || a.isPlayer || a.dummy || a.team !== side) continue;
-    if (inEnemyStorm(round, a)) continue; // dentro da Nevasca inimiga: some do minimap
-    miniArrow(g, a, '#4aa8ff', 0.85);
-  }
-  if (player && player.alive) {
-    // Cone de visão, como no Valorant.
-    g.save();
-    g.translate(player.x * MINI.scale, player.y * MINI.scale);
-    g.rotate(player.angle);
-    const cone = g.createRadialGradient(0, 0, 0, 0, 0, 38);
-    cone.addColorStop(0, 'rgba(62, 224, 107, 0.38)');
-    cone.addColorStop(1, 'rgba(62, 224, 107, 0)');
-    g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 38, -0.6, 0.6); g.closePath();
-    g.fillStyle = cone; g.fill();
-    g.restore();
-    miniArrow(g, player, '#3ee06b', 1.15);
-  }
-  g.restore();
-  // Letras dos bomb sites, sempre em pé.
-  g.font = '700 12px "Chakra Petch", sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const s of minimapSites()) {
-    const pt = miniPoint(s.x, s.y, focus.x, focus.y);
-    g.lineWidth = 3; g.strokeStyle = '#0b0d10'; g.strokeText(s.site, pt.x, pt.y);
-    g.fillStyle = '#ffd9c8'; g.fillText(s.site, pt.x, pt.y);
-  }
-  g.restore();
+  state.allies = round.agents
+    .filter((a) => a.alive && !a.isPlayer && !a.dummy && a.team === side && !inEnemyStorm(round, a)) // dentro da Nevasca inimiga: some
+    .map((a) => ({ x: p2(a.x), y: p2(a.y), a: p2(a.angle) }));
+  if (player && player.alive) state.player = { x: p2(player.x), y: p2(player.y), a: p2(player.angle) };
+  return state;
+}
+
+/** Manda o minimapa (`minimap`) se mudou: ~30 por segundo no máximo. */
+function publishMinimap(now) {
+  if (now - minimapAt < 33) return;
+  minimapAt = now;
+  const state = minimapStateOf(now);
+  if (!state) return;
+  const json = JSON.stringify(state);
+  if (json === minimapSent) return;
+  minimapSent = json;
+  postMessage('minimap', { state });
 }
 
 function updateHud() {

@@ -45,6 +45,9 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// |              |              | `banner, ms, map?, count?}`,         |
 /// |              |              | `{kind: shop, open: bool/'toggle'}`, |
 /// |              |              | `{kind: scoreboard, open}`           |
+/// | JS → Flutter | `mapInfo`    | `{map}`: grade do minimapa           |
+/// | JS → Flutter | `minimap`    | `{state}`: o que se move no minimapa |
+/// |              |              | (ver `MinimapState`), ~30 por segundo|
 /// | JS → Flutter | `shopState`  | `{state}`: loja (ver `ShopState`) ou |
 /// |              |              | `null` sem fase de compra            |
 /// | JS → Flutter | `scoreState` | `{state}`: placar (ver `ScoreState`) |

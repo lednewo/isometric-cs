@@ -217,40 +217,44 @@ test('round com o jogador andando usa os modelos dos agentes sem erro', () => {
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
-test('minimapa: você no centro, setas do time e círculo dos passos', () => {
+test('minimapa: mapInfo uma vez, depois você no centro, aliados e círculo dos passos', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 2, playerSide: 'attack' });
   s.pump(30);
-  const out = s.run(`(() => {
-    const calls = { arc: 0, translate: [] };
-    const g = hud.minimap.getContext('2d');
-    g.arc = () => { calls.arc++; };
-    g.translate = (x, y) => { calls.translate.push([x, y]); };
+  const info = s.sent.filter((m) => m.type === 'mapInfo');
+  assert.equal(info.length, 1);
+  const map = info[0].map;
+  assert.equal(map.rows.length, map.height);
+  assert.ok(map.rows.every((r) => r.length === map.width));
+  assert.ok(map.rows.join('').includes('s'), 'bomb site');
+  assert.ok(map.sites.length >= 2 && map.sites.every((x) => typeof x.site === 'string'));
+  assert.match(map.rows.join(''), /^[#x.spd ]+$/);
+  const lastMini = () => s.sent.filter((m) => m.type === 'minimap').pop().state;
+  const me = s.run('(() => { const m = round.agents.find((a) => a.isPlayer); return [m.x, m.y]; })()');
+  const quiet = s.run(`(() => {
     const me = round.agents.find((a) => a.isPlayer);
-    me.alive = true;
-    me.lastStepAt = null;
-    minimapAt = -1e9; drawMinimap(1e9);
-    const quiet = calls.arc;
-    const t = calls.translate.slice(0, 2);
-    calls.arc = 0;
-    me.lastStepAt = round.elapsed;
-    minimapAt = -1e9; drawMinimap(2e9);
-    const east = miniPoint(me.x + 1, me.y, me.x, me.y);
-    return { quiet, noisy: calls.arc, t, me: [me.x, me.y], east, base: !!minimapBase };
+    me.alive = true; me.lastStepAt = null;
+    resetMinimap(); publishMinimap(1e9);
+    return null;
   })()`);
-  assert.equal(out.base, true);
-  // Recorte redondo + cone de visão; fazendo barulho, mais o círculo dos passos.
-  assert.equal(out.quiet, 2);
-  assert.equal(out.noisy, 3);
-  // Você no centro: o mapa é deslocado para pôr a sua posição no meio.
-  assert.deepEqual(Array.from(out.t[0]), [80, 80]);
-  assert.ok(Math.abs(out.t[1][0] + out.me[0] * 4.6) < 1e-9 && Math.abs(out.t[1][1] + out.me[1] * 4.6) < 1e-9);
-  // Girado como a câmera: 1 m para +x fica embaixo, à direita do centro.
-  assert.ok(out.east.x > 80 && out.east.y > 80);
-  s.run("input.keys.add('ShiftLeft')");
-  assert.equal(s.run('readInput().walk'), true);
-  s.run("input.keys.delete('ShiftLeft')");
-  assert.equal(s.run('readInput().walk'), false);
+  assert.equal(quiet, null);
+  const st = lastMini();
+  assert.deepEqual([st.fx, st.fy], Array.from(me, (v) => Math.round(v * 100) / 100), 'centrado em você');
+  assert.deepEqual([st.player.x, st.player.y], [st.fx, st.fy]);
+  assert.equal(st.allies.length, 4, 'os 4 aliados vivos');
+  assert.equal(st.steps, undefined);
+  assert.ok(st.bomb, 'o ataque sempre vê a bomba');
+  // Fazendo barulho: aparece o círculo dos passos.
+  s.run('round.agents.find((a) => a.isPlayer).lastStepAt = round.elapsed; resetMinimap(); publishMinimap(2e9)');
+  assert.ok(lastMini().steps.r > 0);
+  // Defesa só vê a bomba depois de plantada.
+  s.App.startRound({ roundId: 3, playerSide: 'defense' });
+  s.pump(5);
+  assert.equal(s.run('minimapStateOf(1e9).bomb'), undefined);
+  s.run("round.bomb.state = 'planted'; round.bomb.x = 5; round.bomb.y = 5;");
+  assert.deepEqual({ ...s.run('minimapStateOf(1e9).bomb') }, { x: 5, y: 5, defused: false, blink: s.run('minimapStateOf(1e9).bomb.blink') });
+  // Partida seguinte com o mesmo mapa manda o mapInfo de novo (o Flutter zera no ready).
+  assert.equal(s.sent.filter((m) => m.type === 'mapInfo').length, 2);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
@@ -870,13 +874,13 @@ test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contage
     me.ab.e = 1; me.ab.c = 1; me.ult = 5;
     // Segurando a ultimate: prévia da área em volta (e no minimap).
     me.equipped = 'x';
-    syncScene(0.016); drawMinimap(1e9);
+    syncScene(0.016); publishMinimap(1e9);
     const preview = !!peacePreview && peacePreview.visible;
     me.equipped = null;
     useAbility(world, round, me, 'e', Math.random);
     useAbility(world, round, me, 'c', Math.random);
     useAbility(world, round, me, 'x', Math.random);
-    drainEvents(); syncScene(0.016); drawMinimap(2e9);
+    drainEvents(); syncScene(0.016); publishMinimap(2e9);
     const previewOff = !peacePreview.visible;
     const wall = round.devices.find((d) => d.kind === 'wall');
     const wm = wall && deviceMeshes.get(wall.id);

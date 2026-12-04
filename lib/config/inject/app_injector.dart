@@ -10,6 +10,7 @@ import 'package:isometric_cs/domain/interfaces/home_repository.dart';
 import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_cubit.dart';
 import 'package:isometric_cs/presentation/home/view_model/home_cubit.dart';
 import 'package:isometric_cs/presentation/hud/view_model/hud_cubit.dart';
+import 'package:isometric_cs/presentation/hud/view_model/minimap_cubit.dart';
 import 'package:isometric_cs/presentation/login/view_model/login_cubit.dart';
 import 'package:isometric_cs/presentation/match/view_model/match_cubit.dart';
 import 'package:isometric_cs/presentation/menu/view_model/menu_cubit.dart';
@@ -77,7 +78,8 @@ class AppInjector {
       ..registerFactory<AgentSelectCubit>(AgentSelectCubit.new)
       ..registerFactory<MatchCubit>(MatchCubit.new)
       ..registerFactory<TrainingCubit>(TrainingCubit.new)
-      ..registerFactory<HudCubit>(HudCubit.new);
+      ..registerFactory<HudCubit>(HudCubit.new)
+      ..registerFactory<MinimapCubit>(MinimapCubit.new);
   }
 
   /// Monta o [PurchaseService] com as credenciais das lojas.

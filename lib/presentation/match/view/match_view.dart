@@ -16,7 +16,9 @@ import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:isometric_cs/presentation/hud/view/round_controls.dart';
 import 'package:isometric_cs/presentation/hud/view/round_hud.dart';
 import 'package:isometric_cs/presentation/hud/view/round_menus.dart';
+import 'package:isometric_cs/presentation/hud/view/round_minimap.dart';
 import 'package:isometric_cs/presentation/hud/view_model/hud_cubit.dart';
+import 'package:isometric_cs/presentation/hud/view_model/minimap_cubit.dart';
 import 'package:isometric_cs/presentation/match/content/match_phase_overlay.dart';
 import 'package:isometric_cs/presentation/match/content/match_score_bar.dart';
 import 'package:isometric_cs/presentation/match/match_hud_labels.dart';
@@ -56,6 +58,7 @@ class _MatchViewState extends State<MatchView> {
 
   /// HUD do round (retrato `hudState` da cena).
   final HudCubit _hud = AppInjector.inject.get<HudCubit>();
+  final MinimapCubit _minimap = AppInjector.inject.get<MinimapCubit>();
   late final WebViewController _web;
   late final MatchWebGateway _gateway;
   late final AppLifecycleListener _lifecycle;
@@ -136,12 +139,17 @@ class _MatchViewState extends State<MatchView> {
         _hud.onHudState(payload['state']);
       case 'hudEvent':
         _hud.onHudEvent(payload['event']);
+      case 'mapInfo':
+        _minimap.onMapInfo(payload['map']);
+      case 'minimap':
+        _minimap.onMinimap(payload['state']);
       case 'shopState':
         _hud.onShopState(payload['state']);
       case 'scoreState':
         _hud.onScoreState(payload['state']);
       case 'ready':
         _hud.clear();
+        _minimap.clear();
         // Página nova = cena sem round: zera os espelhos.
         _sentRoundId = null;
         _scenePaused = false;
@@ -250,6 +258,8 @@ class _MatchViewState extends State<MatchView> {
               children: [
                 WebViewWidget(controller: _web),
                 if (state.webStatus == MatchWebStatus.ready && inRound)
+                  RoundMinimap(cubit: _minimap),
+                if (state.webStatus == MatchWebStatus.ready && inRound)
                   RoundHud(
                     cubit: _hud,
                     topBar: MatchScoreBar.height + AppSpacing.xs,
@@ -347,6 +357,7 @@ class _MatchViewState extends State<MatchView> {
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     unawaited(_cubit.close());
     unawaited(_hud.close());
+    unawaited(_minimap.close());
     super.dispose();
   }
 }

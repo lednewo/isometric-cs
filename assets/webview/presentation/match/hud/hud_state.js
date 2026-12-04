@@ -141,4 +141,5 @@ function publishHudState(now) {
 function resetHudState() {
   for (const k of Object.keys(stateSent)) delete stateSent[k];
   hudStateAt = -Infinity;
+  resetMinimap();
 }

@@ -39,7 +39,7 @@ Isso muda a seção 2 de `docs/visao-do-projeto.md` ("JS = mecanismo do round
 5. ✅ **Loja e placar de abates.** Dados do arsenal/estatísticas pela ponte
    (`shopState`, `scoreState`); compra/venda: `buy {item}`. A arte da loja
    (`shop_art.js`) virou `assets/images/weapons/*.svg` (`flutter_svg`).
-6. **Minimapa** em `CustomPaint`: a grade do mapa uma vez por partida
+6. ✅ **Minimapa** em `CustomPaint`: a grade do mapa uma vez por partida
    (`mapInfo`), posições/ângulos/bomba/zonas no `hudState`.
 7. **Números de dano e efeitos de tela.** Dano: o JS manda a posição na tela
    do alvo no evento; o Flutter anima. Efeitos (gelo, choque, cego) viram camadas

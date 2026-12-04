@@ -103,7 +103,6 @@ function setWorld(rows, training, map) {
     });
   }
   buildMap();
-  minimapBase = null; // o minimapa redesenha o mapa novo
 }
 
 function buildMap() {

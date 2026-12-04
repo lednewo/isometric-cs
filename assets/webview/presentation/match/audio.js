@@ -477,7 +477,6 @@ function initializeScene() {
   hud.vision = document.getElementById('hud-vision');
   hud.shock = document.getElementById('hud-shock');
   hud.dmg = document.getElementById('hud-dmg');
-  hud.minimap = document.getElementById('hud-minimap');
 
   window.addEventListener('resize', resize);
   if (window.ResizeObserver) new ResizeObserver(resize).observe(container);

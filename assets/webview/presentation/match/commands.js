@@ -56,6 +56,7 @@ function startRound(payload) {
     infiniteCredits: economy.infinite,
   });
   startRoundEconomy(matchStats);
+  publishMapInfo(); // grade do minimapa (Flutter)
   ensureStats(matchStats, round);
   botBuy(matchStats, round);
   setShop(true); // a loja abre na fase de compra (Flutter)
@@ -88,6 +89,7 @@ function startTraining(payload) {
   if (!world.training) setWorld(buildTrainingRows(), true, TRAINING_MAP);
   hideMatchSummary();
   round = createTrainingRound(world, { playerAgent: chosenAgent, playerName: labels.you });
+  publishMapInfo();
   matchStats = {};
   ensureStats(matchStats, round);
   for (const model of agentModels.values()) delete model.userData.prev;

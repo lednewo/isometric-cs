@@ -36,7 +36,7 @@ function frame(now) {
   syncScene(dt);
   updateHud();
   publishHudState(now);
-  drawMinimap(now);
+  publishMinimap(now);
   renderer.render(scene, camera);
 }
 
