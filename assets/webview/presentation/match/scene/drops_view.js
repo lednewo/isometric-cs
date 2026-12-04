@@ -54,7 +54,6 @@ function syncScene(dt) {
   syncAbilityScene(dt);
   syncFaiscaScene(dt);
   syncPlaceMarker();
-  syncPeaceLabels();
   syncInsideVision();
   syncDrops(performance.now() / 1000);
   updateDamageTexts(dt);

@@ -40,9 +40,10 @@ Isso muda a seção 2 de `docs/visao-do-projeto.md` ("JS = mecanismo do round
    (`shopState`, `scoreState`); compra/venda: `buy {item}`. A arte da loja
    (`shop_art.js`) virou `assets/images/weapons/*.svg` (`flutter_svg`).
 6. ✅ **Minimapa** em `CustomPaint`: a grade do mapa uma vez por partida
-   (`mapInfo`), posições/ângulos/bomba/zonas no `hudState`.
-7. **Números de dano e efeitos de tela.** Dano: o JS manda a posição na tela
-   do alvo no evento; o Flutter anima. Efeitos (gelo, choque, cego) viram camadas
+   (`mapInfo`), posições/ângulos/bomba/zonas na mensagem `minimap` (~30/s).
+7. ✅ **Números de dano e efeitos de tela.** Dano: o JS manda a posição na tela
+   do alvo (mensagem `worldLabels`, também a contagem do Pacificador); o Flutter
+   posiciona. Efeitos (gelo, choque, cego) viram camadas
    Flutter ligadas por flags do `hudState`. A máscara de visão de dentro da
    Cortina/Nevasca (`#hud-vision`) **fica no Three.js** (decisão do usuário,
    2026-12-03): é desenho por quadro e parte do 3D.

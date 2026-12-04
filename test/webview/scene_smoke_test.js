@@ -653,7 +653,7 @@ test('barra de habilidades: mostra o kit, usa pela tecla e desenha zonas e efeit
   assert.ok(s.run('deviceMeshes.size') >= 1);
   s.run('round.agents[0].blindUntil = round.elapsed + 1');
   s.pump(2);
-  assert.ok(Number(s.run("document.getElementById('hud-blind').style.opacity")) > 0.5);
+  assert.ok(lastHud(s).effects.blind > 0.5, 'a tela fica branca (camada do Flutter)');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
@@ -711,8 +711,8 @@ test('Névoa na cena: orbe de vórtice, onda, bola de neve, Nevasca e borda de g
     useAbility(world, round, me, 'c', Math.random);
     me.ult = 5; useAbility(world, round, me, 'x', Math.random);
     drainEvents(); syncScene(0.016); syncScene(0.016);
-    me.frostUntil = round.elapsed + 1; updateHud();
-    return { zones: zoneMeshes.size, projs: projMeshes.size, frost: hud.frost.style.opacity,
+    me.frostUntil = round.elapsed + 1;
+    return { zones: zoneMeshes.size, projs: projMeshes.size, frost: hudStateOf().effects.frost,
       wave: [...projMeshes.values()].some((m) => !!m.userData.wave),
       bliz: [...zoneMeshes.values()].some((m) => !!m.userData.blizzard) };
   })()`);
@@ -720,7 +720,7 @@ test('Névoa na cena: orbe de vórtice, onda, bola de neve, Nevasca e borda de g
   assert.equal(out.projs, 2);
   assert.equal(out.wave, true);
   assert.equal(out.bliz, true);
-  assert.equal(out.frost, '1');
+  assert.equal(out.frost, true, 'borda de gelo (camada do Flutter)');
   s.pump(10);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
@@ -864,6 +864,21 @@ test('Arpão na cena: Ressaca com sonar, Hidrocanhão de água, Mergulho com alc
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
+test('efeitos de tela (cego, gelo, choque) saem no hudState', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
+  s.pump(3);
+  assert.deepEqual({ ...lastHud(s).effects }, { blind: 0, frost: false, shock: false, voltage: 0 });
+  s.run('const p = round.agents.find((a) => a.isPlayer); p.frostUntil = round.elapsed + 5; p.detainedUntil = round.elapsed + 5;');
+  s.pump(3);
+  assert.equal(lastHud(s).effects.frost, true);
+  assert.equal(lastHud(s).effects.shock, true);
+  s.run('round.agents.find((a) => a.isPlayer).alive = false');
+  s.pump(3);
+  assert.equal(lastHud(s).effects.frost, false, 'morto: sem efeito');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
 test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contagem e paralisia', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 2, playerSide: 'defense', playerAgent: 'ferrolho' });
@@ -885,7 +900,7 @@ test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contage
     const wall = round.devices.find((d) => d.kind === 'wall');
     const wm = wall && deviceMeshes.get(wall.id);
     const pk = round.devices.find((d) => d.kind === 'peacekeeper');
-    const label = peaceLabels.get(pk.id);
+    const label = worldLabelsOf().find((l) => l.id === 'p' + pk.id);
     const dome = peaceDomes.get(pk.id);
     const domeOk = !!dome && dome.parent === scene && dome.userData.r === FERROLHO.peaceR;
     // Contagem chega a zero: paralisa quem estiver perto.
@@ -893,7 +908,7 @@ test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contage
     foe.x = pk.x + 3; foe.y = pk.y; foe.alive = true;
     pk.fireAt = round.elapsed;
     stepRound(world, round, 0.016, {}, Math.random); drainEvents(); syncScene(0.016);
-    return { scaleY: wm ? wm.userData.blocks.scale.y : -1, label: label && label.textContent,
+    return { scaleY: wm ? wm.userData.blocks.scale.y : -1, label: label && label.text,
       preview, previewOff, domeOk, domeGone: peaceDomes.size === 0,
       detained: foe.detainedUntil > round.elapsed, rings: pacifyRings.length };
   })()`);
@@ -906,8 +921,8 @@ test('Ferrolho na cena: parede sobe do chão, mina nova, Pacificador com contage
   assert.equal(out.detained, true);
   assert.equal(out.rings, 1);
   // Jogador paralisado: borda de choque na tela.
-  s.run("round.agents.find((a) => a.isPlayer).detainedUntil = round.elapsed + 2; updateHud()");
-  assert.equal(s.run('hud.shock.style.opacity'), '1');
+  s.run("round.agents.find((a) => a.isPlayer).detainedUntil = round.elapsed + 2");
+  assert.equal(s.run('hudStateOf().effects.shock'), true);
   s.pump(5);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
@@ -924,7 +939,21 @@ test('Estande de Treino: troca de mapa, bonecos 3D, número de dano e volta para
   s.run('applyDamage(round, round.agents[0], round.agents[1], 26)');
   s.pump(2);
   assert.equal(s.run('damageTexts.length'), 1);
-  assert.equal(s.run('damageTexts[0].el.textContent'), '26');
+  const labels = () => s.sent.filter((m) => m.type === 'worldLabels').pop().labels;
+  const dmg = labels().find((l) => l.kind === 'damage');
+  assert.equal(dmg.text, '26');
+  assert.equal(dmg.big, false);
+  assert.ok(dmg.x > 0 && dmg.x < 1 && dmg.y > 0 && dmg.y < 1, 'posição na tela, em fração');
+  assert.ok(dmg.alpha > 0.9);
+  // Mais dano no mesmo alvo soma num número só e vira "grande".
+  s.run('applyDamage(round, round.agents[0], round.agents[1], 30)');
+  s.pump(2);
+  const sum = labels().filter((l) => l.kind === 'damage');
+  assert.equal(sum.length, 1);
+  assert.deepEqual([sum[0].text, sum[0].big], ['56', true]);
+  // Passado o tempo, o texto some e o Flutter recebe a lista vazia.
+  s.pump(90);
+  assert.deepEqual(Array.from(labels()), []);
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
   s.pump(2);
   assert.equal(s.run('world.training'), false, 'voltou ao mapa da partida');

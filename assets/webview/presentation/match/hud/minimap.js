@@ -134,24 +134,12 @@ function publishMinimap(now) {
 }
 
 function updateHud() {
-  // Cronômetro, vivos, objetivo, vida, munição, créditos, o texto/progresso
-  // do meio da tela e os botões de ação estão no Flutter (`hudState`).
+  // Tudo o que é interface está no Flutter (`hudState`, incluindo os efeitos
+  // de tela: cego, gelo, choque); aqui sobra o que a simulação precisa.
   if (!round) return;
   const player = round.agents.find((a) => a.isPlayer);
-  const training = round.mode === 'training';
-  if (hudCache.training !== training) {
-    hudCache.training = training;
-    container.classList.toggle('training', training);
-  }
 
   checkUltReady(player);
-  const blind = player && player.alive ? Math.max(0, Math.min(1, (player.blindUntil - round.elapsed) / 0.6)) : 0;
-  if (hudCache.blind !== blind) { hudCache.blind = blind; hud.blind.style.opacity = String(blind * 0.96); }
-  // Bordas da tela: gelo (Frente Fria, Geada, Nevasca) e choque (Pacificador).
-  const frost = player && player.alive && player.frostUntil > round.elapsed;
-  const shock = player && player.alive && player.detainedUntil > round.elapsed;
-  if (hudCache.frost !== frost && hud.frost) { hudCache.frost = frost; hud.frost.style.opacity = frost ? '1' : '0'; }
-  if (hudCache.shock !== shock && hud.shock) { hudCache.shock = shock; hud.shock.style.opacity = shock ? '1' : '0'; }
 
   // Sem ação de objetivo por perto, solta o botão (o Flutter o esconde).
   if (player && !actionFor(world, round, player)) input.action = false;

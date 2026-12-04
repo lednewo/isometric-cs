@@ -37,6 +37,7 @@ function frame(now) {
   updateHud();
   publishHudState(now);
   publishMinimap(now);
+  publishWorldLabels(now);
   renderer.render(scene, camera);
 }
 

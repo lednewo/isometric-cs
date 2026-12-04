@@ -88,54 +88,6 @@ function syncInsideVision() {
   g.fillRect(0, 0, rect.width, rect.height);
 }
 
-// Contagem do Pacificador em cima dele (quem vê o objeto vê a contagem).
-const peaceLabels = new Map();
-let peaceVec = null;
-function syncPeaceLabels() {
-  if (!hud.dmg || !round) return;
-  if (!peaceVec) peaceVec = new THREE.Vector3();
-  const rect = container.getBoundingClientRect();
-  const live = new Set();
-  for (const dv of round.devices) {
-    if (dv.kind !== 'peacekeeper') continue;
-    live.add(dv.id);
-    let el = peaceLabels.get(dv.id);
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'pk' + (dv.team === (round.playerSide || 'attack') ? '' : ' enemy');
-      hud.dmg.append(el);
-      peaceLabels.set(dv.id, el);
-    }
-    const show = visibleToMe(dv.x, dv.y, dv.team);
-    el.style.display = show ? 'block' : 'none';
-    if (!show) continue;
-    el.textContent = String(Math.max(0, Math.ceil(dv.fireAt - round.elapsed)));
-    peaceVec.set(dv.x, 1.8, dv.y).project(camera);
-    const sx = (peaceVec.x * 0.5 + 0.5) * rect.width;
-    const sy = (-peaceVec.y * 0.5 + 0.5) * rect.height;
-    el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
-  }
-  for (const [id, el] of peaceLabels) {
-    if (!live.has(id)) { el.remove(); peaceLabels.delete(id); }
-  }
-}
-
-function updateDamageTexts(dt) {
-  if (!damageTexts.length) return;
-  if (!dmgVec) dmgVec = new THREE.Vector3();
-  const rect = container.getBoundingClientRect();
-  for (let i = damageTexts.length - 1; i >= 0; i--) {
-    const d = damageTexts[i];
-    d.age += dt;
-    if (d.age > 1.1) { d.el.remove(); damageTexts.splice(i, 1); continue; }
-    dmgVec.set(d.x, 1.6 + d.age * 0.8, d.y).project(camera);
-    const sx = (dmgVec.x * 0.5 + 0.5) * rect.width;
-    const sy = (-dmgVec.y * 0.5 + 0.5) * rect.height;
-    d.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
-    d.el.style.opacity = String(Math.min(1, (1.1 - d.age) / 0.4));
-  }
-}
-
 const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /**

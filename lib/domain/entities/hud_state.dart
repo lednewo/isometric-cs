@@ -357,7 +357,7 @@ class HudEffects {
     this.voltage = 0,
   });
 
-  /// Tela preta de cego (0 a 1).
+  /// Clarão branco de cego (0 a 1).
   final double blind;
 
   /// Borda de gelo (Frente Fria, Geada, Nevasca).

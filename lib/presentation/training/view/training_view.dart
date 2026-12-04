@@ -15,8 +15,10 @@ import 'package:isometric_cs/presentation/hud/view/round_controls.dart';
 import 'package:isometric_cs/presentation/hud/view/round_hud.dart';
 import 'package:isometric_cs/presentation/hud/view/round_menus.dart';
 import 'package:isometric_cs/presentation/hud/view/round_minimap.dart';
+import 'package:isometric_cs/presentation/hud/view/round_overlays.dart';
 import 'package:isometric_cs/presentation/hud/view_model/hud_cubit.dart';
 import 'package:isometric_cs/presentation/hud/view_model/minimap_cubit.dart';
+import 'package:isometric_cs/presentation/hud/view_model/world_labels_cubit.dart';
 import 'package:isometric_cs/presentation/match/match_hud_labels.dart';
 import 'package:isometric_cs/presentation/match/match_web_gateway.dart';
 import 'package:isometric_cs/presentation/training/view_model/training_cubit.dart';
@@ -49,6 +51,7 @@ class _TrainingViewState extends State<TrainingView> {
   /// HUD do round (retrato `hudState` da cena).
   final HudCubit _hud = AppInjector.inject.get<HudCubit>();
   final MinimapCubit _minimap = AppInjector.inject.get<MinimapCubit>();
+  final WorldLabelsCubit _labels = AppInjector.inject.get<WorldLabelsCubit>();
   late final WebViewController _web;
   late final MatchWebGateway _gateway;
   EdgeInsets? _sentInsets;
@@ -122,6 +125,8 @@ class _TrainingViewState extends State<TrainingView> {
         _hud.onHudState(payload['state']);
       case 'hudEvent':
         _hud.onHudEvent(payload['event']);
+      case 'worldLabels':
+        _labels.onWorldLabels(payload['labels']);
       case 'mapInfo':
         _minimap.onMapInfo(payload['map']);
       case 'minimap':
@@ -133,6 +138,7 @@ class _TrainingViewState extends State<TrainingView> {
       case 'ready':
         _hud.clear();
         _minimap.clear();
+        _labels.clear();
         // Página nova: textos do HUD e o treino com o agente escolhido.
         unawaited(_start());
         _cubit.setWebReady();
@@ -186,6 +192,10 @@ class _TrainingViewState extends State<TrainingView> {
               fit: StackFit.expand,
               children: [
                 WebViewWidget(controller: _web),
+                if (status == TrainingWebStatus.ready)
+                  RoundEffects(cubit: _hud),
+                if (status == TrainingWebStatus.ready)
+                  RoundWorldLabels(cubit: _labels),
                 if (status == TrainingWebStatus.ready)
                   RoundMinimap(cubit: _minimap),
                 if (status == TrainingWebStatus.ready)
@@ -261,6 +271,7 @@ class _TrainingViewState extends State<TrainingView> {
     unawaited(_cubit.close());
     unawaited(_hud.close());
     unawaited(_minimap.close());
+    unawaited(_labels.close());
     super.dispose();
   }
 }

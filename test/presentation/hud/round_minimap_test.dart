@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isometric_cs/presentation/hud/view/round_minimap.dart';
@@ -140,9 +138,7 @@ void main() {
       late List<int> rgb;
       await tester.runAsync(() async {
         final image = await boundary.toImage();
-        final data = (await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        ))!;
+        final data = (await image.toByteData())!;
         final i = (image.height ~/ 2 * image.width + image.width ~/ 2) * 4;
         rgb = [data.getUint8(i), data.getUint8(i + 1), data.getUint8(i + 2)];
       });

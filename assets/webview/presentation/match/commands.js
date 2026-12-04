@@ -95,7 +95,7 @@ function startTraining(payload) {
   for (const model of agentModels.values()) delete model.userData.prev;
   for (const t of tracers) { t.userData.life = 0; t.material.opacity = 0; }
   for (const f of abilityFx) f.userData.life = 0;
-  for (const d of damageTexts.splice(0)) d.el.remove();
+  resetWorldLabels();
   hudEvent({ kind: 'clear' });
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);
   setShop(false);

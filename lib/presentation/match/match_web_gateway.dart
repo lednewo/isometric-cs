@@ -48,6 +48,9 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// | JS → Flutter | `mapInfo`    | `{map}`: grade do minimapa           |
 /// | JS → Flutter | `minimap`    | `{state}`: o que se move no minimapa |
 /// |              |              | (ver `MinimapState`), ~30 por segundo|
+/// | JS → Flutter | `worldLabels`| `{labels}`: danos e contagem do      |
+/// |              |              | Pacificador, na tela (ver            |
+/// |              |              | `WorldLabel`), ~30 por segundo       |
 /// | JS → Flutter | `shopState`  | `{state}`: loja (ver `ShopState`) ou |
 /// |              |              | `null` sem fase de compra            |
 /// | JS → Flutter | `scoreState` | `{state}`: placar (ver `ScoreState`) |
