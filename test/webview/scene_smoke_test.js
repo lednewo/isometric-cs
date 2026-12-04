@@ -153,7 +153,7 @@ const hudEvents = (s, kind) => s.sent.filter((m) => m.type === 'hudEvent' && m.e
 test('cena inicia, envia ready e expõe window.App', () => {
   const s = loadScene();
   assert.deepEqual(s.sent.map((m) => m.type), ['ready']);
-  assert.deepEqual(Object.keys(s.App).sort(), ['buy', 'input', 'pause', 'resume', 'setInsets', 'setLabels', 'showMatchSummary', 'startRound', 'startTraining']);
+  assert.deepEqual(Object.keys(s.App).sort(), ['buy', 'input', 'pause', 'resume', 'setInsets', 'setLabels', 'startRound', 'startTraining']);
 });
 
 test('um round com bots termina com exatamente um roundEnded', () => {
@@ -1085,7 +1085,7 @@ test('HUD: ultimate mostra quantos abates faltam e avisa quando fica pronta; loj
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
-test('fim de partida: placar geral com MVP da partida e MVP da equipe', () => {
+test('fim de partida: o scoreState já traz cada time ordenado por pontos (o Flutter monta o placar e os MVPs)', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
   s.pump(2);
@@ -1095,18 +1095,14 @@ test('fim de partida: placar geral com MVP da partida e MVP da equipe', () => {
     matchStats['ally:0'].score = 900; // o jogador foi o melhor do time
     matchStats['enemy:2'].score = 700;
   })()`);
-  s.App.showMatchSummary({ playerWon: true, playerScore: 8, enemyScore: 5 });
-  const html = s.run("document.getElementById('hud-summary').innerHTML");
-  assert.equal(s.run("document.getElementById('hud-summary').style.display"), 'flex');
-  assert.match(html, /PLACAR FINAL <span>8 : 5<\/span>/);
-  assert.match(html, /class="mvp m"><i>MVP DA PARTIDA<\/i>[\s\S]*?<b>Você<\/b>/);
-  assert.match(html, /MVP DA EQUIPE/);
-  assert.equal((html.match(/<tr class=/g) || []).length, 10, 'os 10 jogadores');
-  assert.equal(s.run("matchMvps(matchStats, true).match === matchStats['ally:0']"), true);
-  assert.equal(s.run("matchMvps(matchStats, true).team === matchStats['enemy:2']"), true);
-  // Partida nova: some.
-  s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 1 });
-  assert.equal(s.run("document.getElementById('hud-summary').style.display"), 'none');
+  s.pump(6);
+  const score = s.sent.filter((m) => m.type === 'scoreState').pop().state;
+  assert.equal(score.ally[0].name, 'Você');
+  assert.equal(score.ally[0].score, 900);
+  assert.equal(score.enemy[0].score, 700);
+  assert.equal(score.ally.length + score.enemy.length, 10, 'os 10 jogadores');
+  // O comando antigo não existe mais.
+  assert.equal(s.App.showMatchSummary, undefined);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 

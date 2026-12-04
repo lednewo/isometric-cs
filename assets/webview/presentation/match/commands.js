@@ -37,7 +37,6 @@ function startRound(payload) {
   // créditos e equipamento; o primeiro round tem fase de compra mais longa.
   const matchRound = payload.matchRound;
   currentMatchRound = Number.isInteger(matchRound) ? matchRound : null;
-  hideMatchSummary();
   const newMatch = matchRound === 1 || (!Number.isInteger(matchRound) && id === 1);
   // Mapa: sorteado no começo da partida e mantido até o fim dela.
   // `payload.map` (ou ?mapa= no navegador) força um mapa específico.
@@ -87,7 +86,6 @@ function startTraining(payload) {
   if (AGENT_KINDS.includes(payload?.playerAgent)) chosenAgent = payload.playerAgent;
   clearTimeout(standaloneTimer);
   if (!world.training) setWorld(buildTrainingRows(), true, TRAINING_MAP);
-  hideMatchSummary();
   round = createTrainingRound(world, { playerAgent: chosenAgent, playerName: labels.you });
   publishMapInfo();
   matchStats = {};

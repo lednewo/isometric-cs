@@ -89,6 +89,7 @@ class ScoreTable extends StatelessWidget {
     this.showCredits = false,
     this.infinite = false,
     this.marks = const {},
+    this.dense = false,
     super.key,
   });
 
@@ -100,6 +101,9 @@ class ScoreTable extends StatelessWidget {
 
   /// Marca depois do nome (ex.: ★ do MVP), por linha.
   final Map<ScoreRow, String> marks;
+
+  /// Linhas mais baixas (tela baixa).
+  final bool dense;
 
   static const TextStyle _head = TextStyle(
     color: Color(0xFF6E7886),
@@ -158,7 +162,7 @@ class ScoreTable extends StatelessWidget {
               border: const Border(top: BorderSide(color: Color(0x12FFFFFF))),
             ),
             child: _line(
-              vertical: 4,
+              vertical: dense ? 2 : 4,
               children: [
                 SizedBox(
                   width: 18,

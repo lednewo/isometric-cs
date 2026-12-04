@@ -47,7 +47,8 @@ Isso muda a seção 2 de `docs/visao-do-projeto.md` ("JS = mecanismo do round
    Flutter ligadas por flags do `hudState`. A máscara de visão de dentro da
    Cortina/Nevasca (`#hud-vision`) **fica no Three.js** (decisão do usuário,
    2026-12-03): é desenho por quadro e parte do 3D.
-8. **Fim de partida** (`showMatchSummary`) no Flutter.
+8. ✅ **Fim de partida** no Flutter: o `scoreState` já traz os dois times
+   ordenados; o Flutter calcula os MVPs. O comando `showMatchSummary` deixou de existir.
 9. **Seleção de agentes.** Toda a tela em Flutter (lista, papéis,
    habilidades, time, escolha de mapa com as miniaturas, cronômetro, TRAVAR,
    modo galeria). O agente aparece numa WebView Three.js pequena só com o

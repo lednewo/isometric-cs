@@ -94,6 +94,17 @@ class ScoreState {
   /// Desempate: créditos infinitos.
   final bool infinite;
 
+  /// MVP da partida (o melhor do time que venceu) e MVP da equipe (o melhor
+  /// do time que perdeu). Cada time já vem ordenado por pontos.
+  ({ScoreRow? match, ScoreRow? team}) mvps({required bool playerWon}) {
+    final winners = playerWon ? ally : enemy;
+    final losers = playerWon ? enemy : ally;
+    return (
+      match: winners.isEmpty ? null : winners.first,
+      team: losers.isEmpty ? null : losers.first,
+    );
+  }
+
   static ScoreState? fromWire(Object? json) {
     if (json is! Map) return null;
     List<ScoreRow> rows(Object? list) => [

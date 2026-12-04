@@ -88,55 +88,6 @@ function syncInsideVision() {
   g.fillRect(0, 0, rect.width, rect.height);
 }
 
-const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-/**
- * Fim de partida (o Flutter chama `showMatchSummary`): placar geral das duas
- * equipes, MVP da partida (melhor do time que venceu) e MVP da equipe
- * (melhor do time que perdeu), como no Valorant.
- */
-function matchMvps(stats, won) {
-  const winners = rankSquad(stats, won ? 'ally' : 'enemy');
-  const losers = rankSquad(stats, won ? 'enemy' : 'ally');
-  return { match: winners[0] || null, team: losers[0] || null };
-}
-
-function showMatchSummary(payload) {
-  if (!hud.summary || !matchStats) return;
-  const won = !!payload?.playerWon;
-  const ps = Number.isInteger(payload?.playerScore) ? payload.playerScore : null;
-  const es = Number.isInteger(payload?.enemyScore) ? payload.enemyScore : null;
-  setShop(false);
-  setScoreboard(false);
-  const mvp = matchMvps(matchStats, won);
-  const card = (label, r, cls) => !r ? '' : `<div class="mvp ${cls}"><i>${escapeHtml(label)}</i>
-    <span class="ag ag-${escapeHtml(r.kind)}">${escapeHtml(AGENT_NAMES[r.kind] || r.kind)}</span>
-    <b>${escapeHtml(r.name)}</b><small>${r.score} · ${r.k}/${r.d}/${r.a}</small></div>`;
-  const table = (squad, title) => {
-    const rows = rankSquad(matchStats, squad).map((r, i) => {
-      const star = r === mvp.match ? ' ★' : r === mvp.team ? ' ☆' : '';
-      return `<tr class="${r.isPlayer ? 'me' : ''}"><td class="n">${i + 1}</td>
-        <td><span class="ag ag-${escapeHtml(r.kind)}">${escapeHtml(AGENT_NAMES[r.kind] || r.kind)}</span></td>
-        <td class="nm">${escapeHtml(r.name)}${star}</td><td class="pc">${r.score}</td>
-        <td>${r.k}</td><td>${r.d}</td><td>${r.a}</td></tr>`;
-    }).join('');
-    return `<section><h3 class="${squad}">${escapeHtml(title)}</h3><table>
-      <thead><tr><th></th><th></th><th class="nm">${escapeHtml(labels.scorePlayer)}</th>
-      <th class="pc">${escapeHtml(labels.scoreCombat)}</th><th>${escapeHtml(labels.scoreKills)}</th>
-      <th>${escapeHtml(labels.scoreDeaths)}</th><th>${escapeHtml(labels.scoreAssists)}</th></tr></thead>
-      <tbody>${rows}</tbody></table></section>`;
-  };
-  hud.summary.innerHTML = `<div class="panel ${won ? 'won' : 'lost'}">
-    <h2>${escapeHtml(labels.summaryTitle)}${ps != null && es != null ? ` <span>${ps} : ${es}</span>` : ''}</h2>
-    <div class="mvps">${card(labels.matchMvp, mvp.match, 'm')}${card(labels.teamMvp, mvp.team, 't')}</div>
-    ${table('ally', labels.scoreAllies)}${table('enemy', labels.scoreEnemies)}</div>`;
-  hud.summary.style.display = 'flex';
-}
-
-function hideMatchSummary() {
-  if (hud.summary) { hud.summary.style.display = 'none'; hud.summary.innerHTML = ''; }
-}
-
 // Feed de abates e faixas do meio da tela: o Flutter mostra (`hudEvent`).
 // Só dados; o texto vem do l10n do Flutter.
 function hudEvent(event) {

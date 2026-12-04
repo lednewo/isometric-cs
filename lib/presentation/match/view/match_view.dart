@@ -13,6 +13,7 @@ import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
+import 'package:isometric_cs/presentation/hud/view/match_summary.dart';
 import 'package:isometric_cs/presentation/hud/view/round_controls.dart';
 import 'package:isometric_cs/presentation/hud/view/round_hud.dart';
 import 'package:isometric_cs/presentation/hud/view/round_menus.dart';
@@ -70,7 +71,6 @@ class _MatchViewState extends State<MatchView> {
   int? _sentRoundId;
   bool _scenePaused = false;
   EdgeInsets? _sentInsets;
-  bool _summaryShown = false;
 
   @override
   void initState() {
@@ -160,7 +160,6 @@ class _MatchViewState extends State<MatchView> {
         _sentRoundId = null;
         _scenePaused = false;
         _sentInsets = null;
-        _summaryShown = false;
         unawaited(_guard(_gateway.setLabels(hudLabels(context.l10n))));
         _cubit.setWebReady();
         _syncInsets();
@@ -178,23 +177,12 @@ class _MatchViewState extends State<MatchView> {
   /// Sincroniza a cena com o estado do Cubit usando os espelhos.
   void _syncScene(MatchState state) {
     if (state.webStatus != MatchWebStatus.ready) return;
-    if (state.phase == MatchPhase.finished && !_summaryShown) {
-      _summaryShown = true;
-      unawaited(
-        _guard(
-          _gateway.showMatchSummary(
-            playerWon: state.progress.playerWonMatch,
-            playerScore: state.progress.playerScore,
-            enemyScore: state.progress.enemyScore,
-          ),
-        ),
-      );
-      return;
-    }
+    // Fim de partida: o placar final é do Flutter (MatchSummary); a cena
+    // fica como está.
+    if (state.phase == MatchPhase.finished) return;
     if (state.phase == MatchPhase.playing && state.roundId != _sentRoundId) {
       _sentRoundId = state.roundId;
       _scenePaused = false;
-      _summaryShown = false;
       unawaited(
         _guard(
           _gateway.startRound(
@@ -329,6 +317,13 @@ class _MatchViewState extends State<MatchView> {
                     cubit: _hud,
                     rightInset: 54,
                     onBuy: (item) => unawaited(_guard(_gateway.buy(item))),
+                  ),
+                if (state.phase == MatchPhase.finished)
+                  MatchSummary(
+                    cubit: _hud,
+                    playerWon: state.progress.playerWonMatch,
+                    playerScore: state.progress.playerScore,
+                    enemyScore: state.progress.enemyScore,
                   ),
                 MatchPhaseOverlay(
                   state: state,

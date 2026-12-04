@@ -471,7 +471,6 @@ function initializeScene() {
 
   hud.stickMove = document.getElementById('stick-move');
   hud.stickAim = document.getElementById('stick-aim');
-  hud.summary = document.getElementById('hud-summary');
   hud.vision = document.getElementById('hud-vision');
 
   window.addEventListener('resize', resize);
