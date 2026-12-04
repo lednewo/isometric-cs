@@ -16,7 +16,11 @@ function pick(list, rng) {
 }
 
 function createAgent(id, team, tile, isPlayer, name, kind, squad, slot, loadout) {
-  const weapon = loadout && WEAPONS[loadout.weapon] ? loadout.weapon : DEFAULT_WEAPON;
+  // Começa com a principal na mão (se tem) e a pistola guardada.
+  const main = loadout && WEAPONS[loadout.weapon] ? loadout.weapon : DEFAULT_WEAPON;
+  const side = loadout && isPistol(loadout.sidearm) ? loadout.sidearm : DEFAULT_WEAPON;
+  const weapon = main;
+  const spare = isPistol(main) ? null : gunOf(side);
   return {
     id,
     team,
@@ -34,8 +38,11 @@ function createAgent(id, team, tile, isPlayer, name, kind, squad, slot, loadout)
     hp: CONFIG.hp,
     armor: loadout && loadout.armor > 0 ? loadout.armor : 0,
     weapon,
+    // A outra arma (guardada) e se está com a faca na mão.
+    spare,
+    knifeOut: false,
     // O que foi comprado neste round (para vender de volta na fase de compra).
-    bought: { weapon: null, armor: null, e: 0, c: 0 },
+    bought: { primary: null, sidearm: null, armor: null, e: 0, c: 0 },
     // Habilidades: q = assinatura (recarrega), e/c = compradas, ult = abates.
     ab: { q: chargesOf(kind, 'q'), qCd: 0, e: loadout && loadout.e > 0 ? loadout.e : 0, c: loadout && loadout.c > 0 ? loadout.c : 0 },
     ult: loadout && loadout.ult > 0 ? Math.min(CONFIG.ultKills, loadout.ult) : 0,

@@ -22,7 +22,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// | Flutter → JS | `setPlayerName` | `{name}`: nome do jogador ("Você") |
 /// | Flutter → JS | `input`      | botões do HUD: `{button: action,`    |
 /// |              |              | `down}`, `{button: reload/drop/`     |
-/// |              |              | `pickup}`, `{button: walk, on}`,     |
+/// |              |              | `pickup/swap/knife}`, `{button:`     |
+/// |              |              | `walk, on}`,                         |
 /// |              |              | `{button: ability, slot: q/e/c/x}`   |
 /// | Flutter → JS | `buy`        | `{item}`: compra/vende na loja (id   |
 /// |              |              | do arsenal, `ab_e`, `ab_c`)          |
@@ -121,7 +122,13 @@ class MatchWebGateway {
 enum HudButton {
   reload('reload'),
   drop('drop'),
-  pickup('pickup');
+  pickup('pickup'),
+
+  /// Troca principal ↔ pistola (com a faca na mão, volta para a arma).
+  swap('swap'),
+
+  /// Puxa (ou guarda) a faca.
+  knife('knife');
 
   HudButton(this.wireName);
 

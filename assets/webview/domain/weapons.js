@@ -25,4 +25,110 @@ const ARMORS = Object.freeze({
   heavyarmor: { price: 1000, value: 100 },
 });
 const DEFAULT_WEAPON = 'sparrow';
-const weaponOf = (a) => WEAPONS[a.weapon] || WEAPONS[DEFAULT_WEAPON];
+
+// Faca: sempre com o agente. 50 de dano por golpe, um golpe a cada 1,5 s,
+// alcance de braço. Não está na loja e não cai no chão.
+const KNIFE = Object.freeze({
+  name: 'Faca', cat: 'knife', price: 0, damage: 50, interval: 1.5, range: 1.7,
+  mag: 0, reserve: 0, reload: 0, spread: 0, moveSpread: 0, sound: 5, tier: -1,
+});
+
+/** A arma em uso: a faca, se estiver com ela na mão; senão a arma da mão. */
+const weaponOf = (a) => (a.knifeOut ? KNIFE : WEAPONS[a.weapon] || WEAPONS[DEFAULT_WEAPON]);
+
+// ── Inventário: arma principal + pistola + faca ─────────────────────
+// `weapon/ammo/reserve` = arma que está na mão; `spare` = a outra (guardada)
+// ou null. Nunca duas do mesmo tipo: uma pistola e, no máximo, uma principal.
+const isPistol = (id) => !!WEAPONS[id] && WEAPONS[id].cat === 'pistol';
+
+function gunOf(id) {
+  const w = WEAPONS[id];
+  return { weapon: id, ammo: w.mag, reserve: w.reserve };
+}
+
+/** A arma principal (fuzil, SMG…) do agente, na mão ou guardada, ou null. */
+function primaryOf(a) {
+  if (WEAPONS[a.weapon] && !isPistol(a.weapon)) return { weapon: a.weapon, ammo: a.ammo, reserve: a.reserve, inHand: true };
+  if (a.spare && !isPistol(a.spare.weapon)) return { ...a.spare, inHand: false };
+  return null;
+}
+
+/** A pistola do agente, na mão ou guardada, ou null. */
+function sidearmOf(a) {
+  if (isPistol(a.weapon)) return { weapon: a.weapon, ammo: a.ammo, reserve: a.reserve, inHand: true };
+  if (a.spare && isPistol(a.spare.weapon)) return { ...a.spare, inHand: false };
+  return null;
+}
+
+/**
+ * Põe uma arma no inventário e na mão. Ocupa a vaga do tipo dela (principal
+ * ou pistola); a que estava nessa vaga sai e é devolvida (para cair no chão
+ * ou voltar ao estoque), ou null se a vaga estava livre.
+ */
+function equipGun(a, gun) {
+  const pistol = isPistol(gun.weapon);
+  let out = null;
+  if (WEAPONS[a.weapon] && isPistol(a.weapon) === pistol) {
+    out = { weapon: a.weapon, ammo: a.ammo, reserve: a.reserve };
+  } else {
+    if (a.spare && isPistol(a.spare.weapon) === pistol) out = a.spare;
+    a.spare = WEAPONS[a.weapon] ? { weapon: a.weapon, ammo: a.ammo, reserve: a.reserve } : null;
+  }
+  a.weapon = gun.weapon;
+  a.ammo = gun.ammo;
+  a.reserve = gun.reserve;
+  a.knifeOut = false;
+  a.reload = 0;
+  a.cooldown = Math.max(a.cooldown || 0, 0.25); // tempo de pôr a arma na mão
+  return out;
+}
+
+/** Tira a arma da vaga (principal ou pistola); a outra vai para a mão. */
+function removeGun(a, pistol) {
+  if (WEAPONS[a.weapon] && isPistol(a.weapon) === pistol) {
+    const out = { weapon: a.weapon, ammo: a.ammo, reserve: a.reserve };
+    const next = a.spare || gunOf(DEFAULT_WEAPON);
+    a.weapon = next.weapon;
+    a.ammo = next.ammo;
+    a.reserve = next.reserve;
+    a.spare = null;
+    a.reload = 0;
+    return out;
+  }
+  if (a.spare && isPistol(a.spare.weapon) === pistol) {
+    const out = a.spare;
+    a.spare = null;
+    return out;
+  }
+  return null;
+}
+
+/** Botão TROCAR: com a faca, volta para a arma; senão troca principal ↔ pistola. */
+function swapGun(a) {
+  if (!a.alive) return false;
+  if (a.knifeOut) {
+    a.knifeOut = false;
+  } else {
+    if (!a.spare) return false;
+    const hand = { weapon: a.weapon, ammo: a.ammo, reserve: a.reserve };
+    a.weapon = a.spare.weapon;
+    a.ammo = a.spare.ammo;
+    a.reserve = a.spare.reserve;
+    a.spare = hand;
+  }
+  a.reload = 0;
+  a.cooldown = Math.max(a.cooldown || 0, 0.3);
+  return true;
+}
+
+/** Botão FACA: puxa a faca (ou guarda e volta para a arma). */
+function toggleKnife(a) {
+  if (!a.alive) return false;
+  a.knifeOut = !a.knifeOut;
+  a.reload = 0;
+  a.cooldown = Math.max(a.cooldown || 0, 0.2);
+  return true;
+}
+
+/** Sem bala nenhuma (tambor e pente) na arma. */
+const gunEmpty = (g) => !g || (g.ammo <= 0 && g.reserve <= 0);

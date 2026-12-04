@@ -68,6 +68,8 @@ const input = {
   reload: false,
   drop: false,
   pickup: false, // pegar a arma do chão (botão PEGAR / tecla V)
+  swap: false, // trocar principal ↔ pistola (botão TROCAR / teclas 1 e 2)
+  knife: false, // puxar/guardar a faca (botão FACA / tecla 3)
   tapPoint: null, // toque que posiciona uma habilidade (Cortina Gélida)
   ability: null,
   walkToggle: false, // botão ANDAR (toque liga/desliga); no PC, segurar Shift

@@ -344,7 +344,9 @@ class HudAmmo extends StatelessWidget {
     final player = hud.player;
     if (player == null || !player.alive) return const SizedBox.shrink();
     return Text(
-      player.reloading
+      player.knife
+          ? context.l10n.hudKnife
+          : player.reloading
           ? context.l10n.hudReloading
           : '${player.ammo} / ${player.reserve}',
       style: hudTextStyle(compact ? 18 : 20),

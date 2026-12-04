@@ -2,22 +2,38 @@
 // Armas no chão (3D). Ordem de carga: index.html.
 
 // ── Armas no chão (3D) ──────────────────────────────────────────────
-// Cada arma caída vira o modelo dela deitado de lado no chão. A que você
-// pode pegar ganha um anel branco que pulsa.
+// Cada arma caída fica num totem pequeno: base sextavada com anel aceso, um
+// facho de luz fraco e a arma em pé flutuando por cima, girando em torno de
+// si mesma. A que você pode pegar ganha um anel branco que pulsa.
 const dropMeshes = new Map();
 let dropRing = null;
 
 function dropMeshFor(d) {
-  let m = typeof AgentModels !== 'undefined' && AgentModels.droppedGun ? AgentModels.droppedGun(d.weapon) : null;
-  if (!m) { // sem agent_models.js: uma caixinha no lugar
-    m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.14), new THREE.MeshLambertMaterial({ color: 0x2a2f38 }));
-    m.position.y = 0.04;
-    const g = new THREE.Group(); g.add(m); m = g;
+  const root = new THREE.Group();
+  const own = (m) => { m.userData.ownMat = true; root.add(m); return m; };
+  own(new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.12, 6), new THREE.MeshLambertMaterial({ color: 0x1e2229 }))).position.y = 0.06;
+  own(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.04, 6), new THREE.MeshLambertMaterial({ color: 0x3a414c }))).position.y = 0.14;
+  const ring = own(new THREE.Mesh(new THREE.RingGeometry(0.17, 0.23, 6),
+    new THREE.MeshBasicMaterial({ color: 0x3fd0c9, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.165;
+  const beam = own(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 0.9, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x3fd0c9, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })));
+  beam.position.y = 0.62;
+  let gun = typeof AgentModels !== 'undefined' && AgentModels.floatingGun ? AgentModels.floatingGun(d.weapon) : null;
+  if (!gun) { // sem agent_models.js: uma caixinha no lugar
+    gun = new THREE.Group();
+    gun.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.08), new THREE.MeshLambertMaterial({ color: 0x2a2f38 })));
   }
-  m.rotation.y = -d.angle;
-  m.position.set(d.x, 0, d.y);
-  scene.add(m);
-  return m;
+  const spin = new THREE.Group();
+  spin.add(gun);
+  spin.scale.setScalar(0.9);
+  spin.rotation.y = -d.angle;
+  root.add(spin);
+  root.position.set(d.x, 0, d.y);
+  root.userData = { spin, ring, beam, phase: d.id * 1.3 };
+  scene.add(root);
+  return root;
 }
 
 function syncDrops(t) {
@@ -26,10 +42,21 @@ function syncDrops(t) {
     live.add(d.id);
     if (!dropMeshes.has(d.id)) dropMeshes.set(d.id, dropMeshFor(d));
   }
+  // A arma gira em torno de si mesma e sobe/desce de leve; o anel pulsa.
+  for (const m of dropMeshes.values()) {
+    const u = m.userData;
+    if (!u.spin) continue;
+    u.spin.rotation.y = t * 1.6 + u.phase;
+    u.spin.position.y = 0.62 + 0.05 * Math.sin(t * 2.2 + u.phase);
+    u.ring.material.opacity = 0.65 + 0.3 * Math.sin(t * 3 + u.phase);
+  }
   for (const [id, m] of dropMeshes) {
     if (live.has(id)) continue;
     scene.remove(m);
-    m.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    m.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.userData.ownMat && o.material) o.material.dispose();
+    });
     dropMeshes.delete(id);
   }
   if (!dropRing) {
@@ -96,7 +123,9 @@ function syncScene(dt) {
       m.visible = false;
       m = model;
       // Arma comprada na mão do boneco (uma ou duas mãos conforme o tipo).
-      if (!a.dummy && model.userData.weaponId !== a.weapon && AgentModels.equip) AgentModels.equip(model, a.weapon);
+      // Com a faca na mão: a faca no lugar da arma.
+      const inHand = a.knifeOut ? 'knife' : a.weapon;
+      if (!a.dummy && model.userData.weaponId !== inHand && AgentModels.equip) AgentModels.equip(model, inHand);
     }
     const visible = a.team === myTeam || !a.alive || teamBlind || visibleToTeam(world, round, myTeam, a);
     m.visible = visible;

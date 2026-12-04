@@ -17,7 +17,8 @@ function ensureStats(stats, round) {
       squad: a.squad, slot: a.slot, k: 0, d: 0, a: 0, score: 0,
       credits: CONFIG.startCredits, lastGain: 0,
       // Equipamento que segue para o próximo round (quem sobrevive mantém).
-      weapon: DEFAULT_WEAPON, armor: 0,
+      // `weapon`: a principal (ou a pistola, se não tem principal); `sidearm`: a pistola.
+      weapon: DEFAULT_WEAPON, sidearm: DEFAULT_WEAPON, armor: 0,
       // Habilidades compradas e não usadas (ficam mesmo se morrer) e abates da ultimate.
       e: 0, c: 0, ult: 0,
     });
@@ -82,7 +83,10 @@ function keepLoadouts(stats, round) {
   for (const a of round.agents) {
     const row = stats[statKey(a)];
     if (!row) continue;
-    row.weapon = a.alive ? a.weapon : DEFAULT_WEAPON;
+    const main = a.alive ? primaryOf(a) || sidearmOf(a) : null;
+    const side = a.alive ? sidearmOf(a) : null;
+    row.weapon = main ? main.weapon : DEFAULT_WEAPON;
+    row.sidearm = side ? side.weapon : DEFAULT_WEAPON;
     row.armor = a.alive ? Math.max(0, Math.round(a.armor)) : 0;
     row.e = a.ab.e;
     row.c = a.ab.c;
@@ -94,7 +98,7 @@ function keepLoadouts(stats, round) {
 function loadoutsFrom(stats) {
   const out = {};
   for (const [key, row] of Object.entries(stats)) {
-    out[key] = { weapon: row.weapon, armor: row.armor, e: row.e, c: row.c, ult: row.ult };
+    out[key] = { weapon: row.weapon, sidearm: row.sidearm || DEFAULT_WEAPON, armor: row.armor, e: row.e, c: row.c, ult: row.ult };
   }
   return out;
 }
@@ -109,6 +113,7 @@ function resetEconomy(stats) {
     row.lastGain = 0;
     row.shownGain = 0;
     row.weapon = DEFAULT_WEAPON;
+    row.sidearm = DEFAULT_WEAPON;
     row.armor = 0;
     row.e = 0;
     row.c = 0;
@@ -161,25 +166,32 @@ function buyItem(stats, round, a, itemId) {
     return true;
   }
   if (weapon) {
-    const prev = a.bought.weapon;
-    if (prev && a.weapon === itemId) {
-      // Vende: volta a arma de antes.
+    // Cada arma vai para a vaga do tipo dela: pistola ou principal.
+    const pistol = isPistol(itemId);
+    const slot = pistol ? 'sidearm' : 'primary';
+    const now = pistol ? sidearmOf(a) : primaryOf(a);
+    const cur = now ? now.weapon : null;
+    const prev = a.bought[slot]; // {before} se já comprou nesta vaga neste round
+    if (prev && cur === itemId) {
+      // Vende: volta a arma de antes (ou a vaga fica livre).
       row.credits += price(weapon);
-      a.weapon = prev;
-      a.bought.weapon = null;
+      if (prev.before) equipGun(a, gunOf(prev.before));
+      else removeGun(a, pistol);
+      a.bought[slot] = null;
     } else {
-      if (a.weapon === itemId) return false;
-      const refund = prev ? price(WEAPONS[a.weapon]) : 0;
+      if (cur === itemId) return false;
+      const refund = prev && cur ? price(WEAPONS[cur]) : 0;
       if (row.credits + refund < price(weapon)) return false;
       row.credits += refund - price(weapon);
-      if (!prev) a.bought.weapon = a.weapon;
-      a.weapon = itemId;
-      if (a.bought.weapon === itemId) a.bought.weapon = null;
+      if (!prev) a.bought[slot] = { before: cur };
+      equipGun(a, gunOf(itemId));
+      if (a.bought[slot].before === itemId) a.bought[slot] = null;
     }
-    a.ammo = weaponOf(a).mag;
-    a.reserve = weaponOf(a).reserve;
-    a.reload = 0;
-    row.weapon = a.weapon;
+    a.cooldown = 0;
+    const main = primaryOf(a) || sidearmOf(a);
+    const side = sidearmOf(a);
+    row.weapon = main ? main.weapon : DEFAULT_WEAPON;
+    row.sidearm = side ? side.weapon : DEFAULT_WEAPON;
     return true;
   }
   if (armor) {
@@ -225,7 +237,8 @@ function botBuy(stats, round) {
     const plan = BOT_BUYS.find(([cost]) => credits >= cost);
     if (!plan) continue;
     const [, weapon, armor] = plan;
-    if (weapon && WEAPONS[weapon].tier > weaponOf(a).tier) buyItem(stats, round, a, weapon);
+    const mine = isPistol(weapon) ? sidearmOf(a) : primaryOf(a);
+    if (weapon && WEAPONS[weapon].tier > (mine ? WEAPONS[mine.weapon].tier : -1)) buyItem(stats, round, a, weapon);
     if (armor) buyItem(stats, round, a, armor);
     // Com o que sobrar: as duas habilidades compradas.
     if (round.infiniteCredits || row.credits >= 300) buyItem(stats, round, a, 'ab_c');

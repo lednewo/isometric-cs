@@ -126,7 +126,8 @@ function buy(payload) {
 
 /**
  * Botões do Flutter (`input`): `{button: 'action', down}` segura/solta
- * plantar/desarmar; `reload`, `drop`, `pickup` são um toque; `{button:
+ * plantar/desarmar; `reload`, `drop`, `pickup`, `swap` (troca principal ↔
+ * pistola) e `knife` (puxa/guarda a faca) são um toque; `{button:
  * 'walk', on}` liga/desliga o andar sem som; `{button: 'ability', slot}`
  * toca na habilidade (q, e, c, x). O resto é ignorado.
  */
@@ -139,6 +140,8 @@ function playerInput(payload) {
     case 'reload':
     case 'drop':
     case 'pickup':
+    case 'swap':
+    case 'knife':
       input[payload.button] = true;
       break;
     case 'walk':

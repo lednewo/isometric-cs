@@ -48,7 +48,7 @@ function stepRound(world, round, dt, input, rng) {
       a.reload -= dt;
       if (a.reload <= 0) {
         // Recarga tira do pente reserva; sem reserva, a arma fica vazia.
-        const take = Math.min(weaponOf(a).mag - a.ammo, a.reserve);
+        const take = Math.min((WEAPONS[a.weapon] || weaponOf(a)).mag - a.ammo, a.reserve);
         a.reload = 0; a.ammo += take; a.reserve -= take;
       }
     }

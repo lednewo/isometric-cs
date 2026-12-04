@@ -72,7 +72,7 @@ assets/webview/
 | Flutter → JS | `startTraining` | `{playerAgent?}` (Estande de Treino) |
 | Flutter → JS | `pause` / `resume` | — |
 | Flutter → JS | `setPlayerName` | `{name}`: nome do jogador na tabela (l10n `hudYou`) |
-| Flutter → JS | `input` | botões do HUD: `{button: 'action', down}` (segurar), `{button: 'reload'/'drop'/'pickup'}` (um toque), `{button: 'walk', on}`, `{button: 'ability', slot}` (q/e/c/x: prepara/cancela); ignorado com a cena pausada |
+| Flutter → JS | `input` | botões do HUD: `{button: 'action', down}` (segurar), `{button: 'reload'/'drop'/'pickup'/'swap'/'knife'}` (um toque), `{button: 'walk', on}`, `{button: 'ability', slot}` (q/e/c/x: prepara/cancela); ignorado com a cena pausada |
 | Flutter → JS | `buy` | `{item}`: compra (ou vende o que comprou no round) o item da loja: id do arsenal, `ab_e` ou `ab_c`; ignorado fora da fase de compra ou com a cena pausada |
 | JS → Flutter | `ready` | — |
 | JS → Flutter | `roundEnded` | `{roundId, winner, reason}` |
@@ -162,3 +162,7 @@ Multiplayer online, granadas/utilitários, progressão/contas, anúncios e compr
 - **HUD da ultimate**: o botão X mostra uma bolinha por abate e quantos faltam ("FALTAM 3"); quando enche, brilha e aparece "ULTIMATE PRONTA!" no meio da tela.
 - **Loja**: mostra o mínimo de créditos do próximo round (o que sobra agora + 1200 da derrota; no último round da metade, o valor inicial). Cada metade começa com 800 créditos.
 - **Fim de partida**: o Flutter mostra (`MatchSummary`, com o último `scoreState` da cena) o placar geral das duas equipes com o **MVP da partida** (melhor pontuação do time que venceu, ★) e o **MVP da equipe** (melhor do time que perdeu, ☆); a faixa do Flutter embaixo tem o resultado e os botões.
+- **Inventário**: cada agente tem uma **pistola** e, no máximo, uma **arma principal** (`weapon/ammo/reserve` = a da mão; `spare` = a guardada), mais a **faca** (`KNIFE`: 50 de dano por golpe, um golpe a cada 1,5 s, alcance de 1,7 m; não cai e não está na loja). Botões **TROCAR** (principal ↔ pistola; teclas 1/2) e **FACA** (tecla 3). Comprar ou pegar uma arma ocupa a vaga do tipo dela; a da mesma vaga cai no chão (ou volta ao estoque, na loja). Morreu: cai a principal (ou a pistola, se não tinha principal). Passa para o próximo round com as duas (`row.weapon` + `row.sidearm`).
+- **Bots e a faca**: arma sem bala nenhuma → trocam para a outra; as duas sem bala → puxam a faca e correm para cima do inimigo (até a defesa, antes do plant). Pegaram arma do chão → guardam a faca.
+- **Arma no chão**: fica num totem pequeno (base sextavada com anel azul-piscina aceso e um facho de luz) com a arma em pé flutuando por cima, girando em torno de si mesma (`AgentModels.floatingGun`).
+- **Faca na mão**: modelo próprio (cabo com pomo laranja, guarda escura, lâmina de aço com o fio aceso); o braço faz o golpe e toca o som `slash`.

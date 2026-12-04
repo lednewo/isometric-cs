@@ -886,8 +886,43 @@ const AgentModels = (() => {
     return m;
   }
 
+  // Lâmina da faca: perfil (frente × altura) extrudado na largura.
+  function blade(g, mat) {
+    const sh = new THREE.Shape();
+    sh.moveTo(3.5, -0.6);
+    sh.lineTo(19, -0.6);
+    sh.quadraticCurveTo(23, 0.2, 25, 2.3); // ponta
+    sh.lineTo(20, 3.2);
+    sh.quadraticCurveTo(16, 3.9, 12, 3.7); // costas com o recorte
+    sh.lineTo(10, 4.4);
+    sh.lineTo(3.5, 4.4);
+    sh.closePath();
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 1.3, bevelEnabled: false, curveSegments: 6 });
+    geo.rotateZ(-Math.PI / 2); // perfil x → frente (−y)
+    geo.rotateY(-Math.PI / 2); // perfil y → cima (+z); largura → lado
+    geo.computeBoundingBox();
+    const c = new THREE.Vector3();
+    geo.boundingBox.getCenter(c);
+    const size = new THREE.Vector3();
+    geo.boundingBox.getSize(size);
+    geo.translate(-c.x, -c.y, -c.z);
+    return gpart(geo, mat, c.x, c.y, c.z, [size.x, size.y, size.z], g);
+  }
+
   // Cada função devolve { tip: distância da boca do cano, u: altura do cano }.
   const GUN_BUILD = {
+    // Faca tática: cabo emborrachado com pomo laranja, guarda escura e
+    // lâmina de aço com o fio aceso em azul-piscina.
+    knife(g) {
+      seg(g, GUN.poly(), -7, 2, -1.4, 2.6, 3.4); // cabo
+      seg(g, GUN.dark(), -5, -4, -1.5, 2.7, 3.6); // anéis do cabo
+      seg(g, GUN.dark(), -2, -1, -1.5, 2.7, 3.6);
+      seg(g, GUN.orange(), -9, -7, -1.8, 3, 3.8); // pomo
+      seg(g, GUN.dark(), 2, 3.6, -3, 5.4, 4.2); // guarda
+      blade(g, toon(0xc9d2dc));
+      seg(g, GUN.teal(), 4, 19, -0.9, -0.3, 1.5); // fio
+      return { tip: 25, u: 1.8 };
+    },
     sparrow(g) {
       seg(g, GUN.steel(), -3, 15, 0.5, 5);
       seg(g, GUN.dark(), -2, 11, -1.5, 0.5, 4.4);
@@ -1038,10 +1073,17 @@ const AgentModels = (() => {
     ud.muzzle = muzzle;
     ud.twoHanded = false;
     ud.weaponId = null;
+    // Golpe de faca: o braço desce rápido para a frente e volta.
+    let swing = 0;
+    ud.slash = () => { swing = 1; };
     const inner = ud.animate;
     ud.animate = (dt, speed, alive) => {
       inner(dt, speed, alive);
       if (!alive) return;
+      if (swing > 0) {
+        swing = Math.max(0, swing - dt * 4);
+        gunArm.rotation.x -= Math.sin(swing * Math.PI) * 1.5;
+      }
       if (ud.twoHanded) {
         // Duas mãos: arma mais ao centro, a outra mão segura a parte da frente.
         gunArm.rotation.z = 0.42;
@@ -1109,6 +1151,31 @@ const AgentModels = (() => {
     return root;
   }
 
+  // ── Arma em pé (no totem de arma caída) ─────────────────────────────
+  // A arma na posição de tiro (cano para a frente, em pé), com o centro na
+  // origem — para girar em torno de si mesma.
+  function floatingGun(id) {
+    if (!GUN_BUILD[id]) return null;
+    const g = new THREE.Group();
+    GUN_BUILD[id](g);
+    g.scale.set(GUN_SCALE.w, GUN_SCALE.l, GUN_SCALE.h);
+    const upright = new THREE.Group();
+    upright.rotation.x = -Math.PI / 2; // cima da arma (+z) → +Y do mundo
+    upright.add(g);
+    const holder = new THREE.Group();
+    holder.scale.setScalar(UNIT);
+    holder.add(upright);
+    const root = new THREE.Group();
+    root.add(holder);
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(holder);
+    const c = new THREE.Vector3();
+    box.getCenter(c);
+    holder.position.sub(c);
+    root.userData = { kind: 'floatingGun', weaponId: id, size: box.getSize(new THREE.Vector3()) };
+    return root;
+  }
+
   // ── Boneco de treino (Estande de Treino) ───────────────────────────
   // Saco de pancada num poste com alvo laranja no peito; balança quando apanha.
   function dummy() {
@@ -1145,7 +1212,7 @@ const AgentModels = (() => {
     return root;
   }
 
-  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, dummy, equip, droppedGun, weaponIds: Object.keys(GUN_BUILD),
+  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, dummy, equip, droppedGun, floatingGun, weaponIds: Object.keys(GUN_BUILD),
     // Peças para montar modelos fora deste arquivo (p. ex. drone_suporte.js).
     parts: Object.freeze({ UNIT, toon, glow, ghost, box, chamferBox, solid, decal, pivot }) });
 })();

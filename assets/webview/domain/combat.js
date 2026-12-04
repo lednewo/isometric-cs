@@ -20,6 +20,7 @@ function dropBomb(round, a, byChoice) {
 }
 
 function startReload(a) {
+  if (a.knifeOut) return; // faca na mão: nada para recarregar
   const w = weaponOf(a);
   if (a.reload > 0 || a.ammo >= w.mag || a.reserve <= 0) return;
   a.reload = w.reload;
@@ -58,9 +59,46 @@ function traceShot(world, round, shooter, angle) {
   return { target: best, device, dist: bestT, dx, dy };
 }
 
+/**
+ * Golpe de faca: acerta o inimigo (ou objeto inimigo) mais perto na frente,
+ * a até `KNIFE.range`. 50 de dano, um golpe a cada 1,5 s.
+ */
+function knifeSlash(world, round, a) {
+  a.cooldown = KNIFE.interval;
+  const reach = KNIFE.range;
+  let best = null;
+  let bestD = reach;
+  for (const t of round.agents) {
+    if (!t.alive || t.team === a.team) continue;
+    const d = Math.hypot(t.x - a.x, t.y - a.y);
+    if (d > bestD) continue;
+    if (d > 0.5 && Math.abs(angleDiff(a.angle, Math.atan2(t.y - a.y, t.x - a.x))) > 0.8) continue;
+    if (!lineOfSight(world, a.x, a.y, t.x, t.y)) continue;
+    best = t;
+    bestD = d;
+  }
+  let device = null;
+  if (!best) {
+    for (const dv of round.devices || []) {
+      if (!shootable(dv) || dv.team === a.team) continue;
+      const d = Math.hypot(dv.x - a.x, dv.y - a.y);
+      if (d > reach + 0.3) continue;
+      if (Math.abs(angleDiff(a.angle, Math.atan2(dv.y - a.y, dv.x - a.x))) > 0.8) continue;
+      device = dv;
+      break;
+    }
+  }
+  round.events.push({ type: 'slash', id: a.id, team: a.team, x: a.x, y: a.y, angle: a.angle, hit: !!(best || device) });
+  if (best) applyDamage(round, a, best, KNIFE.damage);
+  else if (device) damageDevice(world, round, device, KNIFE.damage);
+  return true;
+}
+
 function tryFire(world, round, a, rng, spread) {
   if (round.phase !== 'live') return false;
-  if (!a.alive || a.reload > 0 || a.cooldown > 0) return false;
+  if (!a.alive || a.cooldown > 0) return false;
+  if (a.knifeOut) return knifeSlash(world, round, a);
+  if (a.reload > 0) return false;
   if (a.ammo <= 0) { startReload(a); return false; }
   const w = weaponOf(a);
   a.ammo--;

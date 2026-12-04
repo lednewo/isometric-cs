@@ -13,6 +13,10 @@ function applyPlayer(world, round, a, input, dt, rng) {
   }
   a.wantsAction = !!input.action && actionFor(world, round, a) !== null;
   if (input.reload) startReload(a);
+  // TROCAR: principal ↔ pistola (com a faca na mão, volta para a arma).
+  if (input.swap) swapGun(a);
+  // FACA: puxa a faca (tocar de novo guarda).
+  if (input.knife) toggleKnife(a);
   // Confuso (Ressaca, Fosso do Diabo): o movimento sai invertido.
   const flip = a.confusedUntil > round.elapsed ? -1 : 1;
   const mx = (input.move ? input.move.x : 0) * flip;

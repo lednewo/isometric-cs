@@ -55,8 +55,11 @@ function shopStateOf() {
     let owned;
     let refund = 0;
     if (w) {
-      owned = player.weapon === id;
-      if (player.bought.weapon) refund = WEAPONS[player.weapon].price;
+      // Compara com a arma da mesma vaga (pistola ou principal).
+      const pistol = isPistol(id);
+      const same = pistol ? sidearmOf(player) : primaryOf(player);
+      owned = !!same && same.weapon === id;
+      if (player.bought[pistol ? 'sidearm' : 'primary'] && same) refund = WEAPONS[same.weapon].price;
     } else {
       owned = player.bought.armor ? player.bought.armor.id === id : player.armor >= ar.value;
       if (player.bought.armor) refund = ARMORS[player.bought.armor.id].price;

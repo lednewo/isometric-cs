@@ -86,6 +86,7 @@ function updateDummies(round) {
   if (p) {
     Object.assign(p.ab, { q: chargesOf(p.kind, 'q'), qCd: 0, e: chargesOf(p.kind, 'e'), c: chargesOf(p.kind, 'c') });
     p.ult = CONFIG.ultKills;
-    p.reserve = weaponOf(p).reserve; // munição reserva sem fim no treino
+    if (WEAPONS[p.weapon]) p.reserve = WEAPONS[p.weapon].reserve; // munição reserva sem fim no treino
+    if (p.spare) p.spare.reserve = WEAPONS[p.spare.weapon].reserve;
   }
 }

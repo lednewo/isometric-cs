@@ -22,6 +22,8 @@ function frame(now) {
     input.reload = false;
     input.drop = false;
     input.pickup = false;
+    input.swap = false;
+    input.knife = false;
     input.ability = null;
     input.tapPoint = null;
     drainEvents();
@@ -98,6 +100,12 @@ function drainEvents() {
       playWorldSound('wind', ev.x, ev.y, focusAgent(), 30, ev.water ? 0.35 : 0.55, 0.8);
     } else if (ev.type === 'splash') {
       playWorldSound('splash', ev.x, ev.y, focusAgent(), ev.big ? 26 : 18, ev.big ? 0.75 : 0.55, 1.1);
+    } else if (ev.type === 'slash') {
+      // Facada: o boneco faz o golpe; som de lâmina (e do corte, se pegou).
+      const src = round.agents[ev.id];
+      const model = src && agentModels.get(src.team + ':' + src.kind);
+      if (model && model.userData.slash) model.userData.slash();
+      playWorldSound('slash', ev.x, ev.y, focusAgent(), 10, ev.hit ? 0.8 : 0.55, 1.2, AUDIO.maxVoices, ev.hit ? 0.85 : 1.1);
     } else if (ev.type === 'defuseStart') {
       playWorldSound('defuse', ev.x, ev.y, focusAgent(), 26, 0.85, 1.1, AUDIO.maxVoices + 2);
     } else if (ev.type === 'sonar') {

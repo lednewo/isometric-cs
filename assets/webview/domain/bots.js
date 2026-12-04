@@ -138,6 +138,7 @@ function updateBot(world, round, a, dt, rng) {
   // Na fase de compra o bot só se posiciona: não persegue nem mira ninguém.
   const target = b.targetId != null && round.phase === 'live' ? round.agents[b.targetId] : null;
   a.wantsAction = false;
+  botArm(a);
   if (target && target.alive) {
     b.reaction -= dt;
     a.moving = false;
@@ -146,8 +147,14 @@ function updateBot(world, round, a, dt, rng) {
     const dist = Math.hypot(target.x - a.x, target.y - a.y);
     const range = weaponOf(a).range;
     // Defesa antes do plant: segura o ângulo e espera (não vai para cima).
-    const holding = a.team === 'defense' && round.bomb.state !== 'planted';
-    if (dist > range * 0.9 && holding) {
+    // Só com a faca (sem bala nenhuma) ela corre para cima.
+    const holding = a.team === 'defense' && round.bomb.state !== 'planted' && !a.knifeOut;
+    if (a.knifeOut && dist > range * 0.75) {
+      // Faca: corre para cima do inimigo.
+      const k = (CONFIG.botSpeed * (a.speedNow || 1) * dt) / dist;
+      moveAgent(world, a, (target.x - a.x) * k, (target.y - a.y) * k);
+      a.moving = true;
+    } else if (dist > range * 0.9 && holding) {
       // fora do alcance da arma: fica parado mirando, esperando chegar
     } else if (dist > range * 0.9) {
       // Arma de alcance curto: chega mais perto antes de atirar.
@@ -187,8 +194,25 @@ function updateBot(world, round, a, dt, rng) {
       return;
     }
   }
-  if (a.ammo < weaponOf(a).mag * 0.4) startReload(a);
+  if (!a.knifeOut && a.ammo < weaponOf(a).mag * 0.4) startReload(a);
   followPath(world, round, a, dt);
+}
+
+/**
+ * Bot escolhe o que tem na mão: arma sem bala nenhuma → a outra arma; as
+ * duas sem bala → a faca (e corre para matar na facada). Achou bala de novo
+ * (pegou uma arma do chão): guarda a faca.
+ */
+function botArm(a) {
+  const hand = { weapon: a.weapon, ammo: a.ammo, reserve: a.reserve };
+  if (a.knifeOut) {
+    if (!gunEmpty(hand)) a.knifeOut = false;
+    else if (a.spare && !gunEmpty(a.spare)) { a.knifeOut = false; swapGun(a); }
+    return;
+  }
+  if (!gunEmpty(hand)) return;
+  if (a.spare && !gunEmpty(a.spare)) swapGun(a);
+  else toggleKnife(a);
 }
 
 /** Objeto inimigo à vista para o bot atirar (o mais perto, no alcance da arma). */

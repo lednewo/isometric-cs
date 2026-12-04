@@ -13,7 +13,7 @@ vm.runInContext(
   'this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
-    ' canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, pickupWeapon, nearestDrop, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
+    ' canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, placeDrop, pickupWeapon, nearestDrop, primaryOf, sidearmOf, equipGun, swapGun, toggleKnife, KNIFE, gunEmpty, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
     ' ensureStats, recordKill, rankSquad, killAgent,' +
     ' awardRound, startRoundEconomy,' +
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
@@ -1535,7 +1535,7 @@ test('arma no chão: quem morre deixa a arma com as balas exatas', () => {
   assert.deepEqual(Array.from(round.drops.map((d) => d.weapon)), ['warden', 'sparrow']);
 });
 
-test('arma no chão: o jogador pega com PEGAR e a dele fica no lugar', () => {
+test('arma no chão: o jogador pega com PEGAR; vai para a vaga do tipo dela (a da mesma vaga cai no lugar)', () => {
   const round = liveRound('attack');
   const me = player(round);
   for (const x of round.agents) if (x.bot) x.bot.think = 1e9;
@@ -1548,12 +1548,27 @@ test('arma no chão: o jogador pega com PEGAR e a dele fica no lugar', () => {
   assert.equal(me.weapon, 'sparrow', 'sem apertar PEGAR, nada muda');
   g.stepRound(world, round, 0.01, { pickup: true }, seeded(1));
   assert.deepEqual([me.weapon, me.ammo, me.reserve], ['leviathan', 1, 2]);
-  assert.equal(round.drops.length, 1);
-  assert.deepEqual([round.drops[0].weapon, round.drops[0].ammo, round.drops[0].reserve], ['sparrow', 5, 16]);
-  // Longe demais: não pega.
-  me.x += 5;
+  // Não tinha principal: a pistola fica guardada, nada cai.
+  assert.deepEqual([me.spare.weapon, me.spare.ammo, me.spare.reserve], ['sparrow', 5, 16]);
+  assert.equal(round.drops.length, 0);
+  // Outra principal no chão: troca a principal, e a Leviathan cai.
+  g.placeDrop(round, { weapon: 'warden', ammo: 30, reserve: 60 }, me.x, me.y, 99);
   g.stepRound(world, round, 0.01, { pickup: true }, seeded(1));
-  assert.equal(me.weapon, 'leviathan');
+  assert.equal(me.weapon, 'warden');
+  assert.equal(me.spare.weapon, 'sparrow');
+  assert.deepEqual(Array.from(round.drops, (d) => d.weapon), ['leviathan']);
+  // Uma pistola: troca a pistola (a Sparrow cai), a principal continua.
+  round.drops.length = 0;
+  g.placeDrop(round, { weapon: 'deadeye', ammo: 8, reserve: 8 }, me.x, me.y, 99);
+  g.stepRound(world, round, 0.01, { pickup: true }, seeded(1));
+  assert.equal(me.weapon, 'deadeye');
+  assert.equal(me.spare.weapon, 'warden');
+  assert.deepEqual(Array.from(round.drops, (d) => d.weapon), ['sparrow']);
+  // Longe demais: não pega.
+  round.drops.length = 0;
+  g.placeDrop(round, { weapon: 'tempest', ammo: 8, reserve: 8 }, me.x + 5, me.y, 99);
+  g.stepRound(world, round, 0.01, { pickup: true }, seeded(1));
+  assert.equal(me.weapon, 'deadeye');
 });
 
 test('arma no chão: o bot busca a de mais dano por perto e troca', () => {
@@ -1575,7 +1590,7 @@ test('arma no chão: o bot busca a de mais dano por perto e troca', () => {
   for (let i = 0; i < 200 && bot.weapon === 'sparrow'; i++) g.stepRound(world, round, 0.02, {}, seeded(2));
   assert.equal(bot.weapon, 'leviathan');
   assert.deepEqual([bot.ammo, bot.reserve], [4, 9]);
-  assert.ok(round.drops.some((d) => d.weapon === 'sparrow'), 'a Sparrow dele ficou no chão');
+  assert.equal(bot.spare.weapon, 'sparrow', 'a Sparrow ficou guardada como pistola');
 });
 
 test('Nevasca no Estande: boneco leva 50 na entrada, depois 10/s até 1, com os números de dano', () => {
@@ -1683,4 +1698,101 @@ test('bots: não veem quem está atrás deles (só bem colado) e a defesa não v
   const x0 = bot.x;
   for (let t = 0; t < 1; t += 0.05) g.stepRound(world, round, 0.05, {}, seeded(2));
   assert.ok(Math.abs(bot.x - x0) < 0.3, 'segurou a posição: ' + (bot.x - x0));
+});
+
+test('inventário: principal + pistola; TROCAR alterna; FACA dá 50 por golpe a cada 1,5 s', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  for (const x of round.agents) if (x.bot) x.bot.think = 1e9;
+  assert.equal(me.weapon, 'sparrow');
+  assert.equal(me.spare, null, 'começa só com a pistola');
+  g.equipGun(me, { weapon: 'warden', ammo: 30, reserve: 60 });
+  assert.equal(me.weapon, 'warden');
+  assert.equal(me.spare.weapon, 'sparrow');
+  g.stepRound(world, round, 0.01, { swap: true }, seeded(1));
+  assert.equal(me.weapon, 'sparrow', 'TROCAR: pistola na mão');
+  assert.equal(me.spare.weapon, 'warden');
+  g.stepRound(world, round, 0.01, { knife: true }, seeded(1));
+  assert.equal(me.knifeOut, true);
+  assert.equal(g.KNIFE.damage, 50);
+  assert.equal(g.KNIFE.interval, 1.5);
+  // Golpe: inimigo colado na frente.
+  const foe = round.agents.find((x) => x.team === 'defense');
+  foe.x = me.x + 1; foe.y = me.y; foe.hp = 100; foe.armor = 0;
+  me.angle = 0; me.cooldown = 0;
+  const ammo = me.ammo;
+  g.stepRound(world, round, 0.01, { fire: true, aim: 0 }, seeded(1));
+  assert.equal(foe.hp, 50, 'um golpe: 50');
+  assert.equal(me.ammo, ammo, 'faca não gasta bala');
+  g.stepRound(world, round, 1.0, { fire: true, aim: 0 }, seeded(1));
+  assert.equal(foe.hp, 50, 'antes de 1,5 s não golpeia de novo');
+  foe.x = me.x + 1; foe.y = me.y;
+  for (let t = 0; t < 0.6; t += 0.05) g.stepRound(world, round, 0.05, { fire: true, aim: 0 }, seeded(1));
+  assert.equal(foe.alive, false, 'segundo golpe: morreu');
+  // Longe: não acerta.
+  const foe2 = round.agents.find((x) => x.team === 'defense' && x.alive);
+  foe2.x = me.x + 3; foe2.y = me.y; foe2.hp = 100;
+  me.cooldown = 0;
+  g.stepRound(world, round, 0.01, { fire: true, aim: 0 }, seeded(1));
+  assert.equal(foe2.hp, 100);
+  // TROCAR com a faca: volta para a arma.
+  g.stepRound(world, round, 0.01, { swap: true }, seeded(1));
+  assert.equal(me.knifeOut, false);
+  assert.equal(me.weapon, 'sparrow');
+});
+
+test('morte: cai a principal (a pistola fica com o corpo); loja põe cada arma na sua vaga', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  g.equipGun(me, { weapon: 'tempest', ammo: 10, reserve: 20 });
+  g.stepRound(world, round, 0.01, { swap: true }, seeded(1)); // pistola na mão
+  g.killAgent(round, me, null);
+  assert.deepEqual(Array.from(round.drops, (d) => d.weapon), ['tempest']);
+  // Loja: comprar pistola troca a pistola; principal troca a principal.
+  const stats = g.ensureStats({}, round);
+  const r2 = g.createRound(world, { id: 3, playerSide: 'attack', rng: seeded(4) });
+  const p2 = player(r2);
+  const st2 = g.ensureStats({}, r2);
+  r2.phase = 'freeze';
+  st2[p2.squad + ':' + p2.slot].credits = 9000;
+  assert.equal(g.buyItem(st2, r2, p2, 'warden'), true);
+  assert.equal(p2.weapon, 'warden');
+  assert.equal(p2.spare.weapon, 'sparrow');
+  assert.equal(g.buyItem(st2, r2, p2, 'deadeye'), true);
+  assert.equal(g.sidearmOf(p2).weapon, 'deadeye');
+  assert.equal(g.primaryOf(p2).weapon, 'warden');
+  assert.equal(g.buyItem(st2, r2, p2, 'warden'), true, 'vende a principal');
+  assert.equal(g.primaryOf(p2), null);
+  assert.equal(st2[p2.squad + ':' + p2.slot].credits, 9000 - 800);
+  // Leva as duas para o próximo round.
+  g.buyItem(st2, r2, p2, 'tempest');
+  g.keepLoadouts(st2, r2);
+  const r3 = g.createRound(world, { id: 4, playerSide: 'attack', rng: seeded(5), loadouts: g.loadoutsFrom(st2) });
+  const p3 = player(r3);
+  assert.deepEqual([p3.weapon, p3.spare.weapon], ['tempest', 'deadeye']);
+  assert.ok(stats);
+});
+
+test('bots: sem bala nas duas armas puxam a faca e correm para cima', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  const bot = round.agents.find((x) => x.team === 'defense' && x.bot);
+  for (const x of round.agents) {
+    if (x === bot || x === me) continue;
+    x.alive = false;
+  }
+  bot.x = 20.5; bot.y = 15.5; bot.angle = 0;
+  me.x = 26.5; me.y = 15.5; me.hp = 100; me.armor = 0;
+  g.equipGun(bot, { weapon: 'warden', ammo: 0, reserve: 0 });
+  bot.spare = { weapon: 'sparrow', ammo: 0, reserve: 0 };
+  bot.bot.think = 0;
+  const x0 = bot.x;
+  let hurt = false;
+  for (let t = 0; t < 6 && me.alive; t += 0.05) {
+    g.stepRound(world, round, 0.05, {}, seeded(3));
+    if (me.hp < 100) hurt = true;
+  }
+  assert.equal(bot.knifeOut, true, 'puxou a faca');
+  assert.ok(bot.x > x0 + 3, 'correu para cima: ' + (bot.x - x0));
+  assert.ok(hurt, 'acertou facada');
 });

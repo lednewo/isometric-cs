@@ -14,12 +14,20 @@ Map<String, Object?> wire({
   bool canDrop = true,
   String? pickup = 'Hálux',
   bool walking = false,
+  String? spare = 'Sparrow',
+  bool knife = false,
 }) => {
   'mode': 'match',
   'phase': 'live',
   'playerSide': 'attack',
   'objective': {'kind': 'attack', 'site': 'A'},
-  'player': {'alive': alive, 'hp': 100, 'weapon': 'sparrow'},
+  'player': {
+    'alive': alive,
+    'hp': 100,
+    'weapon': 'warden',
+    'spareWeapon': spare,
+    'knife': knife,
+  },
   'action': action,
   'canDropBomb': canDrop,
   'pickupWeapon': pickup,
@@ -84,6 +92,8 @@ void main() {
                 onPickup: () => calls.add('pickup'),
                 onWalk: (on) => calls.add('walk:$on'),
                 onAbility: (slot) => calls.add('ability:${slot.wireName}'),
+                onSwap: () => calls.add('swap'),
+                onKnife: () => calls.add('knife'),
               ),
             ],
           ),
@@ -118,6 +128,8 @@ void main() {
       await tester.tap(find.byKey(const Key('btn-walk')));
       await tester.tap(find.byKey(const Key('ability-q')));
       await tester.tap(find.byKey(const Key('ability-x')));
+      await tester.tap(find.byKey(const Key('btn-swap')));
+      await tester.tap(find.byKey(const Key('btn-knife')));
       expect(calls.skip(2), [
         'reload',
         'drop',
@@ -125,6 +137,8 @@ void main() {
         'walk:true',
         'ability:q',
         'ability:x',
+        'swap',
+        'knife',
       ]);
       // Textos da barra (PRONTA ×3, —, 12s, FALTA 1) e as teclas.
       expect(find.text('PRONTA ×3'), findsOneWidget);
@@ -144,6 +158,8 @@ void main() {
           'btn-drop',
           'btn-pickup',
           'btn-walk',
+          'btn-swap',
+          'btn-knife',
         ])
           tester.getRect(find.byKey(Key(k))),
       ];
@@ -185,6 +201,19 @@ void main() {
     expect(find.byKey(const Key('btn-pickup')), findsNothing);
     await tester.tap(find.byKey(const Key('btn-walk')));
     expect(calls, ['walk:false']);
+  });
+
+  testWidgets('só uma arma: sem TROCAR; com a faca na mão, TROCAR volta', (
+    tester,
+  ) async {
+    final cubit = await pump(tester, const Size(800, 360));
+    cubit.onHudState(wire(spare: null));
+    await tester.pump();
+    expect(find.byKey(const Key('btn-swap')), findsNothing);
+    expect(find.byKey(const Key('btn-knife')), findsOneWidget);
+    cubit.onHudState(wire(spare: null, knife: true));
+    await tester.pump();
+    expect(find.byKey(const Key('btn-swap')), findsOneWidget);
   });
 
   testWidgets('morto: sem botões', (tester) async {

@@ -12,18 +12,25 @@ function weaponScore(id) {
   return w ? w.damage * (w.pellets || 1) : 0;
 }
 
-function dropWeapon(round, a, x, y) {
-  if (!WEAPONS[a.weapon]) return null;
+/** Põe uma arma (`{weapon, ammo, reserve}`) no chão. */
+function placeDrop(round, gun, x, y, ownerId) {
+  if (!gun || !WEAPONS[gun.weapon]) return null;
   const id = round.nextObjId++;
   const drop = {
-    id, weapon: a.weapon, ammo: a.ammo, reserve: a.reserve, x, y,
+    id, weapon: gun.weapon, ammo: gun.ammo, reserve: gun.reserve, x, y,
     // Cai virada para um lado qualquer (fixo por arma, sem sorteio).
     angle: (id * 2.399963) % (Math.PI * 2),
-    ownerId: a.id,
+    ownerId,
   };
   round.drops.push(drop);
-  round.events.push({ type: 'weaponDrop', dropId: id, weapon: a.weapon, x, y });
+  round.events.push({ type: 'weaponDrop', dropId: id, weapon: gun.weapon, x, y });
   return drop;
+}
+
+/** Morte: cai a arma principal (ou a pistola, se não tinha principal). */
+function dropWeapon(round, a, x, y) {
+  const gun = removeGun(a, !primaryOf(a));
+  return placeDrop(round, gun, x, y, a.id);
 }
 
 /** A arma no chão mais perto de `a`, dentro do alcance de pegar. */
@@ -42,12 +49,9 @@ function pickupWeapon(round, a, drop) {
   const i = round.drops.indexOf(drop);
   if (i < 0 || !a.alive) return false;
   round.drops.splice(i, 1);
-  dropWeapon(round, a, drop.x, drop.y);
-  a.weapon = drop.weapon;
-  a.ammo = drop.ammo;
-  a.reserve = drop.reserve;
-  a.reload = 0;
-  a.cooldown = Math.max(a.cooldown || 0, 0.25); // tempo de pôr a arma na mão
+  // Vai para a vaga do tipo dela; a que estava lá (se tinha) cai no lugar.
+  const out = equipGun(a, drop);
+  if (out) placeDrop(round, out, drop.x, drop.y, a.id);
   if (a.bot) { a.bot.dropGoal = null; a.bot.goalKey = null; }
   round.events.push({ type: 'pickup', id: a.id, weapon: a.weapon });
   return true;
@@ -56,9 +60,12 @@ function pickupWeapon(round, a, drop) {
 /** Bot: a melhor arma no chão (mais dano que a dele) que vale ir buscar. */
 function botDropGoal(round, a) {
   if (round.phase !== 'live' || a.hasBomb) return null;
-  const mine = weaponScore(a.weapon);
   let best = null;
   for (const d of round.drops) {
+    // Compara com a arma da mesma vaga (principal com principal…); vaga
+    // livre ou arma sem bala: qualquer uma serve.
+    const same = isPistol(d.weapon) ? sidearmOf(a) : primaryOf(a);
+    const mine = same && !gunEmpty(same) ? weaponScore(same.weapon) : 0;
     if (weaponScore(d.weapon) <= mine) continue;
     if (Math.hypot(d.x - a.x, d.y - a.y) > CONFIG.botPickupRange) continue;
     // Um colega já vai buscar esta (e está mais perto): deixa para ele.

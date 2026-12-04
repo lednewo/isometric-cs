@@ -152,6 +152,8 @@ class HudPlayer {
     required this.reloading,
     required this.hasBomb,
     this.agent,
+    this.spareWeapon,
+    this.knife = false,
   });
 
   final bool alive;
@@ -169,9 +171,17 @@ class HudPlayer {
   final bool reloading;
   final bool hasBomb;
 
+  /// Nome da outra arma (guardada), ou null se só tem uma.
+  final String? spareWeapon;
+
+  /// Está com a faca na mão (no lugar da arma).
+  final bool knife;
+
   @override
   bool operator ==(Object other) =>
       other is HudPlayer &&
+      other.spareWeapon == spareWeapon &&
+      other.knife == knife &&
       other.alive == alive &&
       other.agent == agent &&
       other.hp == hp &&
@@ -195,6 +205,8 @@ class HudPlayer {
     reserve,
     reloading,
     hasBomb,
+    spareWeapon,
+    knife,
   );
 }
 
@@ -539,6 +551,8 @@ class HudState {
       reserve: _int(json['reserve']) ?? 0,
       reloading: json['reloading'] == true,
       hasBomb: json['hasBomb'] == true,
+      spareWeapon: _string(json['spareWeapon']),
+      knife: json['knife'] == true,
     );
   }
 

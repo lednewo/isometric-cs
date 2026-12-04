@@ -277,11 +277,12 @@ test('arma no chão: modelo deitado na cena e botão PEGAR com o nome', () => {
   assert.equal(out.inScene, true);
   assert.equal(out.ring, true);
   assert.equal(out.pickup, 'Hálux', 'o Flutter mostra PEGAR com o nome');
-  // PEGAR: a arma some da cena e a do jogador aparece no chão.
+  // PEGAR: a arma some da cena; a pistola do jogador fica guardada.
   s.App.input({ button: 'pickup' }); // botão PEGAR do Flutter (ou a tecla V)
   s.pump(2);
   assert.equal(s.run("round.agents.find((a) => a.isPlayer).weapon"), 'warden');
-  assert.equal(s.run('dropMeshes.size'), 1);
+  assert.equal(s.run("round.agents.find((a) => a.isPlayer).spare.weapon"), 'sparrow');
+  assert.equal(s.run('dropMeshes.size'), 0);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
@@ -1197,5 +1198,38 @@ test('input: botões do Flutter seguram a ação, recarregam, soltam a bomba e l
   s.App.pause();
   s.App.input({ button: 'action', down: true });
   assert.equal(s.run('input.action'), false);
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('inventário na cena: TROCAR e FACA pelos botões do Flutter; faca na mão do boneco; arma no totem girando', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 2, playerSide: 'attack', playerAgent: 'ferrolho' });
+  s.pump(30);
+  s.run(`(() => {
+    round.phase = 'live';
+    const me = round.agents.find((a) => a.isPlayer);
+    equipGun(me, { weapon: 'warden', ammo: 30, reserve: 60 });
+  })()`);
+  assert.equal(s.run('hudStateOf().player.spareWeapon'), 'Sparrow');
+  s.App.input({ button: 'swap' });
+  s.pump(2);
+  assert.equal(s.run("round.agents.find((a) => a.isPlayer).weapon"), 'sparrow');
+  s.App.input({ button: 'knife' });
+  s.pump(2);
+  assert.equal(s.run('hudStateOf().player.weapon'), 'knife');
+  assert.equal(s.run('hudStateOf().player.knife'), true);
+  assert.equal(s.run("agentModels.get(round.agents.find((a) => a.isPlayer).team + ':ferrolho').userData.weaponId"), 'knife');
+  // Arma no chão: totem com a arma girando.
+  const spin = s.run(`(() => {
+    const me = round.agents.find((a) => a.isPlayer);
+    placeDrop(round, { weapon: 'tempest', ammo: 5, reserve: 5 }, me.x + 3, me.y, 99);
+    syncDrops(1);
+    const m = [...dropMeshes.values()][0];
+    const a = m.userData.spin.rotation.y;
+    syncDrops(2);
+    return [a, m.userData.spin.rotation.y, m.userData.spin.children[0].userData.kind];
+  })()`);
+  assert.notEqual(spin[0], spin[1], 'gira');
+  assert.equal(spin[2], 'floatingGun');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

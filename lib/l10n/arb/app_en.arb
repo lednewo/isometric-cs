@@ -1043,5 +1043,17 @@
     "agentAbilityArpaoX": "Creates a water clone and controls it for 10 s. The clone glows (the enemy knows it's you) and a column of water marks where you activated it. If the clone dies, only it dies and Arpão returns there.",
     "@agentAbilityArpaoX": {
         "description": "Isometric CS agent select text"
+    },
+    "hudKnife": "KNIFE",
+    "@hudKnife": {
+        "description": "Isometric CS game text: knife button and the ammo label while holding the knife"
+    },
+    "hudSwapLabel": "Swap weapon (1/2)",
+    "@hudSwapLabel": {
+        "description": "Rótulo de acessibilidade do botão TROCAR"
+    },
+    "hudKnifeLabel": "Draw the knife (3)",
+    "@hudKnifeLabel": {
+        "description": "Rótulo de acessibilidade do botão FACA"
     }
 }

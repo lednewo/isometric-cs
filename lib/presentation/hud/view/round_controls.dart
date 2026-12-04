@@ -25,6 +25,8 @@ class RoundControls extends StatelessWidget {
     required this.onPickup,
     required this.onWalk,
     required this.onAbility,
+    this.onSwap,
+    this.onKnife,
     super.key,
   });
 
@@ -41,6 +43,12 @@ class RoundControls extends StatelessWidget {
 
   /// Toque numa habilidade da barra.
   final ValueChanged<AbilitySlot> onAbility;
+
+  /// TROCAR: principal ↔ pistola (com a faca, volta para a arma).
+  final VoidCallback? onSwap;
+
+  /// FACA: puxa (ou guarda) a faca.
+  final VoidCallback? onKnife;
 
   @override
   Widget build(BuildContext context) {
@@ -103,6 +111,52 @@ class RoundControls extends StatelessWidget {
                 ),
               ),
             ),
+            // TROCAR, em cima do R: só quando tem a outra arma (ou a faca
+            // na mão, para voltar para a arma).
+            if (onSwap != null &&
+                (player.spareWeapon != null || player.knife))
+              Positioned(
+                right: right,
+                bottom: bottom + 96,
+                child: _TapButton(
+                  key: const Key('btn-swap'),
+                  label: l10n.hudSwapLabel,
+                  onTap: onSwap!,
+                  child: _Round(
+                    size: 52,
+                    color: const Color(0x22FFFFFF),
+                    border: const Color(0x55FFFFFF),
+                    child: const Icon(
+                      Icons.swap_horiz,
+                      size: 24,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            // FACA, à esquerda do R; acesa com a faca na mão.
+            if (onKnife != null)
+              Positioned(
+                right: right + 62,
+                bottom: bottom + 36,
+                child: _TapButton(
+                  key: const Key('btn-knife'),
+                  label: l10n.hudKnifeLabel,
+                  selected: player.knife,
+                  onTap: onKnife!,
+                  child: _Round(
+                    size: 52,
+                    color: Color(player.knife ? 0xCC3FD0C9 : 0x22FFFFFF),
+                    border: Color(player.knife ? 0xFF9FF7F1 : 0x55FFFFFF),
+                    child: Text(
+                      l10n.hudKnife,
+                      style: hudTextStyle(11).copyWith(
+                        color: player.knife ? GameColors.background : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (hud.canDropBomb)
               Positioned(
                 right: right + 62,
@@ -196,6 +250,8 @@ class RoundControls extends StatelessWidget {
       ? null
       : (
           hud.player?.alive,
+          hud.player?.spareWeapon,
+          hud.player?.knife,
           hud.action,
           hud.actionActive,
           hud.canDropBomb,

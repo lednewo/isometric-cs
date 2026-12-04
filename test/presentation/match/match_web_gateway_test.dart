@@ -48,6 +48,8 @@ void main() {
     await gateway.holdAction(down: false);
     await gateway.pressButton(HudButton.reload);
     await gateway.pressButton(HudButton.pickup);
+    await gateway.pressButton(HudButton.swap);
+    await gateway.pressButton(HudButton.knife);
     await gateway.setWalk(on: true);
     await gateway.buy('wasp');
     for (final js in [
@@ -56,6 +58,8 @@ void main() {
       'window.App?.input({"button":"action","down":false});',
       'window.App?.input({"button":"reload"});',
       'window.App?.input({"button":"pickup"});',
+      'window.App?.input({"button":"swap"});',
+      'window.App?.input({"button":"knife"});',
       'window.App?.input({"button":"walk","on":true});',
     ]) {
       verify(() => controller.runJavaScript(js)).called(1);

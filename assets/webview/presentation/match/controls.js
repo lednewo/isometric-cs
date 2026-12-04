@@ -20,6 +20,9 @@ function bindInput() {
     if (e.code === 'KeyR') input.reload = true;
     if (e.code === 'KeyG') input.drop = true;
     if (e.code === 'KeyV') input.pickup = true;
+    // 1/2: troca principal ↔ pistola; 3: faca.
+    if ((e.code === 'Digit1' || e.code === 'Digit2') && !e.repeat) input.swap = true;
+    if (e.code === 'Digit3' && !e.repeat) input.knife = true;
     const slot = { KeyQ: 'q', KeyE: 'e', KeyC: 'c', KeyX: 'x' }[e.code];
     if (slot && !e.repeat) input.ability = slot;
     if (e.code === 'Tab') { e.preventDefault(); setScoreboard(true); }
@@ -109,6 +112,8 @@ function clearInput() {
   input.reload = false;
   input.drop = false;
   input.pickup = false;
+  input.swap = false;
+  input.knife = false;
   input.ability = null;
   input.tapPoint = null;
   if (input.mouse) input.mouse.down = false;
@@ -157,5 +162,5 @@ function readInput() {
   // Teclado: Q/E/C/X habilidades; F planta/desarma.
   // Andar devagar e sem som: segurar Shift, ou o botão ANDAR ligado.
   const walk = input.walkToggle || k.has('ShiftLeft') || k.has('ShiftRight');
-  return { move, aim, fire, walk, action: input.action || k.has('KeyF'), reload: input.reload, drop: input.drop, pickup: input.pickup, ability: input.ability, point };
+  return { move, aim, fire, walk, action: input.action || k.has('KeyF'), reload: input.reload, drop: input.drop, pickup: input.pickup, swap: input.swap, knife: input.knife, ability: input.ability, point };
 }

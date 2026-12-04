@@ -254,6 +254,11 @@ class _MatchViewState extends State<MatchView> {
                       _guard(_gateway.pressButton(HudButton.pickup)),
                     ),
                     onWalk: (on) => unawaited(_guard(_gateway.setWalk(on: on))),
+                    onSwap: () =>
+                        unawaited(_guard(_gateway.pressButton(HudButton.swap))),
+                    onKnife: () => unawaited(
+                      _guard(_gateway.pressButton(HudButton.knife)),
+                    ),
                     onAbility: (slot) =>
                         unawaited(_guard(_gateway.useAbility(slot))),
                   ),

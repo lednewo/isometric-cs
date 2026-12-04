@@ -447,10 +447,11 @@ const ABILITY_FX = {
     const own = round.drops.findIndex((d) => d.ownerId === best.id);
     if (own >= 0) {
       const d = round.drops.splice(own, 1)[0];
-      Object.assign(best, { weapon: d.weapon, ammo: d.ammo, reserve: d.reserve });
+      equipGun(best, d);
     } else {
-      Object.assign(best, { ammo: weaponOf(best).mag, reserve: weaponOf(best).reserve });
+      Object.assign(best, { ammo: WEAPONS[best.weapon].mag, reserve: WEAPONS[best.weapon].reserve });
     }
+    best.knifeOut = false;
     best.reload = 0;
     if (best.bot) best.bot.think = 0;
     fx(round, { fx: 'burst', color: 0x7ee08a, x: best.x, y: best.y, r: 2 });

@@ -24,6 +24,8 @@ Map<String, Object?> wire() => {
     'reserve': 36,
     'reloading': false,
     'hasBomb': true,
+    'spareWeapon': 'Sparrow',
+    'knife': true,
   },
   'credits': 2400,
   'creditsGain': 0,
@@ -83,6 +85,8 @@ void main() {
     expect(hud.player!.agent, AgentKind.nevoa);
     expect(hud.player!.hp, 73);
     expect(hud.player!.weaponName, 'Wasp');
+    expect(hud.player!.spareWeapon, 'Sparrow');
+    expect(hud.player!.knife, isTrue);
     expect(hud.credits, 2400);
     expect(hud.action, HudAction.plant);
     expect(hud.actionActive, isTrue);

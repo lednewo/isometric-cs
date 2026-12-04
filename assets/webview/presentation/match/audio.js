@@ -289,6 +289,30 @@ function synthDefuse(sampleRate) {
 }
 
 /** Guarda um som sintetizado no banco de sons. */
+/** Faca: "vush" de ar cortado (ruído filtrado que sobe e some) + um tlim de lâmina. */
+function synthSlash(sampleRate) {
+  const len = Math.floor(sampleRate * 0.35);
+  const out = new Float32Array(len);
+  let seed = 23;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  let lp = 0;
+  let hp = 0;
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const env = Math.sin(Math.min(1, t / 0.22) * Math.PI) * (t < 0.22 ? 1 : 0);
+    const k = 0.08 + 0.5 * Math.min(1, t / 0.18); // o filtro abre: o som sobe
+    lp += k * (rnd() - lp);
+    hp = lp - hp * 0.6;
+    const ring = Math.sin(2 * Math.PI * 4200 * t) * Math.exp(-t / 0.05) * 0.18 + Math.sin(2 * Math.PI * 6300 * t) * Math.exp(-t / 0.04) * 0.1;
+    const v = env * hp * 2.2 + ring;
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.7;
+  return out;
+}
+
 function storeSynth(name, data) {
   const buf = audio.ctx.createBuffer(1, data.length, audio.ctx.sampleRate);
   buf.getChannelData(0).set(data);
@@ -323,6 +347,7 @@ function initAudio() {
   storeSynth('splash', synthSplash(audio.ctx.sampleRate));
   storeSynth('sonar', synthSonar(audio.ctx.sampleRate));
   storeSynth('defuse', synthDefuse(audio.ctx.sampleRate));
+  storeSynth('slash', synthSlash(audio.ctx.sampleRate));
   for (const [name, url] of Object.entries(GameSounds)) {
     const comma = url.indexOf(',');
     if (comma < 0) continue;

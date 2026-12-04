@@ -85,10 +85,14 @@ function hudStateOf() {
       agent: player.kind,
       hp: Math.max(0, Math.ceil(player.hp)),
       armor: Math.max(0, Math.ceil(player.armor)),
-      weapon: player.weapon,
+      // Com a faca na mão: `weapon` = 'knife' (sem munição).
+      weapon: player.knifeOut ? 'knife' : player.weapon,
       weaponName: w.name,
-      ammo: player.ammo,
-      reserve: player.reserve,
+      ammo: player.knifeOut ? 0 : player.ammo,
+      reserve: player.knifeOut ? 0 : player.reserve,
+      // A outra arma (guardada), para o botão TROCAR; null = só a pistola.
+      spareWeapon: player.spare ? WEAPONS[player.spare.weapon].name : null,
+      knife: !!player.knifeOut,
       reloading: player.reload > 0,
       hasBomb: !!player.hasBomb,
     } : null,
