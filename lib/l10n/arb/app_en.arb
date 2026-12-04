@@ -809,5 +809,261 @@
     "hudTeamMvp": "TEAM MVP",
     "@hudTeamMvp": {
         "description": "Isometric CS game text"
+    },
+    "agentPickTitle": "AGENT SELECT",
+    "@agentPickTitle": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentPickGalleryTitle": "AGENTS",
+    "@agentPickGalleryTitle": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentPickModeOffline": "OFFLINE BOTS · 5 × 5",
+    "@agentPickModeOffline": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentPickModeTraining": "TRAINING RANGE",
+    "@agentPickModeTraining": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentPickModeGallery": "MEET THE AGENTS",
+    "@agentPickModeGallery": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentPickLock": "LOCK IN AGENT",
+    "@agentPickLock": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentPickLocked": "AGENT LOCKED",
+    "@agentPickLocked": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentPickTeam": "YOUR TEAM",
+    "@agentPickTeam": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentPickYou": "YOU",
+    "@agentPickYou": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentPickBot": "BOT",
+    "@agentPickBot": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentPickRoster": "Agents",
+    "@agentPickRoster": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentPickLabel": "AGENT {number} · {role}",
+    "@agentPickLabel": {
+        "description": "Isometric CS agent select text",
+        "placeholders": {
+            "number": {
+                "type": "String"
+            },
+            "role": {
+                "type": "String"
+            }
+        }
+    },
+    "agentRoleAssassin": "ASSASSIN",
+    "@agentRoleAssassin": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentRoleSupport": "SUPPORT",
+    "@agentRoleSupport": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentRoleSpecialist": "SPECIALIST",
+    "@agentRoleSpecialist": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentRoleOperator": "OPERATOR",
+    "@agentRoleOperator": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentMapTitle": "CHOOSE THE MAP",
+    "@agentMapTitle": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentMapPrompt": "PICK A MAP",
+    "@agentMapPrompt": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentMapPlay": "PLAY",
+    "@agentMapPlay": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentMapLoading": "LOADING…",
+    "@agentMapLoading": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentMapChosen": "CHOSEN",
+    "@agentMapChosen": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentMapPorto": "Two bomb sites, A and B, with side routes of dirt and sheet metal.",
+    "@agentMapPorto": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentMapCanal": "A portal takes the attackers from one side of the canal to the other.",
+    "@agentMapCanal": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentMapRefinaria": "Three bomb sites: A, B and C. The defense has to spread out more.",
+    "@agentMapRefinaria": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentTagSignature": "SIGNATURE",
+    "@agentTagSignature": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentTagSignatureCooldown": "SIGNATURE · {seconds} s",
+    "@agentTagSignatureCooldown": {
+        "description": "Isometric CS agent select text",
+        "placeholders": {
+            "seconds": {
+                "type": "String"
+            }
+        }
+    },
+    "agentTagSignatureCharges": "SIGNATURE · {count} CHARGES",
+    "@agentTagSignatureCharges": {
+        "description": "Isometric CS agent select text",
+        "placeholders": {
+            "count": {
+                "type": "String"
+            }
+        }
+    },
+    "agentTagPrice": "{price}",
+    "@agentTagPrice": {
+        "description": "Isometric CS agent select text",
+        "placeholders": {
+            "price": {
+                "type": "String"
+            }
+        }
+    },
+    "agentTagPriceUses": "{price} · {uses} USES",
+    "@agentTagPriceUses": {
+        "description": "Isometric CS agent select text",
+        "placeholders": {
+            "price": {
+                "type": "String"
+            },
+            "uses": {
+                "type": "String"
+            }
+        }
+    },
+    "agentTagUltimate": "ULT · {kills} KILLS",
+    "@agentTagUltimate": {
+        "description": "Isometric CS agent select text",
+        "placeholders": {
+            "kills": {
+                "type": "String"
+            }
+        }
+    },
+    "agentBioFaisca": "A former high-voltage line technician who learned to store the discharge in her own body. Goes in first, fast and without warning.",
+    "@agentBioFaisca": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityFaiscaQ": "An 8 m dash in the aimed direction, shedding shocks. Leaves short-circuit rings along the path that damage anyone who steps on them.",
+    "@agentAbilityFaiscaQ": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityFaiscaE": "Creates an identical clone that walks straight where you were looking, for 10 s. It has 1 health: if it is killed, it blinds anyone watching for 3 s.",
+    "@agentAbilityFaiscaE": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityFaiscaC": "Throws a small electric orb, slower than a bullet. Tap again to detonate: anyone looking at it is blinded for 3 s.",
+    "@agentAbilityFaiscaC": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityFaiscaX": "10 s with +30% speed. Tap the ultimate again to swap your weapon for a lightning beam in hand: 83 damage per second while you hold fire.",
+    "@agentAbilityFaiscaX": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentBioAurora": "The team's medic and scout. Finds where the enemies are before the entry and keeps allies on their feet.",
+    "@agentBioAurora": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityAuroraQ": "A cone-shaped pulse that passes through walls and marks the enemies it hits for 3 s.",
+    "@agentAbilityAuroraQ": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityAuroraE": "A circle at your feet that follows you for 5 s. Each ally inside gets 40 health (you don't heal yourself). Two uses, no cooldown.",
+    "@agentAbilityAuroraE": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityAuroraC": "Heals 50 health on you instantly.",
+    "@agentAbilityAuroraC": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityAuroraX": "Revives the nearest fallen ally where they died, with full health, no armor, the weapon they had and the abilities they hadn't used.",
+    "@agentAbilityAuroraX": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentBioNevoa": "An ice witch who exhales freezing smoke. Seals corridors, blinds anyone who advances and turns the bomb site floor into a trap.",
+    "@agentBioNevoa": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityNevoaQ": "Ready it and tap (or click) anywhere on the map: creates an icy vortex orb for 20 s that blocks vision on both sides. Bullets pass through. The 3 charges don't come back during the round.",
+    "@agentAbilityNevoaQ": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityNevoaE": "A gust of icy wind that travels 30 m in the shape of your vision. Anyone caught fires slower and loses 20 health over 5 s (at 20 or less, they don't lose any).",
+    "@agentAbilityNevoaE": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityNevoaC": "A snowball that, on hitting something or someone, opens an icy circle: 20 damage per second and slowness.",
+    "@agentAbilityNevoaC": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityNevoaX": "An ice-blue storm that spreads across the ground from you. No one sees through it; inside, others see only very close, but you see the whole zone (and nothing outside). Enemies inside lose 50 health at once and 10 per second (they never die from it), lose their minimap (yours also goes black while you are inside) and recover the health 2.5 s after leaving. Lasts while you are inside; outside, 15 s. Tap again to dissipate.",
+    "@agentAbilityNevoaX": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentBioFerrolho": "Half man, half machine, powered by the energy core in his chest. Plants the Trabuco, closes the passage and turns the bomb site into a fortress.",
+    "@agentBioFerrolho": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityFerrolhoQ": "A cannon that fires on its own in a 180° arc, in bursts of 3 shots with a 1 s pause between them. Has 100 health; if destroyed, it returns 25 s later. You hear its shots from anywhere on the map.",
+    "@agentAbilityFerrolhoQ": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityFerrolhoE": "The mechanism drops to the ground and raises a wall of up to 5 blocks (smaller in tight spots) for 20 s, with 600 health. Enemies can destroy it by shooting.",
+    "@agentAbilityFerrolhoE": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityFerrolhoC": "An invisible mine that leaps at an enemy who gets close and explodes, also hitting anyone beside them. You hear the explosion from anywhere.",
+    "@agentAbilityFerrolhoC": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityFerrolhoX": "A mechanism on the ground that counts down 10 s (everyone sees it) and paralyzes enemies in a large radius for 10 s, with no weapon in hand. Has 100 health: it can be destroyed first.",
+    "@agentAbilityFerrolhoX": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentBioArpao": "A sea warrior raised among fishermen. Bends the tide his way: pushes, confuses and drowns enemies before they reach the bomb.",
+    "@agentBioArpao": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityArpaoQ": "Drops an emitter on the ground, facing where you look. For 10 s it sends 2 sonar waves per second that way (12 m): each wave pushes hard anyone trying to pass and leaves them confused for 3 s.",
+    "@agentAbilityArpaoQ": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityArpaoE": "Fires a front of water in the shape of your vision, advancing 30 m (walls block it): 70 damage to anyone it hits, bursting where it lands.",
+    "@agentAbilityArpaoE": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityArpaoC": "Ready it and tap where you want to come out (up to 5 m; the circle shows the range). Sinks into a puddle and comes out the other side, passing through walls, other agents' barriers and crates.",
+    "@agentAbilityArpaoC": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityArpaoX": "Creates a water clone and controls it for 10 s. The clone glows (the enemy knows it's you) and a column of water marks where you activated it. If the clone dies, only it dies and Arpão returns there.",
+    "@agentAbilityArpaoX": {
+        "description": "Isometric CS agent select text"
     }
 }

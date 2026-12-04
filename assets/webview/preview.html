@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <title>Prévia 3D do agente</title>
+    <style>
+      /* Só o 3D: transparente, para o fundo e toda a interface (Flutter) aparecerem por trás/por cima. */
+      html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; touch-action: none;
+                   -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+      canvas { display: block; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+    <main id="preview"></main>
+    <!-- Ordem importa: scripts clássicos que dividem o mesmo escopo global. -->
+    <script src="vendor/three.min.js"></script>
+    <script src="presentation/agents/agent_models.js"></script>   <!-- modelos 3D dos agentes (AgentModels) -->
+    <script src="presentation/agent_select/preview.js"></script>  <!-- a prévia girando (window.Preview) -->
+  </body>
+</html>

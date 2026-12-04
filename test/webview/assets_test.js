@@ -32,7 +32,7 @@ test('toda pasta de assets/webview com arquivo está no pubspec.yaml (o Flutter 
 });
 
 test('HTML ficam na raiz de assets/webview (no iOS a WebView só lê da pasta do HTML para baixo)', () => {
-  assert.deepEqual(allFiles.filter((f) => f.endsWith('.html')).sort(), ['index.html', 'selecao.html']);
+  assert.deepEqual(allFiles.filter((f) => f.endsWith('.html')).sort(), ['index.html', 'preview.html']);
 });
 
 test('todo src/href/url() dos HTML e CSS aponta para um arquivo que existe', () => {
@@ -51,12 +51,16 @@ test('todo src/href/url() dos HTML e CSS aponta para um arquivo que existe', () 
 });
 
 test('todo .js é carregado por uma página, uma vez', () => {
-  const loaded = [...scriptsOf('index.html'), ...scriptsOf('selecao.html')];
-  assert.equal(new Set(loaded).size, loaded.length, 'script repetido');
+  // Cada página carrega o seu (o Three.js e os modelos servem às duas).
+  for (const page of ['index.html', 'preview.html']) {
+    const own = scriptsOf(page);
+    assert.equal(new Set(own).size, own.length, `script repetido em ${page}`);
+  }
+  const loaded = [...scriptsOf('index.html'), ...scriptsOf('preview.html')];
   const js = allFiles.filter((f) => f.endsWith('.js'));
   for (const f of js) {
     if (NOT_LOADED.includes(f)) continue;
-    assert.ok(loaded.includes(f), `${f} não está em nenhum <script> (index.html ou selecao.html)`);
+    assert.ok(loaded.includes(f), `${f} não está em nenhum <script> (index.html ou preview.html)`);
   }
 });
 

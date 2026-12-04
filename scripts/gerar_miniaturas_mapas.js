@@ -1,4 +1,4 @@
-// Gera as miniaturas da seleção de mapa (assets/webview/images/maps/map_<id>.png) a
+// Gera as miniaturas da seleção de mapa (assets/images/maps/map_<id>.png) a
 // partir dos próprios mapas do jogo (assets/webview/domain/maps.js), numa vista isométrica achatada com
 // as paredes em pé (o desenho fica aqui; o jogo só lê os PNGs). Rode depois de mudar um mapa:
 //
@@ -116,7 +116,7 @@ for (const id of vm.runInContext('MAP_IDS', ctx)) {
     THUMB.scale = 7; THUMB.res = 2; THUMB.wallH = 0.8;
     world = createWorld(MAPS['${id}'].rows(), MAPS['${id}']);
     buildThumbnail();`, ctx);
-  const file = path.join(root, 'images', 'maps', `map_${id}.png`);
+  const file = path.join(__dirname, '..', 'assets', 'images', 'maps', `map_${id}.png`);
   fs.writeFileSync(file, base.toBuffer('image/png'));
   console.log(file, base.width + 'x' + base.height);
 }

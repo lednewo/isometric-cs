@@ -1,6 +1,6 @@
 import 'package:flutter/painting.dart';
 
-/// Identidade visual do jogo (a mesma de `assets/webview/selecao.html`):
+/// Identidade visual do jogo (a mesma da cena e da seleção):
 /// fundo grafite, laranja de destaque e teal dos poderes.
 abstract final class GameColors {
   GameColors._();

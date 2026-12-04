@@ -5,37 +5,39 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:isometric_cs/common/styles/app_spacing.dart';
+import 'package:isometric_cs/common/styles/game_colors.dart';
 import 'package:isometric_cs/common/widgets/feedback/app_error_state.dart';
-import 'package:isometric_cs/common/widgets/feedback/app_loading_indicator.dart';
 import 'package:isometric_cs/config/inject/app_injector.dart';
 import 'package:isometric_cs/config/routes/app_routes.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
+import 'package:isometric_cs/domain/entities/agent_profile.dart';
 import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/game_mode.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
+import 'package:isometric_cs/presentation/agent_select/content/agent_select_widgets.dart';
+import 'package:isometric_cs/presentation/agent_select/content/map_choice.dart';
 import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_cubit.dart';
 import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_state.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-/// Seleção de agentes (modo OFFLINE BOTS): a tela animada roda na WebView
-/// (`assets/webview/selecao.html`) e avisa pelo canal `AppBridge`.
+/// Seleção de agentes: toda a interface é Flutter (lista, função,
+/// habilidades, cronômetro, TRAVAR, time e mapa). A WebView
+/// (`assets/webview/preview.html`) só desenha o modelo 3D do agente girando.
 ///
-/// Contrato da página (JS → Flutter):
+/// Contrato da prévia:
 ///
-/// | Nome          | Payload          |
-/// |---------------|------------------|
-/// | `ready`       | —                |
-/// | `agentLocked` | `{agent, map?}`  |
+/// | Sentido      | Nome      | Payload                          |
+/// |--------------|-----------|----------------------------------|
+/// | Flutter → JS | `show`    | `window.Preview.show(wireName)`  |
+/// | JS → Flutter | `ready`   | —                                |
+/// | JS → Flutter | `error`   | `{message}`                      |
 ///
-/// `agent` é o `wireName` de [AgentKind]. Os bots ficam com os outros quatro
-/// agentes (decidido em `assets/webview/domain/`). Na partida, a página mostra a escolha
-/// do mapa depois do time e manda `map` ([GameMap]); no treino não há mapa.
-///
-/// Com [browseOnly] (botão AGENTES do menu) é só a galeria: a página não
-/// tem cronômetro nem TRAVAR (`setMode('agents')`) e a tela só volta ao
-/// menu.
+/// Depois de travar, o time aparece; na partida segue a escolha do mapa
+/// ([GameMap]) e, no treino, abre o treino direto. A rota recebe `agent` e
+/// `map` (a cena sorteia sem mapa). Com [browseOnly] (botão AGENTES do menu)
+/// é só a galeria: sem cronômetro nem TRAVAR.
 class AgentSelectView extends StatefulWidget {
   const AgentSelectView({
     required this.startingSide,
@@ -57,8 +59,7 @@ class AgentSelectView extends StatefulWidget {
 }
 
 class _AgentSelectViewState extends State<AgentSelectView> {
-  /// = `background` do `assets/webview/styles/selecao.css` (sem flash na abertura).
-  static const Color _background = Color(0xFF07090C);
+  static const Color _background = Color(0xFF0E1116);
 
   final AgentSelectCubit _cubit = AppInjector.inject.get<AgentSelectCubit>();
   late final WebViewController _web;
@@ -70,6 +71,7 @@ class _AgentSelectViewState extends State<AgentSelectView> {
   void initState() {
     super.initState();
     _web = WebViewController();
+    _cubit.start(mode: widget.mode, browseOnly: widget.browseOnly);
     unawaited(
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
     );
@@ -79,7 +81,7 @@ class _AgentSelectViewState extends State<AgentSelectView> {
   Future<void> _configureAndLoad() async {
     try {
       await _web.setJavaScriptMode(JavaScriptMode.unrestricted);
-      await _web.setBackgroundColor(_background);
+      await _web.setBackgroundColor(Colors.transparent);
       // Canal registrado ANTES de carregar: senão o `ready` se perde.
       await _web.addJavaScriptChannel(
         'AppBridge',
@@ -94,7 +96,7 @@ class _AgentSelectViewState extends State<AgentSelectView> {
           },
         ),
       );
-      await _web.loadFlutterAsset('assets/webview/selecao.html');
+      await _web.loadFlutterAsset('assets/webview/preview.html');
     } on PlatformException {
       if (mounted) _cubit.reportWebFailure();
     }
@@ -111,30 +113,18 @@ class _AgentSelectViewState extends State<AgentSelectView> {
     if (payload is! Map<String, dynamic>) return;
     switch (payload['type']) {
       case 'ready':
-        unawaited(_applyMode());
         _cubit.setWebReady();
-      case 'agentLocked':
-        // Na galeria não há partida para abrir.
-        if (!widget.browseOnly) {
-          _cubit.lockAgent(payload['agent'], payload['map']);
-        }
+        unawaited(_showAgent(_cubit.state.current));
+      case 'error':
+        _cubit.reportWebFailure();
     }
   }
 
-  /// Galeria (AGENTES) ou Estande de Treino: outro cabeçalho na página.
-  Future<void> _applyMode() async {
-    final String pageMode;
-    if (widget.browseOnly) {
-      pageMode = 'agents';
-    } else if (widget.mode == GameMode.trainingRange) {
-      pageMode = 'training';
-    } else {
-      return;
-    }
+  Future<void> _showAgent(AgentKind agent) async {
     try {
-      await _web.runJavaScript("window.setMode?.('$pageMode');");
+      await _web.runJavaScript("window.Preview?.show('${agent.wireName}');");
     } on PlatformException {
-      // Sem o cabeçalho do treino a seleção continua funcionando.
+      // Sem a prévia 3D a seleção continua funcionando.
     }
   }
 
@@ -169,53 +159,159 @@ class _AgentSelectViewState extends State<AgentSelectView> {
 
     return Scaffold(
       backgroundColor: _background,
-      body: BlocConsumer<AgentSelectCubit, AgentSelectState>(
-        bloc: _cubit,
-        listenWhen: (previous, current) =>
-            previous.lockedAgent != current.lockedAgent,
-        listener: (context, state) {
-          final agent = state.lockedAgent;
-          if (agent != null) _openMatch(agent, state.lockedMap);
-        },
-        builder: (context, state) {
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              WebViewWidget(controller: _web),
-              if (state.lockedAgent == null)
+      body: MultiBlocListener(
+        listeners: [
+          BlocListener<AgentSelectCubit, AgentSelectState>(
+            bloc: _cubit,
+            listenWhen: (a, b) => a.lockedAgent != b.lockedAgent,
+            listener: (context, state) {
+              final agent = state.lockedAgent;
+              if (agent != null) _openMatch(agent, state.lockedMap);
+            },
+          ),
+          BlocListener<AgentSelectCubit, AgentSelectState>(
+            bloc: _cubit,
+            listenWhen: (a, b) => a.current != b.current,
+            listener: (context, state) => unawaited(_showAgent(state.current)),
+          ),
+        ],
+        child: BlocBuilder<AgentSelectCubit, AgentSelectState>(
+          bloc: _cubit,
+          builder: (context, state) {
+            final profile = AgentProfile.of(state.current);
+            final picking = state.phase == AgentSelectPhase.picking;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
                 SafeArea(
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.xs),
-                      child: IconButton(
-                        tooltip: l10n.agentSelectBackTooltip,
-                        onPressed: () => context.pop(),
-                        color: Colors.white,
-                        icon: const Icon(Icons.arrow_back),
+                  minimum: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 11,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 44, bottom: 8),
+                          child: SingleChildScrollView(
+                            child: AgentInfoPanel(
+                              profile: profile,
+                              abilityIndex: state.abilityIndex,
+                              onAbility: _cubit.selectAbility,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 9,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 36, bottom: 6),
+                          child: WebViewWidget(controller: _web),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 150,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: ListView(
+                                  children: [
+                                    for (final kind in AgentProfile.rosterOrder)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 5,
+                                        ),
+                                        child: SizedBox(
+                                          height: 42,
+                                          child: AgentTile(
+                                            profile: AgentProfile.of(kind),
+                                            selected: kind == state.current,
+                                            enabled: picking,
+                                            onTap: () =>
+                                                _cubit.selectAgent(kind),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (!widget.browseOnly) ...[
+                                const SizedBox(height: 6),
+                                SelectActionButton(
+                                  key: const Key('lock'),
+                                  label: picking
+                                      ? l10n.agentPickLock
+                                      : l10n.agentPickLocked,
+                                  enabled: picking,
+                                  onTap: _cubit.lock,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _TopBar(
+                  state: state,
+                  browseOnly: widget.browseOnly,
+                  training: widget.mode == GameMode.trainingRange,
+                ),
+                if (state.phase == AgentSelectPhase.locked)
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: AgentTeamStrip(you: state.current),
                       ),
                     ),
                   ),
-                ),
-              if (state.webStatus == AgentSelectWebStatus.loading)
-                ColoredBox(
-                  color: _background,
-                  child: AppLoadingIndicator(message: l10n.loadingMessage),
-                ),
-              if (state.webStatus == AgentSelectWebStatus.failure)
-                ColoredBox(
-                  color: _background,
-                  child: SafeArea(
-                    child: AppErrorState(
-                      message: l10n.agentSelectLoadFailed,
-                      retryLabel: l10n.retryButton,
-                      onRetry: () => unawaited(_retry()),
+                if (state.phase == AgentSelectPhase.choosingMap)
+                  ColoredBox(
+                    color: _background,
+                    child: SafeArea(
+                      minimum: const EdgeInsets.all(16),
+                      child: MapChoice(
+                        chosen: state.chosenMap,
+                        confirmed: state.mapConfirmed,
+                        onPick: _cubit.pickMap,
+                        onPlay: _cubit.confirmMap,
+                      ),
                     ),
                   ),
-                ),
-            ],
-          );
-        },
+                if (state.lockedAgent == null &&
+                    state.phase != AgentSelectPhase.choosingMap)
+                  SafeArea(
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.xs),
+                        child: IconButton(
+                          tooltip: l10n.agentSelectBackTooltip,
+                          onPressed: () => context.pop(),
+                          color: Colors.white,
+                          icon: const Icon(Icons.arrow_back),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (state.webStatus == AgentSelectWebStatus.failure)
+                  ColoredBox(
+                    color: _background,
+                    child: SafeArea(
+                      child: AppErrorState(
+                        message: l10n.agentSelectLoadFailed,
+                        retryLabel: l10n.retryButton,
+                        onRetry: () => unawaited(_retry()),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -227,5 +323,74 @@ class _AgentSelectViewState extends State<AgentSelectView> {
     }
     unawaited(_cubit.close());
     super.dispose();
+  }
+}
+
+/// Título do modo e cronômetro (só escolhendo, fora da galeria).
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.state,
+    required this.browseOnly,
+    required this.training,
+  });
+
+  final AgentSelectState state;
+  final bool browseOnly;
+  final bool training;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final title = browseOnly
+        ? l10n.agentPickModeGallery
+        : (training ? l10n.agentPickModeTraining : l10n.agentPickModeOffline);
+    final showTimer = !browseOnly && state.phase == AgentSelectPhase.picking;
+    final low = state.secondsLeft <= 10;
+    return IgnorePointer(
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: showTimer
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontFamily: GameColors.font,
+                          fontSize: 9,
+                          letterSpacing: 2.2,
+                          color: GameColors.muted,
+                        ),
+                      ),
+                      Text(
+                        '${state.secondsLeft}',
+                        key: const Key('timer'),
+                        style: TextStyle(
+                          fontFamily: GameColors.font,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 22,
+                          color: low ? GameColors.accent : GameColors.text,
+                        ),
+                      ),
+                    ],
+                  )
+                : (state.phase == AgentSelectPhase.picking
+                      ? Text(
+                          title,
+                          style: const TextStyle(
+                            fontFamily: GameColors.font,
+                            fontSize: 11,
+                            letterSpacing: 2.4,
+                            color: GameColors.muted,
+                          ),
+                        )
+                      : const SizedBox.shrink()),
+          ),
+        ),
+      ),
+    );
   }
 }

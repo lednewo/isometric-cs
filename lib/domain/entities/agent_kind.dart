@@ -1,5 +1,5 @@
 /// Agente jogável. O `wireName` é o id usado no JS: `AGENT_KINDS` em
-/// `assets/webview/config/config.js` e `AGENTS` em `assets/webview/presentation/agent_select/selecao.js`.
+/// `assets/webview/config/config.js` e `AgentProfile` (ficha da seleção).
 enum AgentKind {
   /// Assassino elétrico.
   faisca('faisca', 'Faísca'),
