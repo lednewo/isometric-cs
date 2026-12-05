@@ -123,9 +123,11 @@ function drainEvents() {
       vexClaw(ev);
       playWorldSound('slash', ev.x, ev.y, focusAgent(), 14, 0.7, 1.2, AUDIO.maxVoices, 0.7);
     } else if (ev.type === 'bearOut') {
-      playWorldSound('chime', ev.x, ev.y, focusAgent(), 18, 0.5, 1.2, AUDIO.maxVoices, 0.7);
+      // Ursa Menor sai da bola rugindo (urso menor: rugido um pouco mais agudo).
+      playWorldSound('roar', ev.x, ev.y, focusAgent(), 28, 0.9, 1.1, AUDIO.maxVoices + 2, 1.15);
+      playWorldSound('chime', ev.x, ev.y, focusAgent(), 18, 0.35, 1.2, AUDIO.maxVoices, 0.7);
     } else if (ev.type === 'bigBear' && ev.on) {
-      playWorldSound('roar', ev.x, ev.y, focusAgent(), 30, 0.85, 1.1, AUDIO.maxVoices + 2);
+      playWorldSound('roar', ev.x, ev.y, focusAgent(), 30, 0.9, 1.1, AUDIO.maxVoices + 2, 0.85);
     } else if (ev.type === 'tunnel') {
       playWorldSound('rumble', ev.x, ev.y, focusAgent(), 22, 0.8, 1.1, AUDIO.maxVoices + 1);
     } else if (ev.type === 'stomp') {

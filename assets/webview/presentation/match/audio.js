@@ -364,25 +364,46 @@ function synthPowerDown(sampleRate) {
 
 /** Ursa Maior ligando: rugido grave e um "fuuum" de fogo. */
 function synthRoar(sampleRate) {
-  const len = Math.floor(sampleRate * 1.2);
+  // Rugido de urso: voz grave (dente de serra com tremor) que sobe e cai,
+  // passada por ressonâncias de boca aberta ("aaah") e com bafo de ruído.
+  const len = Math.floor(sampleRate * 1.5);
   const out = new Float32Array(len);
   let seed = 71;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
-  let lp = 0;
+  // Ressonadores de 2 polos (formantes da boca).
+  const formants = [[520, 0.9], [980, 0.6], [2300, 0.25]].map(([f, g]) => {
+    const r = Math.exp((-Math.PI * f * 0.28) / sampleRate);
+    return { a1: 2 * r * Math.cos((2 * Math.PI * f) / sampleRate), a2: -r * r, b: (1 - r) * 2, g, y1: 0, y2: 0 };
+  });
   let ph = 0;
+  let lp = 0;
+  let wob = 0;
   let peak = 1e-6;
   for (let i = 0; i < len; i++) {
     const t = i / sampleRate;
-    const env = Math.min(1, t / 0.12) * Math.exp(-t / 0.5);
-    const f = 85 + 25 * Math.sin(2 * Math.PI * 7 * t);
+    // Ataque rápido, corpo longo e o fim arrastado.
+    const env = Math.min(1, t / 0.08) * (0.7 + 0.3 * Math.sin(Math.min(1, t / 0.9) * Math.PI)) * (t < 0.9 ? 1 : Math.exp(-(t - 0.9) / 0.22));
+    // Tom: começa grave, sobe no meio do rugido e desce (com tremor irregular).
+    wob += 0.002 * (rnd() - wob * 0.05);
+    const f = 62 + 70 * Math.sin(Math.min(1, t / 1.2) * Math.PI) + 9 * Math.sin(2 * Math.PI * 11 * t) + wob * 40;
     ph += f / sampleRate;
-    lp += 0.12 * (rnd() - lp);
-    const growl = (2 * (ph % 1) - 1) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 23 * t));
-    const v = env * (growl * 0.7 + lp * 1.6);
+    const saw = 2 * (ph % 1) - 1;
+    // Garganta áspera: o pulso falha um pouco (amplitude irregular).
+    const rasp = 0.75 + 0.25 * Math.sin(2 * Math.PI * 31 * t + Math.sin(2 * Math.PI * 7 * t) * 2);
+    lp += 0.35 * (rnd() - lp);
+    const src = saw * rasp + lp * 0.9;
+    let v = 0;
+    for (const fm of formants) {
+      const y = src * fm.b + fm.a1 * fm.y1 + fm.a2 * fm.y2;
+      fm.y2 = fm.y1;
+      fm.y1 = y;
+      v += y * fm.g;
+    }
+    v = Math.tanh((v + saw * 0.12) * 1.6) * env;
     out[i] = v;
     peak = Math.max(peak, Math.abs(v));
   }
-  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.75;
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.85;
   return out;
 }
 
