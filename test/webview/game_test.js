@@ -1679,7 +1679,8 @@ test('quem morre: habilidades param (menos ultimates)', () => {
   use(r2.round, f, 'x');
   const wall = r2.round.devices.find((d) => d.kind === 'wall');
   g.applyDamage(r2.round, r2.foe, f, 999);
-  assert.deepEqual(Array.from(r2.round.devices, (d) => d.kind), ['peacekeeper']);
+  // (só os do Ferrolho: os bots também usam habilidades no round)
+  assert.deepEqual(Array.from(r2.round.devices.filter((d) => d.ownerId === f.id), (d) => d.kind), ['peacekeeper']);
   assert.ok(wall.tiles.every((t) => world.dynSolid[t.y * world.width + t.x] === 0), 'parede desceu');
 });
 

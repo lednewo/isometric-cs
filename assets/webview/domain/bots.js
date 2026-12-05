@@ -43,9 +43,13 @@ function chooseBotGoal(world, round, a, rng) {
   const bomb = round.bomb;
   // Arma melhor no chão por perto: vai pegar (menos quem tem de desarmar).
   const mustDefuse = a.team === 'defense' && bomb.state === 'planted' && nearestBotTo(round, 'defense', bomb) === a;
+  // Tática do time (stage/execute, lurk, rotação, cura; `tactics.js`).
+  const tactic = tacticalGoal(world, round, a);
+  if (tactic && b.urgent) return tactic;
   const drop = mustDefuse ? null : botDropGoal(round, a);
   b.dropGoal = drop ? drop.id : null;
   if (drop) return { x: drop.x, y: drop.y };
+  if (tactic) return tactic;
   if (a.team === 'attack') {
     // Bomba no chão: o bot mais perto vai buscar. No começo do round, se o
     // jogador ataca, os bots esperam um pouco para ele poder pegar primeiro.
@@ -65,7 +69,8 @@ function chooseBotGoal(world, round, a, rng) {
   if (bomb.state === 'planted') {
     const player = round.agents.find((x) => x.isPlayer);
     const playerDefusing = player && player.alive && bomb.defuserId === player.id;
-    if (!playerDefusing && nearestBotTo(round, 'defense', bomb) === a) return { x: bomb.x, y: bomb.y };
+    // Retake: só desarma com o site limpo (ou sem tempo para esperar).
+    if (!playerDefusing && nearestBotTo(round, 'defense', bomb) === a && retakeReady(round)) return { x: bomb.x, y: bomb.y };
     if (!b.guardGoal) b.guardGoal = guardSpot(world, bomb, rng);
     return b.guardGoal;
   }
@@ -86,6 +91,7 @@ function followPath(world, round, a, dt) {
     a.angle = rotateToward(a.angle, Math.atan2(w.y - a.y, w.x - a.x), CONFIG.botTurnRate * (heard ? 0.8 : 0.3) * dt);
     return;
   }
+  if (botHoldsOnSound(round, a, dt)) return;
   let wp = b.path[b.pathIdx];
   let d = Math.hypot(wp.x - a.x, wp.y - a.y);
   if (d < 0.2) {
@@ -135,6 +141,7 @@ function updateBot(world, round, a, dt, rng) {
     b.lastY = a.y;
   }
 
+  botTacticalAbilities(world, round, a, rng);
   // Na fase de compra o bot só se posiciona: não persegue nem mira ninguém.
   const target = b.targetId != null && round.phase === 'live' ? round.agents[b.targetId] : null;
   a.wantsAction = false;
@@ -180,6 +187,8 @@ function updateBot(world, round, a, dt, rng) {
     }
     return;
   }
+  // Ouviu o desarme: atira na direção da bomba mesmo sem ver.
+  if (round.phase === 'live' && botSprayDefuse(world, round, a, dt, rng)) return;
   if (round.phase === 'live') botAbilities(world, round, a, null, rng);
   if (actionFor(world, round, a)) {
     a.wantsAction = true;

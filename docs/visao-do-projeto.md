@@ -94,6 +94,10 @@ assets/webview/
 - Vence quem fizer 8 rounds. No 7x7 vai para o desempate: é preciso abrir 2 de vantagem.
 - A Leviathan (250 de dano) atravessa jogadores: mata vários enfileirados e para na parede (`pierce`). Os nomes "Agentes" na tela viraram "Campeões" (o código segue com `agent`).
 - Bots com arma de alcance curto chegam até ~65% do alcance da arma antes de atirar (`botMove`).
+- **Tática dos bots** (`domain/tactics.js`, valores em `TACTICS`), inspirada em como se joga Valorant:
+  - Ataque: o time se junta num ponto ~9 m antes do site sorteado (`stage`, pelo caminho) e entra junto (`executing`) quando todos chegam, aos 28 s de round, com 2 ou menos vivos, ou quando o jogador do ataque já está no site. Ao entrar, cada um solta a habilidade de entrada (Névoa: Cortinas nos pontos da defesa; Faísca: Relâmpago; Aurora: Pulso; Arpão: Ressaca). Em round par, um bot faz lurk no outro site e volta para o time 12 s depois do execute ou se o time cair. Bomba plantada: seguram em volta dela; ao ouvir o desarme vão para cima, atiram na direção da bomba mesmo sem ver (`botSprayDefuse`) e soltam habilidade de dano nela.
+  - Defesa: 2 por site (âncora `slot` 0 + segundo) e um flexível. Aliado morto num site ou inimigo visto lá chama rotação (`defense.call`, 25 s): o flexível e o segundo do outro site vão; a âncora fica. Ferrolho arma Trabuco e mina no ponto. Retake: o mais perto só desarma com o site limpo há 3 s ou com menos de 12 s de bomba (`retakeReady`); os outros cobrem.
+  - Todos: som de inimigo a até 8 m faz o bot parar e segurar o ângulo de onde veio por 1,6 s (menos quem está com pressa: bomba, desarme, rotação). A Aurora (suporte) vai até aliado ferido (< 75 de vida, até 14 m) e cura com o Campo de Cura sempre que dá, se cura com a Dose e revive com a ultimate.
 - Na prorrogação as funções alternam a cada round.
 - O jogador escolhe no menu o modo (por enquanto só **OFFLINE BOTS**) e se começa atacando ou defendendo; depois escolhe o agente na seleção.
 

@@ -130,6 +130,7 @@ function createRound(world, options) {
       const taken = holdsTaken[role] || 0;
       holdsTaken[role] = taken + 1;
       a.bot.hold = holds[role][taken % holds[role].length];
+      a.bot.slot = taken; // 0 = âncora do ponto; 1+ = quem roda primeiro
     }
     a.bot.think = rng() * 0.15;
   });
@@ -224,6 +225,7 @@ function killAgent(round, target, killerId) {
     if (killer && killer.team !== target.team) killer.ult = Math.min(CONFIG.ultKills, killer.ult + 1);
   }
   target.deathX = target.x;
+  target.deathAt = round.elapsed;
   target.deathY = target.y;
   target.clone = null;
   endAbilitiesOf(round, target);
