@@ -36,8 +36,7 @@ function makeRebitesZone(z) {
     // De fora: meio-cilindro de terra batida com costelas de concreto.
     const roof = new THREE.Group();
     const shell = own(new THREE.Mesh(new THREE.CylinderGeometry(r, r, z.len, 20, 1, true, 0, Math.PI), rebMat(REB_DIRT, { side: THREE.DoubleSide })));
-    shell.rotation.z = Math.PI / 2;
-    shell.rotation.y = Math.PI / 2;
+    shell.rotation.z = Math.PI / 2; // eixo do cilindro ao longo do túnel (x); a metade de cima é o teto
     shell.position.x = z.len / 2;
     roof.add(shell);
     for (let x = 0.4; x < z.len; x += 1.6) {
