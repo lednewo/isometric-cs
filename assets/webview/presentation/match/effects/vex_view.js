@@ -15,6 +15,7 @@ function makeVexDrone() {
   root.add(body);
   const drone = SupportDrone.build(P, THREE, body, { gear: P.toon(0x2a3340), teal: P.glow(VEX_GREEN), accent: P.glow(0xc9ffd9) });
   drone.visible = true;
+  drone.userData.scan.visible = false; // sem o cone de varredura
   drone.position.set(0, 70, 0);
   // Sombra no chão: mostra onde ele está mesmo em cima de parede.
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.35, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));

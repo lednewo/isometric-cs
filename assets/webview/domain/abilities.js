@@ -73,13 +73,13 @@ const HEALFIELD = Object.freeze({ r: 1.7, time: 5, perAlly: 40 });
 const VEX = Object.freeze({
   // Drone: o Vex fica parado controlando; voa por cima de tudo por 10 s.
   droneTime: 10, droneHp: 60, droneSpeed: 6, droneBack: 50, droneSight: 14,
-  dartSpeed: 26, dartRange: 18, dartMark: 10,
+  dartSpeed: 26, dartRange: 18, dartMark: 10, dartEvery: 3, // um dardo a cada 3 s
   // Pássaro: mesma velocidade do Relâmpago; explode no segundo toque.
   birdSpeed: 7.2, birdRange: 22, birdLife: 6, inhibitR: 5.2, inhibitTime: 15,
   // Ursa Menor: holograma de urso robô que caça o inimigo mais perto.
   bearHp: 800, bearDps: 25, bearSpeed: 1.15, bearReach: 1.05, bearR: 0.7,
   // Ursa Maior: colete de 800, mais lento, e rastro de fogo verde.
-  bigArmor: 800, bigSpeed: 0.8, bigFire: 0.8, fireDps: 15, fireTime: 3, fireR: 0.9, fireGap: 0.7,
+  bigArmor: 800, bigSpeed: 0.8, bigFire: 0.8, bigTime: 8, fireDps: 15, fireTime: 3, fireR: 0.9, fireGap: 0.7,
 });
 function abilityInfo(id) {
   return ABILITY_INFO[id] || {};
@@ -645,12 +645,12 @@ const ABILITY_FX = {
   // ── Vex ──
   // Drone Libélula: sai da mochila e o Vex fica parado controlando. Voa por
   // cima de paredes e caixas por 10 s; o time vê o que ele vê; atira um
-  // dardo que marca o inimigo por 10 s. 60 de vida; destruído volta em 50 s.
+  // dardo a cada 3 s que marca o inimigo por 10 s. 60 de vida; destruído volta em 50 s.
   dragonfly(world, round, a) {
     const dv = {
       id: round.nextObjId++, kind: 'dragonfly', team: a.team, ownerId: a.id,
       x: a.x, y: a.y, angle: a.angle, hp: VEX.droneHp, born: round.elapsed, until: round.elapsed + VEX.droneTime,
-      darts: 1, moving: false, buzzAt: -1,
+      nextDart: round.elapsed, moving: false, buzzAt: -1,
     };
     round.devices.push(dv);
     a.droneId = dv.id;
@@ -680,9 +680,9 @@ const ABILITY_FX = {
     return true;
   },
   // Ursa Maior (ultimate): aura de urso, colete de 800, 80% de velocidade e
-  // de cadência, rastro de fogo verde (15/s). Tocar de novo desliga.
+  // de cadência, rastro de fogo verde (15/s). Dura 8 s; tocar de novo desliga antes.
   bigbear(world, round, a) {
-    a.bigBear = { armor: a.armor || 0, born: round.elapsed, last: null };
+    a.bigBear = { armor: a.armor || 0, born: round.elapsed, until: round.elapsed + VEX.bigTime, last: null };
     a.armor = (a.armor || 0) + VEX.bigArmor;
     a.equipped = null;
     fx(round, { fx: 'burst', color: 0x56f08a, x: a.x, y: a.y, r: 2.2 });
@@ -722,8 +722,8 @@ function steerDrone(world, round, a, dv, move, aim, fire, dt) {
     dv.y = Math.max(0.5, Math.min(world.height - 0.5, dv.y + my * k));
     if (!fire && typeof aim !== 'number') dv.angle = Math.atan2(my, mx);
   }
-  if (fire && dv.darts > 0) {
-    dv.darts -= 1;
+  if (fire && round.elapsed >= dv.nextDart) {
+    dv.nextDart = round.elapsed + VEX.dartEvery;
     launch(round, { team: dv.team, id: dv.ownerId, x: dv.x, y: dv.y, angle: dv.angle }, {
       kind: 'dart', speed: VEX.dartSpeed, maxDist: VEX.dartRange, ownerId: dv.ownerId,
     });
@@ -1086,6 +1086,7 @@ function updateAbilities(world, round, dt, rng) {
   for (const a of round.agents) {
     if (!a.bigBear) continue;
     if (!a.alive) { a.bigBear = null; continue; }
+    if (now >= a.bigBear.until) { endBigBear(round, a); continue; } // dura 8 s
     const last = a.bigBear.last;
     if (!last || Math.hypot(a.x - last.x, a.y - last.y) >= VEX.fireGap) {
       a.bigBear.last = { x: a.x, y: a.y };

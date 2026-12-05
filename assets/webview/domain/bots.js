@@ -237,7 +237,7 @@ function botFlyDrone(world, round, a, dv, dt) {
   }
   if (seen) {
     const aim = Math.atan2(seen.y - dv.y, seen.x - dv.x);
-    steerDrone(world, round, a, dv, null, aim, dv.darts > 0 && Math.hypot(seen.x - dv.x, seen.y - dv.y) < VEX.dartRange * 0.8, dt);
+    steerDrone(world, round, a, dv, null, aim, round.elapsed >= dv.nextDart && Math.hypot(seen.x - dv.x, seen.y - dv.y) < VEX.dartRange * 0.8, dt);
     return;
   }
   const plan = round.tactics && round.tactics.attack;

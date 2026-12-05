@@ -1052,7 +1052,7 @@
     "@agentBioVex": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityVexQ": "The drone leaves the backpack and Vex stands still controlling it. Flies over walls and crates for 10 s; the team sees everything it sees. Fires a dart that marks the enemy for 10 s. Has 60 health; tap again to cancel. Returns in 30 s (50 s if destroyed).",
+    "agentAbilityVexQ": "The drone leaves the backpack and Vex stands still controlling it. Flies over walls and crates for 10 s; the team sees everything it sees. Fires a dart every 3 s that marks the enemy for 10 s. Has 60 health; tap again to cancel. Returns in 30 s (50 s if destroyed).",
     "@agentAbilityVexQ": {
         "description": "Isometric CS agent select text"
     },
@@ -1064,7 +1064,7 @@
     "@agentAbilityVexC": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityVexX": "The bear's essence leaves the belt stone: green bear aura, 800 armor, 80% speed and fire rate, and a green fire trail that deals 15 per second. Tap again to turn it off.",
+    "agentAbilityVexX": "The bear's essence leaves the belt stone: green bear aura, 800 armor, 80% speed and fire rate, and a green fire trail that deals 15 per second. Lasts 8 s; tap again to turn it off early.",
     "@agentAbilityVexX": {
         "description": "Isometric CS agent select text"
     },

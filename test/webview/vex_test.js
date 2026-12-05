@@ -87,7 +87,15 @@ test('Drone: Vex parado, drone voa por cima das paredes, o time vê, dardo marca
   step(round, 0.6);
   assert.ok(foe.markedUntil > round.elapsed + 9, 'marcado');
   assert.equal(foe.markedBy, me.team);
-  assert.equal(dv.darts, 0, 'um dardo só');
+  // Próximo dardo só 3 s depois.
+  const marks = () => round.projectiles.filter((p) => p.kind === 'dart').length;
+  g.stepRound(world, round, 0.05, { fire: true, aim: 0 }, seeded(3));
+  g.stepRound(world, round, 0.05, {}, seeded(3));
+  g.stepRound(world, round, 0.05, { fire: true, aim: 0 }, seeded(3));
+  assert.equal(marks(), 0, 'ainda recarregando');
+  step(round, 2.4);
+  g.stepRound(world, round, 0.05, { fire: true, aim: 0 }, seeded(3));
+  assert.equal(marks(), 1, 'atirou de novo depois de 3 s');
 });
 
 test('Drone: dura 10 s; cancelar devolve em 30 s; destruído (60 de vida) volta em 50 s', () => {
@@ -190,6 +198,13 @@ test('Ursa Maior: colete de 800, 80% de velocidade e cadência, rastro de fogo 1
   foe.x = fires[0].x; foe.y = fires[0].y; foe.armor = 0; foe.hp = 100; foe.blindUntil = 1e9; foe.angle = 0;
   step(round, 1);
   assert.ok(Math.abs(100 - foe.hp - 15) < 1.5, '15/s: ' + (100 - foe.hp).toFixed(1));
+  // Dura 8 s sozinha.
+  me.bigBear.until = round.elapsed + 0.2;
+  step(round, 0.3);
+  assert.equal(me.bigBear, null, 'acabou nos 8 s');
+  assert.equal(me.armor, 50);
+  g.useAbility(world, round, me, 'x', seeded(1)) || (me.ult = 5, g.useAbility(world, round, me, 'x', seeded(1)));
+  assert.ok(Math.abs(me.bigBear.until - me.bigBear.born - 8) < 1e-9);
   // Desliga no botão: o colete extra vai embora.
   me.armor = 600;
   assert.equal(g.recastAbility(world, round, me, 'x'), true);
