@@ -276,6 +276,7 @@ function botTacticalAbilities(world, round, a, rng) {
     } else if (a.kind === 'faisca') used = useAt(world, round, a, 'c', plan.center, rng);
     else if (a.kind === 'aurora') used = useAt(world, round, a, 'q', plan.center, rng);
     else if (a.kind === 'arpao') used = useAt(world, round, a, 'q', plan.center, rng);
+    else if (a.kind === 'vex') used = useAt(world, round, a, 'e', plan.center, rng); // Pássaro no site
     if (used) t.stats.util++;
     return;
   }

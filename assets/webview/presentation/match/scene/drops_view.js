@@ -80,6 +80,7 @@ function syncScene(dt) {
   updateBarrier(dt);
   syncAbilityScene(dt);
   syncFaiscaScene(dt);
+  syncVexScene(dt);
   syncPlaceMarker();
   syncInsideVision();
   syncDrops(performance.now() / 1000);

@@ -109,11 +109,11 @@ const CONFIG = Object.freeze({
 
 const TEAMS = ['attack', 'defense'];
 // Os 5 agentes: cada equipe tem um de cada (o jogador escolhe o dele).
-const AGENT_KINDS = ['faisca', 'arpao', 'aurora', 'nevoa', 'ferrolho'];
+const AGENT_KINDS = ['faisca', 'arpao', 'aurora', 'nevoa', 'ferrolho', 'vex'];
 // Nomes por esquadrão (o do jogador e o adversário), não por lado: assim cada
 // bot é o mesmo a partida inteira, mesmo depois da troca de lados.
 const SQUAD_NAMES = {
   ally: ['Raposa', 'Lobo', 'Corvo', 'Tigre', 'Falcão'],
   enemy: ['Urso', 'Cobra', 'Gavião', 'Pantera', 'Touro'],
 };
-const AGENT_NAMES = { faisca: 'Faísca', arpao: 'Arpão', aurora: 'Aurora', nevoa: 'Névoa', ferrolho: 'Ferrolho' };
+const AGENT_NAMES = { faisca: 'Faísca', arpao: 'Arpão', aurora: 'Aurora', nevoa: 'Névoa', ferrolho: 'Ferrolho', vex: 'Vex' };

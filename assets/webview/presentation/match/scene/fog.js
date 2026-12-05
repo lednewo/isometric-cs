@@ -78,6 +78,11 @@ function updateFog(team) {
     fillShape(ctx, v.x, v.y, v.cone, true, CONFIG.viewRange, 0.7);
     fillShape(ctx, v.x, v.y, v.near, false, CONFIG.nearSense, 0.55);
   }
+  // Drone Libélula: o time vê o que ele vê.
+  for (const v of droneVisionShapes(team)) {
+    if (v.cone) fillShape(ctx, v.x, v.y, v.cone, true, VEX.droneSight, 0.7);
+    fillShape(ctx, v.x, v.y, v.near, false, CONFIG.nearSense, 0.55);
+  }
   ctx.globalCompositeOperation = 'source-over';
   fog.texture.needsUpdate = true;
 }

@@ -56,8 +56,9 @@ function traceShot(world, round, shooter, angle) {
     const proj = ox * dx + oy * dy;
     if (proj < 0) continue;
     const perp2 = ox * ox + oy * oy - proj * proj;
-    if (perp2 > 0.25) continue;
-    const hit = proj - Math.sqrt(0.25 - perp2);
+    const r2d = deviceRadius(dv) ** 2;
+    if (perp2 > r2d) continue;
+    const hit = proj - Math.sqrt(r2d - perp2);
     if (hit < bestT) { bestT = hit; best = null; device = dv; }
   }
   return { target: best, device, dist: bestT, dx, dy, along: along.map((h) => h.t), wallDist: wallT };
@@ -86,7 +87,7 @@ function knifeSlash(world, round, a) {
     for (const dv of round.devices || []) {
       if (!shootable(dv) || dv.team === a.team) continue;
       const d = Math.hypot(dv.x - a.x, dv.y - a.y);
-      if (d > reach + 0.3) continue;
+      if (d > reach + deviceRadius(dv) - 0.2) continue;
       if (Math.abs(angleDiff(a.angle, Math.atan2(dv.y - a.y, dv.x - a.x))) > 0.8) continue;
       device = dv;
       break;
@@ -107,7 +108,7 @@ function tryFire(world, round, a, rng, spread) {
   const w = weaponOf(a);
   a.ammo--;
   // Frente Fria: atira mais devagar por um tempo.
-  a.cooldown = w.interval * (a.fireSlowUntil > round.elapsed ? ICE.fireSlow : 1);
+  a.cooldown = w.interval * (a.fireSlowUntil > round.elapsed ? ICE.fireSlow : 1) / (a.bigBear ? VEX.bigFire : 1);
   // Desvio da arma; andando, soma a imprecisão por movimentação (IMP).
   const dev = spread + w.spread
     + (a.moving ? CONFIG.moveInaccuracy * (a.walking ? CONFIG.walkInaccuracy : 1)

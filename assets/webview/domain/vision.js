@@ -61,6 +61,10 @@ function visibleToTeam(world, round, team, target) {
     if (a.blindUntil > round.elapsed) continue;
     if (canSee(world, round, a, target.x, target.y, fovOf(a))) return true;
   }
+  // Drone Libélula: o que ele vê, o time vê.
+  for (const dv of round.devices || []) {
+    if (dv.kind === 'dragonfly' && dv.team === team && droneSees(world, round, dv, target.x, target.y)) return true;
+  }
   return false;
 }
 

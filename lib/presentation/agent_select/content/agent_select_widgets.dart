@@ -456,11 +456,13 @@ class AgentTeamStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    // Os mesmos do JS (`teamKinds`): você e os próximos na ordem de
+    // `AGENT_KINDS` (a ordem do enum), até fechar 5.
     final team = [
       you,
-      for (final kind in AgentProfile.rosterOrder)
+      for (final kind in AgentKind.values)
         if (kind != you) kind,
-    ];
+    ].take(5).toList();
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

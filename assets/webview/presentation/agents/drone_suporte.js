@@ -1,7 +1,5 @@
-// Drone batedor guardado para o próximo agente SUPORTE (saiu da Aurora).
-//
-// Ainda não é carregado pelo jogo (não está no index.html). Para usar num
-// agente novo dentro do agent_models.js:
+// Drone batedor (saiu da Aurora): hoje é o Drone Libélula do Vex
+// (presentation/match/effects/vex_view.js). Para montar em outro modelo:
 //
 //   const drone = SupportDrone.build(AgentModels.parts, THREE, body, colors);
 //   // no animate(dt, speed, alive) do agente:

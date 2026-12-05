@@ -16,6 +16,7 @@ Map<String, Object?> wire({
   bool walking = false,
   String? spare = 'Sparrow',
   bool knife = false,
+  int? silencedLeft,
 }) => {
   'mode': 'match',
   'phase': 'live',
@@ -33,7 +34,8 @@ Map<String, Object?> wire({
   'pickupWeapon': pickup,
   'walking': walking,
   'abilities': {
-    'silenced': false,
+    'silenced': silencedLeft != null,
+    'silencedLeft': silencedLeft,
     'slots': [
       {
         'slot': 'q',
@@ -102,6 +104,20 @@ void main() {
     );
     return cubit;
   }
+
+  testWidgets('habilidades trancadas (Pássaro Inibidor): cadeado com a contagem', (
+    tester,
+  ) async {
+    final cubit = await pump(tester, const Size(800, 360));
+    cubit.onHudState(wire(silencedLeft: 9));
+    await tester.pump();
+    expect(find.byKey(const Key('ability-lock')), findsNWidgets(4));
+    expect(find.text('9s'), findsNWidgets(4));
+    expect(tester.takeException(), isNull);
+    cubit.onHudState(wire());
+    await tester.pump();
+    expect(find.byKey(const Key('ability-lock')), findsNothing);
+  });
 
   for (final size in [const Size(800, 360), const Size(640, 360)]) {
     testWidgets('botões respondem no toque (${size.width.toInt()}×360)', (

@@ -401,12 +401,13 @@ test('simulação só com bots sempre termina com motivo válido', () => {
   console.log('motivos:', JSON.stringify(reasons));
 });
 
-test('cada equipe tem os 5 agentes e o jogador fica com o escolhido', () => {
-  for (const [side, pick, id] of [['attack', 'nevoa', 1], ['defense', 'ferrolho', 6], ['attack', undefined, 3]]) {
+test('cada equipe tem 5 campeões diferentes e o jogador fica com o escolhido', () => {
+  for (const [side, pick, id] of [['attack', 'nevoa', 1], ['defense', 'ferrolho', 6], ['attack', undefined, 3], ['attack', 'vex', 4]]) {
     const round = g.createRound(world, { id, playerSide: side, playerAgent: pick, rng: seeded(id) });
     for (const team of ['attack', 'defense']) {
-      const kinds = round.agents.filter((a) => a.team === team).map((a) => a.kind).sort();
-      assert.deepEqual(Array.from(kinds), Array.from(g.AGENT_KINDS).sort(), team);
+      const kinds = round.agents.filter((a) => a.team === team).map((a) => a.kind);
+      assert.equal(new Set(kinds).size, 5, team);
+      for (const k of kinds) assert.ok(g.AGENT_KINDS.includes(k));
     }
     const player = round.agents.find((a) => a.isPlayer);
     assert.equal(player.kind, pick || 'faisca');
@@ -1181,7 +1182,7 @@ test('Ferrolho: Trabuco 100 de vida, dano da torreta da Killjoy, volta 25 s depo
   foe.armor = 0; foe.hp = 100; foe.x = tur.x + 5; foe.y = tur.y; foe.angle = 0; // de costas para não reagir
   foe.blindUntil = 1e9; // cego: não reage (não atira no Trabuco)
   const shots = [];
-  for (let i = 0; i < 40; i++) { g.stepRound(world, round, 0.05, {}, () => 0.1); shots.push(...round.events.filter((e) => e.turret)); round.events.length = 0; }
+  for (let i = 0; i < 40; i++) { g.stepRound(world, round, 0.05, {}, () => 0.1); shots.push(...round.events.filter((e) => e.turret && e.ownerId === me.id)); round.events.length = 0; }
   assert.ok(foe.hp < 95, 'atirou: ' + foe.hp);
   assert.ok(shots.length >= 3 && shots.every((e) => e.ownerId === me.id));
   // Cadência: rajadas de 3 (0,1 s entre tiros) e 1 s de pausa.
@@ -1190,7 +1191,7 @@ test('Ferrolho: Trabuco 100 de vida, dano da torreta da Killjoy, volta 25 s depo
   for (let i = 0; i < 80; i++) {
     foe.x = tur.x + 5; foe.y = tur.y; foe.hp = 100; foe.alive = true; // parado na frente do Trabuco
     g.stepRound(world, round, 0.025, {}, () => 0.1);
-    for (const e of round.events) if (e.turret) times.push(round.elapsed);
+    for (const e of round.events) if (e.turret && e.ownerId === me.id) times.push(round.elapsed);
     round.events.length = 0;
   }
   const gaps = times.slice(1).map((t, k) => +(t - times[k]).toFixed(2));
@@ -1205,6 +1206,8 @@ test('Ferrolho: Trabuco 100 de vida, dano da torreta da Killjoy, volta 25 s depo
   assert.equal(use(round, me, 'q'), false, 'um só por vez');
   g.damageDevice(world, round, tur, 150);
   assert.equal(round.devices.includes(tur), false);
+  // Os bots ficam quietos (sem alvo) para o round não acabar no meio da espera.
+  for (const b of round.agents) if (b.bot) { b.bot.think = 1e9; b.bot.targetId = null; }
   tick(round, 24);
   assert.equal(me.ab.q, 0);
   tick(round, 1.2);

@@ -313,6 +313,79 @@ function synthSlash(sampleRate) {
   return out;
 }
 
+/** Asa de libélula batendo (Drone Libélula): zumbido rápido e fino. */
+function synthBuzz(sampleRate) {
+  const len = Math.floor(sampleRate * 0.34);
+  const out = new Float32Array(len);
+  let seed = 41;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  let lp = 0;
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const env = Math.min(1, t / 0.03) * Math.min(1, (0.34 - t) / 0.05);
+    const flap = 0.55 + 0.45 * Math.sin(2 * Math.PI * 38 * t); // batida das asas
+    lp += 0.35 * (rnd() - lp);
+    const v = env * flap * (Math.sin(2 * Math.PI * 210 * t) * 0.6 + Math.sin(2 * Math.PI * 420 * t) * 0.25 + lp * 0.9);
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.6;
+  return out;
+}
+
+/**
+ * Pássaro Inibidor explodindo: um motor freando bruscamente / algo sendo
+ * desligado — tom serrilhado que despenca, com um "clunk" no fim.
+ */
+function synthPowerDown(sampleRate) {
+  const len = Math.floor(sampleRate * 1.0);
+  const out = new Float32Array(len);
+  let seed = 57;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  let ph = 0;
+  let lp = 0;
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const f = 40 + 900 * Math.exp(-t / 0.16);
+    ph += f / sampleRate;
+    const saw = 2 * (ph % 1) - 1;
+    lp += (0.08 + 0.5 * Math.exp(-t / 0.2)) * (saw - lp);
+    const env = Math.min(1, t / 0.004) * Math.exp(-t / 0.45);
+    const clunk = t > 0.62 ? (rnd() * 1.4 + Math.sin(2 * Math.PI * 70 * t)) * Math.exp(-(t - 0.62) / 0.05) : 0;
+    const v = env * lp * 1.4 + clunk * 0.7;
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.75;
+  return out;
+}
+
+/** Ursa Maior ligando: rugido grave e um "fuuum" de fogo. */
+function synthRoar(sampleRate) {
+  const len = Math.floor(sampleRate * 1.2);
+  const out = new Float32Array(len);
+  let seed = 71;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  let lp = 0;
+  let ph = 0;
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const env = Math.min(1, t / 0.12) * Math.exp(-t / 0.5);
+    const f = 85 + 25 * Math.sin(2 * Math.PI * 7 * t);
+    ph += f / sampleRate;
+    lp += 0.12 * (rnd() - lp);
+    const growl = (2 * (ph % 1) - 1) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 23 * t));
+    const v = env * (growl * 0.7 + lp * 1.6);
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.75;
+  return out;
+}
+
 function storeSynth(name, data) {
   const buf = audio.ctx.createBuffer(1, data.length, audio.ctx.sampleRate);
   buf.getChannelData(0).set(data);
@@ -348,6 +421,9 @@ function initAudio() {
   storeSynth('sonar', synthSonar(audio.ctx.sampleRate));
   storeSynth('defuse', synthDefuse(audio.ctx.sampleRate));
   storeSynth('slash', synthSlash(audio.ctx.sampleRate));
+  storeSynth('buzz', synthBuzz(audio.ctx.sampleRate));
+  storeSynth('powerdown', synthPowerDown(audio.ctx.sampleRate));
+  storeSynth('roar', synthRoar(audio.ctx.sampleRate));
   for (const [name, url] of Object.entries(GameSounds)) {
     const comma = url.indexOf(',');
     if (comma < 0) continue;

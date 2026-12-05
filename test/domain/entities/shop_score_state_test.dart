@@ -182,6 +182,7 @@ void main() {
       'Aurora',
       'Névoa',
       'Ferrolho',
+      'Vex',
     ]);
   });
 }

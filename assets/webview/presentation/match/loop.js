@@ -110,6 +110,22 @@ function drainEvents() {
       playWorldSound('slash', ev.x, ev.y, focusAgent(), 10, ev.hit ? 0.8 : 0.55, 1.2, AUDIO.maxVoices, ev.hit ? 0.85 : 1.1);
     } else if (ev.type === 'defuseStart') {
       playWorldSound('defuse', ev.x, ev.y, focusAgent(), 26, 0.85, 1.1, AUDIO.maxVoices + 2);
+    } else if (ev.type === 'buzz' || ev.type === 'droneOut') {
+      // Drone Libélula: asas batendo (quem estiver perto ouve).
+      playWorldSound('buzz', ev.x, ev.y, focusAgent(), 14, 0.35, 1.3, AUDIO.maxVoices, 1);
+    } else if (ev.type === 'dartOut') {
+      playWorldSound('zap', ev.x, ev.y, focusAgent(), 14, 0.4, 1.2, AUDIO.maxVoices, 1.8);
+    } else if (ev.type === 'birdOut') {
+      playWorldSound('wind', ev.x, ev.y, focusAgent(), 18, 0.45, 1.2, AUDIO.maxVoices, 1.6);
+    } else if (ev.type === 'inhibit') {
+      playWorldSound('powerdown', ev.x, ev.y, focusAgent(), 30, 0.85, 1.1, AUDIO.maxVoices + 2);
+    } else if (ev.type === 'claw') {
+      vexClaw(ev);
+      playWorldSound('slash', ev.x, ev.y, focusAgent(), 14, 0.7, 1.2, AUDIO.maxVoices, 0.7);
+    } else if (ev.type === 'bearOut') {
+      playWorldSound('chime', ev.x, ev.y, focusAgent(), 18, 0.5, 1.2, AUDIO.maxVoices, 0.7);
+    } else if (ev.type === 'bigBear' && ev.on) {
+      playWorldSound('roar', ev.x, ev.y, focusAgent(), 30, 0.85, 1.1, AUDIO.maxVoices + 2);
     } else if (ev.type === 'sonar') {
       playWorldSound('sonar', ev.x, ev.y, focusAgent(), 22, 0.4, 1.2, AUDIO.maxVoices);
     } else if (ev.type === 'barrierHit') {

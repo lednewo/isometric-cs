@@ -95,6 +95,7 @@ class AgentProfile {
     AgentKind.nevoa,
     AgentKind.ferrolho,
     AgentKind.arpao,
+    AgentKind.vex,
   ];
 
   static AgentProfile of(AgentKind kind) => _profiles[kind]!;
@@ -266,6 +267,40 @@ class AgentProfile {
           slot: AbilitySlot.x,
           name: 'CLONE DE ÁGUA',
           icon: 'clone',
+          cost: AbilityCostKind.ultimate,
+        ),
+      ],
+    ),
+    AgentKind.vex: AgentProfile(
+      kind: AgentKind.vex,
+      number: '06',
+      role: AgentRole.support,
+      abilities: [
+        AgentAbilityInfo(
+          slot: AbilitySlot.q,
+          name: 'DRONE LIBÉLULA',
+          icon: 'dragonfly',
+          cost: AbilityCostKind.signature,
+          cooldown: 30,
+        ),
+        AgentAbilityInfo(
+          slot: AbilitySlot.e,
+          name: 'PÁSSARO INIBIDOR',
+          icon: 'inhibitor',
+          cost: AbilityCostKind.price,
+          price: 200,
+        ),
+        AgentAbilityInfo(
+          slot: AbilitySlot.c,
+          name: 'URSA MENOR',
+          icon: 'bear',
+          cost: AbilityCostKind.price,
+          price: 300,
+        ),
+        AgentAbilityInfo(
+          slot: AbilitySlot.x,
+          name: 'URSA MAIOR',
+          icon: 'bigbear',
           cost: AbilityCostKind.ultimate,
         ),
       ],

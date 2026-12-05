@@ -1048,6 +1048,26 @@
     "@agentAbilityArpaoX": {
         "description": "Isometric CS agent select text"
     },
+    "agentBioVex": "A tech nerd who builds robot animals to fight beside the team. His backpack has four robotic tentacles that assemble the inventions; his belt holds the green stone with the bear's essence.",
+    "@agentBioVex": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityVexQ": "The drone leaves the backpack and Vex stands still controlling it. Flies over walls and crates for 10 s; the team sees everything it sees. Fires a dart that marks the enemy for 10 s. Has 60 health; tap again to cancel. Returns in 30 s (50 s if destroyed).",
+    "@agentAbilityVexQ": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityVexE": "A rocket bird flies where you aim; tap again to blow it up. Enemies in the radius can't use abilities for 15 s (a green dome shows the area). Deals no damage.",
+    "@agentAbilityVexE": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityVexC": "Throws a ball on the ground and out comes the Little Bear, a robot bear hologram that hunts the nearest enemy and attacks with its claws (25 per second). Has 800 health and moves 15% faster than a champion.",
+    "@agentAbilityVexC": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityVexX": "The bear's essence leaves the belt stone: green bear aura, 800 armor, 80% speed and fire rate, and a green fire trail that deals 15 per second. Tap again to turn it off.",
+    "@agentAbilityVexX": {
+        "description": "Isometric CS agent select text"
+    },
     "hudKnife": "KNIFE",
     "@hudKnife": {
         "description": "Isometric CS game text: knife button and the ammo label while holding the knife"

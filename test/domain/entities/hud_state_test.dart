@@ -119,6 +119,26 @@ void main() {
     );
   });
 
+  test('silenciado (Pássaro Inibidor): lê a contagem regressiva', () {
+    final slots = [
+      {'slot': 'q', 'name': 'Drone Libélula', 'ready': true},
+    ];
+    final locked = HudAbilities.fromWire({
+      'silenced': true,
+      'silencedLeft': 12,
+      'slots': slots,
+    })!;
+    expect(locked.silenced, isTrue);
+    expect(locked.silencedLeft, 12);
+    final bad = HudAbilities.fromWire({
+      'silenced': true,
+      'silencedLeft': 'doze',
+      'slots': slots,
+    })!;
+    expect(bad.silencedLeft, isNull);
+    expect(locked == bad, isFalse);
+  });
+
   test('igualdade por valor', () {
     expect(HudState.fromWire(wire()), HudState.fromWire(wire()));
   });

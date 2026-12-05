@@ -14,6 +14,7 @@ const ZONE_STYLE = {
   blizzard: { color: 0xf4f8fb, opacity: 0.6, h: 2.2 },
   lockdown: { color: 0xf26a21, opacity: 0.22, h: 0.06 },
   trail: { color: 0x3fd0c9, opacity: 0.42, h: 0.05 },
+  greenfire: { color: 0x56f08a, opacity: 0.45, h: 0.05 }, // rastro da Ursa Maior
 };
 
 function disposeMesh(obj) {
@@ -164,6 +165,7 @@ function animatePeaceDome(d, t, left) {
 }
 
 function makeDeviceMesh(dv) {
+  if (dv.kind === 'bear' || dv.kind === 'dragonfly') return makeVexDevice(dv);
   if (dv.kind === 'turret' && AgentModels && AgentModels.trabuco) {
     const m = AgentModels.trabuco();
     m.userData.sharedRoot = true;
@@ -376,6 +378,7 @@ function spawnAbilityFx(ev) {
   if (ev.fx === 'zap') { spawnZap(ev); return; }
   if (ev.fx === 'splash') { spawnSplash(ev); return; }
   if (ev.fx === 'pacify') { spawnPacifyRing(ev); return; }
+  if (ev.fx === 'inhibit') { spawnInhibitDome(ev); spawnPacifyRing(Object.assign({}, ev, { r: ev.r })); return; }
   if (ev.fx === 'flash') ev = Object.assign({}, ev, { fx: 'burst', r: ev.r || 3 });
   let fxObj = abilityFx.find((f) => f.userData.life <= 0 && f.userData.kind === ev.fx);
   if (!fxObj) {
@@ -486,7 +489,9 @@ function syncAbilityScene(dt) {
     devIds.add(dv.id);
     let m = deviceMeshes.get(dv.id);
     if (!m) { m = makeDeviceMesh(dv); deviceMeshes.set(dv.id, m); scene.add(m); }
-    if (dv.kind === 'turret') {
+    if (dv.kind === 'bear' || dv.kind === 'dragonfly') {
+      syncVexDevice(m, dv, dt, t);
+    } else if (dv.kind === 'turret') {
       m.position.set(dv.x, 0, dv.y);
       m.rotation.y = Math.PI / 2 - dv.angle;
       if (m.userData.animate) m.userData.animate(dt);

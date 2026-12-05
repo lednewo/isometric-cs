@@ -111,6 +111,9 @@ function updateBot(world, round, a, dt, rng) {
   const b = a.bot;
   // Pacificador: paralisado, sem arma na mão.
   if (a.detainedUntil > round.elapsed) { a.moving = false; a.wantsAction = false; return; }
+  // Drone Libélula no ar: parado, pilotando o drone.
+  const drone = droneOf(round, a);
+  if (drone) { a.moving = false; a.wantsAction = false; botFlyDrone(world, round, a, drone, dt); return; }
   b.think -= dt;
   if (b.think <= 0) {
     b.think = 0.15;
@@ -130,6 +133,7 @@ function updateBot(world, round, a, dt, rng) {
       b.targetId = null;
     }
     setBotGoal(world, a, chooseBotGoal(world, round, a, rng));
+    botTacticalAbilities(world, round, a, rng);
     // Preso numa quina (ou empurrado por um colega): recalcula o caminho.
     if (a.moving && Math.hypot(a.x - b.lastX, a.y - b.lastY) < 0.05) {
       b.stuck += 0.15;
@@ -141,7 +145,6 @@ function updateBot(world, round, a, dt, rng) {
     b.lastY = a.y;
   }
 
-  botTacticalAbilities(world, round, a, rng);
   // Na fase de compra o bot só se posiciona: não persegue nem mira ninguém.
   const target = b.targetId != null && round.phase === 'live' ? round.agents[b.targetId] : null;
   a.wantsAction = false;
@@ -221,6 +224,28 @@ function botArm(a) {
   if (!gunEmpty(hand)) return;
   if (a.spare && !gunEmpty(a.spare)) swapGun(a);
   else toggleKnife(a);
+}
+
+/**
+ * Bot pilotando o Drone Libélula: voa para o site (ataque) ou para onde o
+ * inimigo vem (defesa); vendo um inimigo, mira e atira o dardo nele.
+ */
+function botFlyDrone(world, round, a, dv, dt) {
+  let seen = null;
+  for (const e of round.agents) {
+    if (e.alive && e.team !== a.team && droneSees(world, round, dv, e.x, e.y)) { seen = e; break; }
+  }
+  if (seen) {
+    const aim = Math.atan2(seen.y - dv.y, seen.x - dv.x);
+    steerDrone(world, round, a, dv, null, aim, dv.darts > 0 && Math.hypot(seen.x - dv.x, seen.y - dv.y) < VEX.dartRange * 0.8, dt);
+    return;
+  }
+  const plan = round.tactics && round.tactics.attack;
+  const dest = a.team === 'attack' && plan ? plan.center : world.map.watch[a.team] || { x: dv.x, y: dv.y };
+  const dx = dest.x - dv.x;
+  const dy = dest.y - dv.y;
+  const d = Math.hypot(dx, dy);
+  steerDrone(world, round, a, dv, d > 1 ? { x: dx / d, y: dy / d } : null, d > 1 ? Math.atan2(dy, dx) : dv.angle + dt, false, dt);
 }
 
 /** Objeto inimigo à vista para o bot atirar (o mais perto, no alcance da arma). */

@@ -248,7 +248,7 @@ class _Logo extends StatelessWidget {
           ),
         ),
         SizedBox(height: compact ? AppSpacing.md : AppSpacing.lg),
-        // Os cinco agentes, cada um com a sua cor embaixo (encolhe em
+        // Os campeões, cada um com a sua cor embaixo (encolhe em
         // tela estreita).
         FittedBox(
           fit: BoxFit.scaleDown,

@@ -11,20 +11,23 @@ function abilityBarOf(player) {
   if (!kit || !player.alive || round.phase === 'ended') return null;
   const t = round.elapsed;
   const volt = player.voltUntil > t;
+  const bear = !!player.bigBear; // Ursa Maior ligada
   const slots = ['q', 'e', 'c', 'x'].map((slot) => {
     const id = kit[slot];
     const base = { slot, ability: id, name: ABILITY_NAMES[id], equipped: player.equipped === slot };
     if (slot === 'x') {
       const kills = Math.min(player.ult, CONFIG.ultKills);
-      return { ...base, kills, needed: CONFIG.ultKills, ready: kills >= CONFIG.ultKills || volt,
-        active: volt, beam: volt && !!player.beam };
+      return { ...base, kills, needed: CONFIG.ultKills, ready: kills >= CONFIG.ultKills || volt || bear,
+        active: volt || bear, beam: (volt && !!player.beam) || bear };
     }
     const charges = player.ab[slot];
     return { ...base, charges, ready: charges > 0,
       // Assinatura gasta: segundos até voltar (null = não volta).
       cooldown: slot === 'q' && charges <= 0 && player.ab.qCd > 0 ? Math.ceil(player.ab.qCd) : null };
   });
-  return { silenced: player.silencedUntil > t, slots };
+  const silenced = player.silencedUntil > t;
+  // Pássaro Inibidor: habilidades trancadas, com a contagem regressiva.
+  return { silenced, silencedLeft: silenced ? Math.ceil(player.silencedUntil - t) : null, slots };
 }
 
 /** Ultimate ficou pronta: aviso no meio da tela (uma vez por vez que enche). */

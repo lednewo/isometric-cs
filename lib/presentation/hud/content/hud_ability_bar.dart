@@ -27,6 +27,7 @@ class HudAbilityBar extends StatelessWidget {
           key: Key('ability-${a.slot.wireName}'),
           ability: a,
           silenced: abilities.silenced,
+          silencedLeft: abilities.silencedLeft,
           onTap: () => onTap(a.slot),
         ),
     ],
@@ -59,11 +60,15 @@ class _AbilityCell extends StatefulWidget {
     required this.ability,
     required this.silenced,
     required this.onTap,
+    this.silencedLeft,
     super.key,
   });
 
   final HudAbility ability;
   final bool silenced;
+
+  /// Segundos até destrancar (Pássaro Inibidor); mostrado no cadeado.
+  final int? silencedLeft;
   final VoidCallback onTap;
 
   @override
@@ -159,7 +164,15 @@ class _AbilityCellState extends State<_AbilityCell>
                       ),
                   ],
                 ),
-                child: child,
+                child: widget.silenced
+                    ? Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Opacity(opacity: 0.35, child: child),
+                          _Lock(seconds: widget.silencedLeft),
+                        ],
+                      )
+                    : child,
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -269,4 +282,34 @@ class HudVoltageBar extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Cadeado da habilidade trancada (Pássaro Inibidor), com a contagem.
+class _Lock extends StatelessWidget {
+  const _Lock({required this.seconds});
+
+  final int? seconds;
+
+  static const Color _green = Color(0xFF56F08A);
+
+  @override
+  Widget build(BuildContext context) {
+    final seconds = this.seconds;
+    return Column(
+      key: const Key('ability-lock'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.lock, size: 20, color: _green),
+        if (seconds != null)
+          Text(
+            '${seconds}s',
+            style: const TextStyle(
+              color: _green,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+      ],
+    );
+  }
 }

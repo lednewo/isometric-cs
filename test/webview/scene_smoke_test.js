@@ -294,7 +294,7 @@ test('startRound aceita o agente do jogador e ignora agente inválido', () => {
   s.App.startRound({ roundId: 4, playerSide: 'attack', playerAgent: 'chefao' });
   s.pump(100);
   assert.equal(s.run('round.agents.find((a) => a.isPlayer).kind'), 'arpao', 'mantém o último agente válido');
-  assert.equal(s.run('agentModels.size'), 10);
+  assert.equal(s.run('agentModels.size'), 12); // 6 campeões × 2 equipes
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
@@ -1264,10 +1264,61 @@ test('ícones: cada habilidade de cada campeão e cada arma da loja têm SVG', (
   const s = loadScene();
   const root = path.join(__dirname, '..', '..', 'assets', 'images');
   const abilities = s.run('Object.values(KITS).flatMap((k) => Object.values(k))');
-  assert.equal(abilities.length, 20);
+  assert.equal(abilities.length, 24);
   for (const id of abilities) assert.ok(fs.existsSync(path.join(root, 'abilities', `${id}.svg`)), id);
   for (const id of s.run('Object.keys(WEAPONS)')) {
     if (id === 'knife') continue;
     assert.ok(fs.existsSync(path.join(root, 'weapons', `${id}.svg`)), id);
   }
+});
+
+test('Vex na cena: drone (câmera segue, visão do time), pássaro, ursa com garras e Ursa Maior', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'vex' });
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  const bar = lastHud(s).abilities;
+  assert.deepEqual(bar.slots.map((x) => x.name), ['Drone Libélula', 'Pássaro Inibidor', 'Ursa Menor', 'Ursa Maior']);
+  // Drone: Q usa na hora; o Vex fica parado e o movimento vai para o drone.
+  s.run('round.agents[0].ab.q = 1');
+  s.App.input({ button: 'ability', slot: 'q' });
+  s.pump(2);
+  assert.equal(s.run("round.devices.some((d) => d.kind === 'dragonfly' && d.ownerId === 0)"), true);
+  s.run("const d = round.devices.find((x) => x.kind === 'dragonfly' && x.ownerId === 0); globalThis.__d0 = { x: d.x, y: d.y }; input.keys.add('KeyD'); input.keys.add('KeyW')");
+  s.pump(20);
+  s.run("input.keys.delete('KeyD'); input.keys.delete('KeyW')");
+  assert.equal(s.run('round.agents[0].moving'), false, 'o Vex fica parado controlando');
+  assert.ok(s.run("(() => { const d = round.devices.find((x) => x.kind === 'dragonfly' && x.ownerId === 0); return Math.hypot(d.x - __d0.x, d.y - __d0.y); })()") > 0.5, 'o drone andou');
+  assert.ok(s.run("(() => { const d = round.devices.find((x) => x.kind === 'dragonfly' && x.ownerId === 0); return Math.hypot(cameraTarget.x - d.x, cameraTarget.z - d.y); })()") < 1.5, 'a câmera segue o drone');
+  // Tocar de novo cancela; a assinatura volta em 30 s.
+  s.App.input({ button: 'ability', slot: 'q' });
+  s.pump(2);
+  assert.equal(s.run("round.devices.some((d) => d.kind === 'dragonfly' && d.ownerId === 0)"), false);
+  assert.ok(s.run('round.agents[0].ab.qCd') > 28);
+  // Pássaro, ursa e Ursa Maior pela simulação: a cena desenha sem erro.
+  s.run("const v = round.agents[0]; v.ab.e = 1; v.ab.c = 1; v.ult = 5; useAbility(world, round, v, 'e', Math.random); useAbility(world, round, v, 'c', Math.random)");
+  s.pump(4);
+  assert.ok(s.run("round.projectiles.some((p) => p.kind === 'bird')"));
+  s.run("recastAbility(world, round, round.agents[0], 'e')");
+  s.App.input({ button: 'ability', slot: 'x' });
+  s.pump(6);
+  assert.equal(s.run('!!round.agents[0].bigBear'), true);
+  assert.ok(s.run('round.agents[0].armor') >= 800);
+  assert.equal(lastHud(s).abilities.slots[3].active, true);
+  assert.equal(s.run("agentModels.get('attack:vex').userData.ult"), true, 'tentáculos erguem o Vex');
+  assert.ok(s.run('vexAuras.size') >= 1, 'aura do urso');
+  // A ursa chega no inimigo e arranha (evento claw anima as garras).
+  s.run("(() => { const b = round.devices.find((d) => d.kind === 'bear' && d.ownerId === 0); const e = round.agents.find((a) => a.team === 'defense' && a.alive); b.x = e.x + 0.5; b.y = e.y; })()");
+  s.pump(10);
+  assert.ok(s.run("round.devices.some((d) => d.kind === 'bear' && d.ownerId === 0 && d.clawAt > 0)"));
+  // Silenciado: a barra mostra a contagem.
+  s.run('round.agents[0].silencedUntil = round.elapsed + 9.5');
+  s.pump(2);
+  assert.equal(lastHud(s).abilities.silenced, true);
+  assert.equal(lastHud(s).abilities.silencedLeft, 10);
+  s.App.input({ button: 'ability', slot: 'x' });
+  s.pump(2);
+  assert.equal(s.run('!!round.agents[0].bigBear'), false, 'desligar a Ursa Maior funciona mesmo silenciado');
+  assert.ok(s.run('round.agents[0].armor') < 800, 'o colete extra vai embora');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

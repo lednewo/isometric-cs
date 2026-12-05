@@ -2,7 +2,7 @@
 // Comandos do jogador e preparo de habilidades. Ordem de carga: index.html.
 
 function applyPlayer(world, round, a, input, dt, rng) {
-  if (typeof input.aim === 'number' && Number.isFinite(input.aim)) {
+  if (typeof input.aim === 'number' && Number.isFinite(input.aim) && a.droneId == null) {
     a.angle = input.aim; // sem ajuda de mira: o tiro vai para onde o jogador mira
   }
   if (input.drop) dropBomb(round, a, true);
@@ -30,6 +30,17 @@ function applyPlayer(world, round, a, input, dt, rng) {
     if (canUseAbility(round, a, input.ability)) useAbility(world, round, a, input.ability, rng);
   } else if (input.ability) toggleEquip(round, a, input.ability);
   if (a.equipped && !canUseAbility(round, a, a.equipped)) a.equipped = null;
+  // Drone Libélula no ar: o Vex fica parado e o controle vai para o drone.
+  const drone = droneOf(round, a);
+  if (drone) {
+    a.moving = false;
+    a.wantsAction = false;
+    const fire = !!input.fire && !a.fireLock;
+    if (input.fire) a.fireLock = true;
+    else a.fireLock = false;
+    steerDrone(world, round, a, drone, input.move, input.aim, fire, dt);
+    return;
+  }
   const mag = Math.min(1, Math.hypot(mx, my));
   a.moving = !a.wantsAction && mag > 0.05;
   a.walking = a.moving && !!input.walk;

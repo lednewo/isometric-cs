@@ -333,10 +333,17 @@ class HudAbility {
 /// Barra de habilidades (Q, E, C, X).
 @immutable
 class HudAbilities {
-  const HudAbilities({required this.slots, this.silenced = false});
+  const HudAbilities({
+    required this.slots,
+    this.silenced = false,
+    this.silencedLeft,
+  });
 
   /// Silenciado: nenhuma habilidade acende.
   final bool silenced;
+
+  /// Segundos até as habilidades destrancarem (Pássaro Inibidor).
+  final int? silencedLeft;
   final List<HudAbility> slots;
 
   static HudAbilities? fromWire(Object? json) {
@@ -346,17 +353,26 @@ class HudAbilities {
         for (final s in list) ?HudAbility.fromWire(s),
     ];
     if (slots.isEmpty) return null;
-    return HudAbilities(slots: slots, silenced: json['silenced'] == true);
+    final left = json['silencedLeft'];
+    return HudAbilities(
+      slots: slots,
+      silenced: json['silenced'] == true,
+      silencedLeft: left is num && left.isFinite && left > 0
+          ? left.ceil()
+          : null,
+    );
   }
 
   @override
   bool operator ==(Object other) =>
       other is HudAbilities &&
       other.silenced == silenced &&
+      other.silencedLeft == silencedLeft &&
       listEquals(other.slots, slots);
 
   @override
-  int get hashCode => Object.hash(silenced, Object.hashAll(slots));
+  int get hashCode =>
+      Object.hash(silenced, silencedLeft, Object.hashAll(slots));
 }
 
 /// Efeitos de tela do jogador.

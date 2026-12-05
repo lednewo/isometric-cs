@@ -119,8 +119,10 @@ function focusAgent() {
 function updateCamera(lerp) {
   const focus = focusAgent();
   if (focus) {
-    const tx = focus.x;
-    const tz = focus.y;
+    // Pilotando o Drone Libélula: a câmera segue o drone.
+    const drone = focus.droneId != null && round ? droneOf(round, focus) : null;
+    const tx = drone ? drone.x : focus.x;
+    const tz = drone ? drone.y : focus.y;
     cameraTarget.x += (tx - cameraTarget.x) * lerp;
     cameraTarget.z += (tz - cameraTarget.z) * lerp;
   }

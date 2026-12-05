@@ -10,6 +10,7 @@ const KITS = Object.freeze({
   nevoa: { q: 'smoke', e: 'coldfront', c: 'pit', x: 'storm' },
   ferrolho: { q: 'turret', e: 'wall', c: 'mine', x: 'peacekeeper' },
   arpao: { q: 'surge', e: 'waterbomb', c: 'dive', x: 'clone' },
+  vex: { q: 'dragonfly', e: 'inhibitor', c: 'bear', x: 'bigbear' },
 });
 const ABILITY_NAMES = Object.freeze({
   dash: 'Investida', decoy: 'Impedância', orb: 'Relâmpago', voltage: 'Curto Circuito',
@@ -17,6 +18,7 @@ const ABILITY_NAMES = Object.freeze({
   smoke: 'Cortina Gélida', coldfront: 'Frente Fria', pit: 'Geada', storm: 'Nevasca',
   turret: 'Trabuco', wall: 'Calafetar', mine: 'Mina Tectônica', peacekeeper: 'Pacificador',
   surge: 'Ressaca', waterbomb: 'Hidrocanhão', dive: 'Mergulho', clone: 'Clone de Água',
+  dragonfly: 'Drone Libélula', inhibitor: 'Pássaro Inibidor', bear: 'Ursa Menor', bigbear: 'Ursa Maior',
 });
 
 /**
@@ -32,6 +34,8 @@ const ABILITY_INFO = Object.freeze({
   smoke: { charges: 3, recharge: null, place: true },
   turret: { recharge: null }, // volta só 25 s depois de destruído
   dive: { place: true }, // toca/clica onde vai sair (dentro do alcance)
+  dragonfly: { instant: true, recharge: 30 }, // destruído: volta em 50 s (VEX.droneBack)
+  bigbear: { instant: true },
 });
 
 // Arpão: Ressaca (sonar que empurra), Hidrocanhão (a onda da Frente Fria,
@@ -64,6 +68,19 @@ const ICE = Object.freeze({
 
 // Campo de Cura (Aurora): anda com ela e cura cada aliado dentro (não ela).
 const HEALFIELD = Object.freeze({ r: 1.7, time: 5, perAlly: 40 });
+
+// Vex (suporte inventor): Drone Libélula, Pássaro Inibidor, Ursa Menor e Ursa Maior.
+const VEX = Object.freeze({
+  // Drone: o Vex fica parado controlando; voa por cima de tudo por 10 s.
+  droneTime: 10, droneHp: 60, droneSpeed: 6, droneBack: 50, droneSight: 14,
+  dartSpeed: 26, dartRange: 18, dartMark: 10,
+  // Pássaro: mesma velocidade do Relâmpago; explode no segundo toque.
+  birdSpeed: 7.2, birdRange: 22, birdLife: 6, inhibitR: 5.2, inhibitTime: 15,
+  // Ursa Menor: holograma de urso robô que caça o inimigo mais perto.
+  bearHp: 800, bearDps: 25, bearSpeed: 1.15, bearReach: 1.05, bearR: 0.7,
+  // Ursa Maior: colete de 800, mais lento, e rastro de fogo verde.
+  bigArmor: 800, bigSpeed: 0.8, bigFire: 0.8, fireDps: 15, fireTime: 3, fireR: 0.9, fireGap: 0.7,
+});
 function abilityInfo(id) {
   return ABILITY_INFO[id] || {};
 }
@@ -78,7 +95,7 @@ const VOLTAGE = Object.freeze({ time: 10, speed: 1.3, dps: 82.8, range: 11 });
 function speedMul(round, a) {
   if (a.detainedUntil > round.elapsed) return 0; // Pacificador: paralisado
   const base = a.slowUntil > round.elapsed ? a.slowMul : 1;
-  return base * (a.voltUntil > round.elapsed ? VOLTAGE.speed : 1);
+  return base * (a.voltUntil > round.elapsed ? VOLTAGE.speed : 1) * (a.bigBear ? VEX.bigSpeed : 1);
 }
 
 function slow(round, a, mul, seconds) {
@@ -284,6 +301,14 @@ function detonateOrb(world, round, p) {
 function recastAbility(world, round, a, slot) {
   const orb = round.projectiles.find((p) => p.kind === 'orb' && p.ownerId === a.id && p.slot === slot);
   if (orb) { detonateOrb(world, round, orb); return true; }
+  // Pássaro Inibidor no ar: o segundo toque explode.
+  const bird = round.projectiles.find((p) => p.kind === 'bird' && p.ownerId === a.id && p.slot === slot);
+  if (bird) { detonateBird(world, round, bird); return true; }
+  // Drone Libélula voando: tocar de novo cancela.
+  const drone = slot === 'q' && droneOf(round, a);
+  if (drone) { endDrone(world, round, drone, false); return true; }
+  // Ursa Maior ativa: tocar de novo desliga.
+  if (slot === 'x' && a.bigBear) { endBigBear(round, a); a.equipped = null; return true; }
   // Nevasca no ar: tocar de novo na ultimate dissipa antes (como a Viper).
   const storm = slot === 'x' && round.zones.find((z) => z.kind === 'blizzard' && z.ownerId === a.id && z.until > round.elapsed);
   if (storm) { storm.until = round.elapsed; a.equipped = null; return true; }
@@ -320,8 +345,9 @@ function fireBeam(world, round, a, dt) {
     const oy = dv.y - a.y;
     const proj = ox * dx + oy * dy;
     const perp2 = ox * ox + oy * oy - proj * proj;
-    if (proj < 0 || perp2 > 0.25) continue;
-    const hit = proj - Math.sqrt(0.25 - perp2);
+    const r2d = deviceRadius(dv) ** 2;
+    if (proj < 0 || perp2 > r2d) continue;
+    const hit = proj - Math.sqrt(r2d - perp2);
     if (hit < bestT) { bestT = hit; target = null; device = dv; }
   }
   const amount = VOLTAGE.dps * dt;
@@ -339,7 +365,20 @@ function fireBeam(world, round, a, dt) {
 
 /** Objetos de habilidade que levam tiro (de quem é do outro time). */
 function shootable(dv) {
-  return dv.kind === 'turret' || dv.kind === 'decoy' || dv.kind === 'peacekeeper';
+  return dv.kind === 'turret' || dv.kind === 'decoy' || dv.kind === 'peacekeeper' || dv.kind === 'bear' || dv.kind === 'dragonfly';
+}
+
+/** Raio de acerto do objeto (a Ursa é maior que um agente). */
+function deviceRadius(dv) {
+  return dv.kind === 'bear' ? VEX.bearR : 0.5;
+}
+
+/** Objetos inimigos que levam dano de área (zonas, mina, Hidrocanhão): a Ursa Menor. */
+function hurtDevicesIn(world, round, team, x, y, r, amount) {
+  for (const dv of round.devices.slice()) {
+    if (dv.kind !== 'bear' || dv.team === team) continue;
+    if (Math.hypot(dv.x - x, dv.y - y) <= r + VEX.bearR) damageDevice(world, round, dv, amount);
+  }
 }
 
 /**
@@ -449,6 +488,7 @@ const ABILITY_FX = {
       const d = round.drops.splice(own, 1)[0];
       equipGun(best, d);
     } else {
+      if (!WEAPONS[best.weapon]) best.weapon = DEFAULT_WEAPON;
       Object.assign(best, { ammo: WEAPONS[best.weapon].mag, reserve: WEAPONS[best.weapon].reserve });
     }
     best.knifeOut = false;
@@ -601,7 +641,172 @@ const ABILITY_FX = {
     a.clone = { x: a.x, y: a.y, hp: a.hp, armor: a.armor, until: round.elapsed + 10 };
     return true;
   },
+
+  // ── Vex ──
+  // Drone Libélula: sai da mochila e o Vex fica parado controlando. Voa por
+  // cima de paredes e caixas por 10 s; o time vê o que ele vê; atira um
+  // dardo que marca o inimigo por 10 s. 60 de vida; destruído volta em 50 s.
+  dragonfly(world, round, a) {
+    const dv = {
+      id: round.nextObjId++, kind: 'dragonfly', team: a.team, ownerId: a.id,
+      x: a.x, y: a.y, angle: a.angle, hp: VEX.droneHp, born: round.elapsed, until: round.elapsed + VEX.droneTime,
+      darts: 1, moving: false, buzzAt: -1,
+    };
+    round.devices.push(dv);
+    a.droneId = dv.id;
+    a.equipped = null;
+    a.moving = false;
+    round.events.push({ type: 'droneOut', id: dv.id, ownerId: a.id, x: a.x, y: a.y });
+    return true;
+  },
+  // Pássaro Inibidor: pássaro-foguete na mira (velocidade do Relâmpago);
+  // tocar de novo explode. Quem estiver no raio fica sem habilidade por 15 s.
+  inhibitor(world, round, a) {
+    launch(round, a, { kind: 'bird', speed: VEX.birdSpeed, maxDist: VEX.birdRange, life: VEX.birdLife, slot: 'e' });
+    round.events.push({ type: 'birdOut', x: a.x, y: a.y });
+    return true;
+  },
+  // Ursa Menor: joga a bola no chão e sai o holograma do urso robô, que
+  // caça o inimigo mais perto e ataca com as garras (25/s). 800 de vida.
+  bear(world, round, a) {
+    const p = aimPoint(world, a, 1.6);
+    round.devices.push({
+      id: round.nextObjId++, kind: 'bear', team: a.team, ownerId: a.id, x: p.x, y: p.y, angle: a.angle,
+      hp: VEX.bearHp, born: round.elapsed, path: null, pathIdx: 0, repath: 0, targetId: null,
+      clawAt: -1, moving: false,
+    });
+    fx(round, { fx: 'burst', color: 0x56f08a, x: p.x, y: p.y, r: 1.4 });
+    round.events.push({ type: 'bearOut', x: p.x, y: p.y });
+    return true;
+  },
+  // Ursa Maior (ultimate): aura de urso, colete de 800, 80% de velocidade e
+  // de cadência, rastro de fogo verde (15/s). Tocar de novo desliga.
+  bigbear(world, round, a) {
+    a.bigBear = { armor: a.armor || 0, born: round.elapsed, last: null };
+    a.armor = (a.armor || 0) + VEX.bigArmor;
+    a.equipped = null;
+    fx(round, { fx: 'burst', color: 0x56f08a, x: a.x, y: a.y, r: 2.2 });
+    round.events.push({ type: 'bigBear', on: true, x: a.x, y: a.y, ownerId: a.id });
+    return true;
+  },
 };
+
+/** Drone Libélula do agente no ar (ou null). */
+function droneOf(round, a) {
+  if (!a || a.droneId == null) return null;
+  return round.devices.find((d) => d.id === a.droneId && d.kind === 'dragonfly') || null;
+}
+
+/** Fim do drone: explode sem dano. Destruído: a assinatura volta só em 50 s. */
+function endDrone(world, round, dv, destroyed) {
+  round.devices = round.devices.filter((d) => d !== dv);
+  const owner = round.agents[dv.ownerId];
+  if (owner) {
+    if (owner.droneId === dv.id) owner.droneId = null;
+    if (destroyed && owner.ab.q <= 0) owner.ab.qCd = Math.max(owner.ab.qCd || 0, VEX.droneBack);
+  }
+  fx(round, { fx: 'burst', color: 0x9ff7c1, x: dv.x, y: dv.y, r: 0.9 });
+  round.events.push({ type: 'droneEnd', x: dv.x, y: dv.y, destroyed });
+}
+
+/** O Vex controla o drone: move (por cima de tudo), mira e atira o dardo. */
+function steerDrone(world, round, a, dv, move, aim, fire, dt) {
+  if (typeof aim === 'number' && Number.isFinite(aim)) dv.angle = aim;
+  const mx = move ? move.x : 0;
+  const my = move ? move.y : 0;
+  const mag = Math.min(1, Math.hypot(mx, my));
+  dv.moving = mag > 0.05;
+  if (dv.moving) {
+    const k = (VEX.droneSpeed * dt * mag) / Math.hypot(mx, my);
+    dv.x = Math.max(0.5, Math.min(world.width - 0.5, dv.x + mx * k));
+    dv.y = Math.max(0.5, Math.min(world.height - 0.5, dv.y + my * k));
+    if (!fire && typeof aim !== 'number') dv.angle = Math.atan2(my, mx);
+  }
+  if (fire && dv.darts > 0) {
+    dv.darts -= 1;
+    launch(round, { team: dv.team, id: dv.ownerId, x: dv.x, y: dv.y, angle: dv.angle }, {
+      kind: 'dart', speed: VEX.dartSpeed, maxDist: VEX.dartRange, ownerId: dv.ownerId,
+    });
+    round.events.push({ type: 'dartOut', x: dv.x, y: dv.y });
+  }
+}
+
+/** O drone enxerga o ponto? Em cima de parede vê só em volta; senão, cone com paredes. */
+function droneSees(world, round, dv, x, y) {
+  const d = Math.hypot(x - dv.x, y - dv.y);
+  if (d > VEX.droneSight) return false;
+  if (d < CONFIG.nearSense) return true;
+  if (isSolidTile(world, Math.floor(dv.x), Math.floor(dv.y))) return false;
+  if (Math.abs(angleDiff(dv.angle, Math.atan2(y - dv.y, x - dv.x))) > CONFIG.playerFov) return false;
+  return clearSight(world, round, dv.x, dv.y, x, y, null);
+}
+
+/** Pássaro Inibidor explode: inimigos no raio ficam sem habilidade por 15 s. */
+function detonateBird(world, round, p) {
+  round.projectiles = round.projectiles.filter((q) => q !== p);
+  const now = round.elapsed;
+  let count = 0;
+  for (const e of round.agents) {
+    if (!e.alive || e.team === p.team || Math.hypot(e.x - p.x, e.y - p.y) > VEX.inhibitR) continue;
+    e.silencedUntil = Math.max(e.silencedUntil || 0, now + VEX.inhibitTime);
+    e.equipped = null;
+    count++;
+  }
+  fx(round, { fx: 'inhibit', color: 0x56f08a, x: p.x, y: p.y, r: VEX.inhibitR });
+  round.events.push({ type: 'inhibit', x: p.x, y: p.y, count, ownerId: p.ownerId });
+}
+
+/** Desliga a Ursa Maior: o que sobrou do colete extra vai embora. */
+function endBigBear(round, a) {
+  if (!a.bigBear) return;
+  a.armor = Math.min(a.armor || 0, a.bigBear.armor);
+  a.bigBear = null;
+  round.events.push({ type: 'bigBear', on: false, x: a.x, y: a.y, ownerId: a.id });
+}
+
+/** Ursa Menor: caça o inimigo vivo mais perto e arranha quem estiver colado. */
+function updateBear(world, round, dv, dt) {
+  const now = round.elapsed;
+  let target = null;
+  let bestD = Infinity;
+  for (const e of round.agents) {
+    if (!e.alive || e.team === dv.team) continue;
+    const d = Math.hypot(e.x - dv.x, e.y - dv.y);
+    if (d < bestD) { bestD = d; target = e; }
+  }
+  dv.moving = false;
+  if (!target) return;
+  dv.targetId = target.id;
+  dv.angle = Math.atan2(target.y - dv.y, target.x - dv.x);
+  if (bestD <= VEX.bearReach) {
+    // Garras: 25/s; um golpe (som e animação) a cada 0,5 s.
+    applyDamage(round, round.agents[dv.ownerId], target, VEX.bearDps * dt);
+    if (now - dv.clawAt >= 0.5) {
+      dv.clawAt = now;
+      round.events.push({ type: 'claw', x: target.x, y: target.y, id: dv.id });
+    }
+    return;
+  }
+  dv.repath -= dt;
+  if (dv.repath <= 0 || !dv.path) {
+    dv.repath = 0.5;
+    dv.path = findPath(world, Math.floor(dv.x), Math.floor(dv.y), Math.floor(target.x), Math.floor(target.y), null) || [];
+    dv.pathIdx = 0;
+  }
+  // Caminho até o alvo (ou reto, se já está no mesmo tile).
+  let wp = dv.path[dv.pathIdx] || target;
+  if (Math.hypot(wp.x - dv.x, wp.y - dv.y) < 0.2 && dv.pathIdx < dv.path.length) { dv.pathIdx++; wp = dv.path[dv.pathIdx] || target; }
+  const d = Math.hypot(wp.x - dv.x, wp.y - dv.y);
+  if (d < 1e-4) return;
+  const step = Math.min(d, CONFIG.playerSpeed * VEX.bearSpeed * dt);
+  const nx = dv.x + ((wp.x - dv.x) / d) * step;
+  const ny = dv.y + ((wp.y - dv.y) / d) * step;
+  if (!collides(world, nx, ny, 0.3)) { dv.x = nx; dv.y = ny; dv.moving = true; }
+  else if (!collides(world, nx, dv.y, 0.3)) { dv.x = nx; dv.moving = true; }
+  else if (!collides(world, dv.x, ny, 0.3)) { dv.y = ny; dv.moving = true; }
+  else dv.repath = 0;
+  dv.angle = Math.atan2(wp.y - dv.y, wp.x - dv.x);
+}
 
 function endClone(round, a, died) {
   const c = a.clone;
@@ -643,7 +848,12 @@ function damageDevice(world, round, dv, amount) {
   if (dv.hp > 0) return;
   if (dv.kind === 'wall') removeWall(world, round, dv);
   else if (dv.kind === 'decoy') endDecoy(world, round, dv, true);
-  else {
+  else if (dv.kind === 'dragonfly') endDrone(world, round, dv, true);
+  else if (dv.kind === 'bear') {
+    round.devices = round.devices.filter((d) => d !== dv);
+    fx(round, { fx: 'burst', color: 0x56f08a, x: dv.x, y: dv.y, r: 1.6 });
+    round.events.push({ type: 'bearEnd', x: dv.x, y: dv.y });
+  } else {
     // Trabuco destruído: volta a ficar disponível 25 s depois.
     const owner = round.agents[dv.ownerId];
     if (dv.kind === 'turret' && owner) { owner.ab.q = 0; owner.ab.qCd = FERROLHO.turretBack; }
@@ -668,6 +878,10 @@ function hitWallTile(world, round, x, y, amount) {
 function updateProjectiles(world, round, dt) {
   for (const p of round.projectiles.slice()) {
     if (p.kind === 'orb' && round.elapsed - p.born >= p.life) { detonateOrb(world, round, p); continue; }
+    if (p.kind === 'bird' && round.elapsed - p.born >= p.life) { detonateBird(world, round, p); continue; }
+    // Pássaro de bot: explode quando há inimigo no raio.
+    if (p.kind === 'bird' && round.agents[p.ownerId] && round.agents[p.ownerId].bot && round.elapsed - p.born > 0.4
+      && round.agents.some((e) => e.alive && e.team !== p.team && Math.hypot(e.x - p.x, e.y - p.y) < VEX.inhibitR * 0.8)) { detonateBird(world, round, p); continue; }
     // Orbe de bot: explode quando algum inimigo estiver olhando para ela.
     if (p.kind === 'orb' && round.agents[p.ownerId] && round.agents[p.ownerId].bot && round.elapsed - p.born > 0.5
       && round.agents.some((e) => e.alive && e.team !== p.team && Math.hypot(e.x - p.x, e.y - p.y) < 14
@@ -677,7 +891,7 @@ function updateProjectiles(world, round, dt) {
     const step = p.speed * dt;
     const wall = raycastWall(world, p.x, p.y, p.dx, p.dy, step + 0.25);
     let hitAgent = null;
-    if (p.kind !== 'orb') {
+    if (p.kind !== 'orb' && p.kind !== 'bird') {
       hitAgent = round.agents.find((e) => e.alive && e.team !== p.team
         && segmentCircle(p.x, p.y, p.x + p.dx * step, p.y + p.dy * step, e.x, e.y, CONFIG.hitRadius));
     }
@@ -713,6 +927,17 @@ function updateWave(world, round, p, dt) {
       applyDamage(round, round.agents[p.ownerId], e, ARPAO.hydroDmg);
       fx(round, { fx: 'splash', color: 0x3fb4ff, x: e.x, y: e.y, r: 1 });
     } else chill(round, e);
+  }
+  if (p.effect === 'hydro') {
+    p.hitDevices = p.hitDevices || new Set();
+    for (const dv of round.devices.slice()) {
+      if (dv.kind !== 'bear' || dv.team === p.team || p.hitDevices.has(dv.id)) continue;
+      const d = Math.hypot(dv.x - p.ox, dv.y - p.oy);
+      if (d < prev - 0.8 || d > p.traveled + 0.6 || !lineOfSight(world, p.ox, p.oy, dv.x, dv.y)) continue;
+      if (d > 0.6 && Math.abs(angleDiff(p.angle, Math.atan2(dv.y - p.oy, dv.x - p.ox))) > CONFIG.playerFov) continue;
+      p.hitDevices.add(dv.id);
+      damageDevice(world, round, dv, ARPAO.hydroDmg);
+    }
   }
   p.x = p.ox + Math.cos(p.angle) * p.traveled;
   p.y = p.oy + Math.sin(p.angle) * p.traveled;
@@ -760,6 +985,17 @@ function updateTide(world, round, dv) {
 
 /** O que cada projétil faz ao parar. A orbe só para e espera a detonação. */
 const PROJECTILE_HIT = {
+  // Dardo do Drone Libélula: quem leva fica marcado (o time do Vex vê) por 10 s.
+  dart(world, round, p, hit) {
+    round.projectiles = round.projectiles.filter((q) => q !== p);
+    if (hit) {
+      hit.markedUntil = Math.max(hit.markedUntil || 0, round.elapsed + VEX.dartMark);
+      hit.markedBy = p.team;
+      round.intel[p.team] = { x: hit.x, y: hit.y, t: round.elapsed };
+      fx(round, { fx: 'burst', color: 0x56f08a, x: hit.x, y: hit.y, r: 0.8 });
+    }
+    round.events.push({ type: 'dart', x: p.x, y: p.y, hit: !!hit });
+  },
   // Geada: círculo gelado onde a bola de neve bateu.
   snowball(world, round, p) {
     round.projectiles = round.projectiles.filter((q) => q !== p);
@@ -846,6 +1082,16 @@ function updateAbilities(world, round, dt, rng) {
     }
   }
   updateProjectiles(world, round, dt);
+  // Ursa Maior: rastro de fogo verde por onde o Vex passa.
+  for (const a of round.agents) {
+    if (!a.bigBear) continue;
+    if (!a.alive) { a.bigBear = null; continue; }
+    const last = a.bigBear.last;
+    if (!last || Math.hypot(a.x - last.x, a.y - last.y) >= VEX.fireGap) {
+      a.bigBear.last = { x: a.x, y: a.y };
+      addZone(round, { kind: 'greenfire', team: a.team, ownerId: a.id, x: a.x, y: a.y, r: VEX.fireR, until: now + VEX.fireTime });
+    }
+  }
   // Zonas que andam com o dono (Campo de Cura): somem se ele morrer.
   for (const z of round.zones) {
     if (z.followId == null) continue;
@@ -867,12 +1113,21 @@ function updateAbilities(world, round, dt, rng) {
         if (add > 0) { e.hp += add; z.healed.set(e.id, done + add); }
       }
       else if (z.kind === 'trail' && enemy) applyDamage(round, owner, e, 25 * dt);
+      else if (z.kind === 'greenfire' && enemy) {
+        // Fogo verde: 15/s em quem estiver pisando (vários pedaços do rastro não somam).
+        if (e.greenAt !== now) { e.greenAt = now; applyDamage(round, owner, e, VEX.fireDps * dt); }
+      }
       else if (z.kind === 'frostfield' && enemy) {
         applyDamage(round, owner, e, ICE.fieldDps * dt);
         slow(round, e, 0.6, 0.3);
         e.frostUntil = Math.max(e.frostUntil || 0, now + 0.4);
       }
     }
+  }
+  // Zonas de dano também ferem a Ursa Menor inimiga.
+  for (const z of round.zones) {
+    const dps = z.kind === 'trail' ? 25 : z.kind === 'frostfield' ? ICE.fieldDps : z.kind === 'greenfire' ? VEX.fireDps : 0;
+    if (dps) hurtDevicesIn(world, round, z.team, z.x, z.y, z.r, dps * dt);
   }
   updateBlizzards(round, dt);
   round.zones = round.zones.filter((z) => z.until > now);
@@ -899,6 +1154,13 @@ function updateAbilities(world, round, dt, rng) {
         if (Math.abs(angleDiff(dv.facing, Math.atan2(e.y - dv.y, e.x - dv.x))) > FERROLHO.turretArc) continue;
         if (d < bestD && clearSight(world, round, dv.x, dv.y, e.x, e.y)) { bestD = d; target = e; }
       }
+      // A Ursa Menor inimiga também vira alvo do Trabuco.
+      for (const b of round.devices) {
+        if (b.kind !== 'bear' || b.team === dv.team) continue;
+        const d = Math.hypot(b.x - dv.x, b.y - dv.y);
+        if (Math.abs(angleDiff(dv.facing, Math.atan2(b.y - dv.y, b.x - dv.x))) > FERROLHO.turretArc) continue;
+        if (d < bestD && lineOfSight(world, dv.x, dv.y, b.x, b.y)) { bestD = d; target = b; }
+      }
       if (target) dv.angle = Math.atan2(target.y - dv.y, target.x - dv.x);
       if (target && dv.cd <= 0 && now - dv.born > 0.8) {
         // Rajada: 3 tiros seguidos (0,1 s entre eles) e 1 s até a próxima.
@@ -907,8 +1169,25 @@ function updateAbilities(world, round, dt, rng) {
         else dv.cd = FERROLHO.turretRate;
         // Som de tiro: quem estiver perto ouve; o Ferrolho ouve de qualquer lugar.
         round.events.push({ type: 'shot', team: dv.team, ownerId: dv.ownerId, turret: true, x0: dv.x, y0: dv.y, x1: target.x, y1: target.y, hear: 14 });
-        if (rng() < 0.85) applyDamage(round, owner, target, FERROLHO.turretDmg);
+        if (rng() < 0.85) {
+          if (target.kind === 'bear') damageDevice(world, round, target, FERROLHO.turretDmg);
+          else applyDamage(round, owner, target, FERROLHO.turretDmg);
+        }
       }
+    } else if (dv.kind === 'dragonfly') {
+      const owner = round.agents[dv.ownerId];
+      if (!owner || !owner.alive || now >= dv.until) { endDrone(world, round, dv, false); continue; }
+      // Barulho de asa: quem estiver perto ouve (e os bots também).
+      if (now - dv.buzzAt >= 0.3) {
+        dv.buzzAt = now;
+        round.events.push({ type: 'buzz', x: dv.x, y: dv.y, team: dv.team, id: dv.id });
+      }
+      // O que o drone vê, o time vê (e os bots do time ficam sabendo).
+      for (const e of round.agents) {
+        if (e.alive && e.team !== dv.team && droneSees(world, round, dv, e.x, e.y)) round.intel[dv.team] = { x: e.x, y: e.y, t: now };
+      }
+    } else if (dv.kind === 'bear') {
+      updateBear(world, round, dv, dt);
     } else if (dv.kind === 'tide') {
       updateTide(world, round, dv);
     } else if (dv.kind === 'peacekeeper') {
@@ -942,6 +1221,7 @@ function updateAbilities(world, round, dt, rng) {
         for (const e of round.agents) {
           if (e.alive && Math.hypot(e.x - cx, e.y - cy) <= 2.5) applyDamage(round, owner, e, 80);
         }
+        hurtDevicesIn(world, round, dv.team, cx, cy, 2.5, 80);
         round.devices = round.devices.filter((d) => d !== dv);
         fx(round, { fx: 'burst', color: 0xf26a21, x: cx, y: cy, r: 2.5 });
         // Explosão: o Ferrolho ouve de qualquer lugar do mapa.
@@ -976,6 +1256,20 @@ function botAbilities(world, round, a, target, rng) {
       && Math.hypot(f.x - a.x, f.y - a.y) < HEALFIELD.r);
     if (near.length && try_('e')) return;
     if (round.agents.some((f) => !f.alive && f.team === a.team)) try_('x');
+  }
+  if (a.kind === 'vex') {
+    if (target) {
+      // Inimigo à vista: Ursa Menor, Pássaro (explode sozinho perto deles) e,
+      // ferido ou contra 2+, a Ursa Maior.
+      const many = visibleEnemies(world, round, a, true).length >= 2;
+      if (!a.bigBear && (a.hp < 70 || many) && try_('x')) return;
+      if (try_('c')) return;
+      if (try_('e')) return;
+    } else if (round.phase === 'live' && a.ab.q > 0 && rng() < 0.25) {
+      // Sem ninguém à vista: manda o drone na frente para ver.
+      try_('q');
+    }
+    return;
   }
   if (a.kind === 'ferrolho') {
     if (!round.devices.some((d) => d.kind === 'mine' && d.ownerId === a.id) && try_('c')) return;

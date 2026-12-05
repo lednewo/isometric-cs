@@ -147,7 +147,9 @@ function setModelOpacity(m, k) {
 
 function makeProjMesh(p) {
   const g = new THREE.Group();
-  if (p.kind === 'orb') {
+  if (p.kind === 'bird' || p.kind === 'dart') {
+    makeVexProj(p, g);
+  } else if (p.kind === 'orb') {
     // Raio globular: núcleo branco, casca azul-elétrica e faíscas laranja.
     const core = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     const shell = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10),
@@ -407,8 +409,9 @@ function syncFaiscaScene(dt) {
       continue;
     }
     const h = p.kind === 'orb' ? 1.0 + Math.sin(t * 5) * 0.08 : 0.9;
-    m.position.set(p.x, h, p.y);
+    m.position.set(p.x, p.kind === 'dart' ? 1.4 : h, p.y);
     m.visible = visibleToMe(p.x, p.y, p.team);
+    animateVexProj(m, p, t);
     if (m.userData.bolts) {
       m.userData.bolts.forEach((bolt, k) => {
         if (!m.visible || Math.random() < 0.35) { bolt.visible = false; return; }
