@@ -50,6 +50,28 @@ class HudWeaponArt extends StatelessWidget {
   );
 }
 
+/// Ícone da habilidade (`assets/images/abilities/<id>.svg`); sem id, uma
+/// caixa vazia do mesmo tamanho.
+class HudAbilityIcon extends StatelessWidget {
+  const HudAbilityIcon({required this.id, required this.size, super.key});
+
+  final String? id;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = this.id;
+    if (id == null) return SizedBox.square(dimension: size);
+    return SvgPicture.asset(
+      'assets/images/abilities/$id.svg',
+      width: size,
+      height: size,
+      excludeFromSemantics: true,
+      errorBuilder: (_, _, _) => SizedBox.square(dimension: size),
+    );
+  }
+}
+
 /// Caixa translúcida dos painéis.
 class HudBox extends StatelessWidget {
   const HudBox({

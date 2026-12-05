@@ -29,9 +29,11 @@ function startReload(a) {
 function traceShot(world, round, shooter, angle) {
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
-  let bestT = raycastWall(world, shooter.x, shooter.y, dx, dy, weaponOf(shooter).range);
+  const wallT = raycastWall(world, shooter.x, shooter.y, dx, dy, weaponOf(shooter).range);
+  let bestT = wallT;
   let best = null;
   const r2 = CONFIG.hitRadius * CONFIG.hitRadius;
+  const along = []; // todos os inimigos na linha até a parede (para o tiro que atravessa)
   for (const t of round.agents) {
     if (!t.alive || t.team === shooter.team) continue;
     const ox = t.x - shooter.x;
@@ -41,8 +43,10 @@ function traceShot(world, round, shooter, angle) {
     const perp2 = ox * ox + oy * oy - proj * proj;
     if (perp2 > r2) continue;
     const hit = proj - Math.sqrt(r2 - perp2);
+    if (hit < wallT) along.push({ t, hit });
     if (hit < bestT) { bestT = hit; best = t; }
   }
+  along.sort((p, q) => p.hit - q.hit);
   // Objetos inimigos também levam tiro (Trabuco, clone da Impedância, Pacificador).
   let device = null;
   for (const dv of round.devices || []) {
@@ -56,7 +60,7 @@ function traceShot(world, round, shooter, angle) {
     const hit = proj - Math.sqrt(0.25 - perp2);
     if (hit < bestT) { bestT = hit; best = null; device = dv; }
   }
-  return { target: best, device, dist: bestT, dx, dy };
+  return { target: best, device, dist: bestT, dx, dy, along: along.map((h) => h.t), wallDist: wallT };
 }
 
 /**
@@ -111,6 +115,15 @@ function tryFire(world, round, a, rng, spread) {
   // Escopeta: vários bagos, cada um com o próprio desvio.
   for (let i = 0; i < (w.pellets || 1); i++) {
     const shot = traceShot(world, round, a, a.angle + (rng() - 0.5) * 2 * dev);
+    if (w.pierce && shot.along.length) {
+      // Leviathan: atravessa e acerta todos os enfileirados, até a parede.
+      round.events.push({
+        type: 'shot', id: a.id, shooterId: a.id, pellet: i, team: a.team, x0: a.x, y0: a.y, hear: w.sound,
+        x1: a.x + shot.dx * shot.wallDist, y1: a.y + shot.dy * shot.wallDist,
+      });
+      for (const t of shot.along) applyDamage(round, a, t, w.damage);
+      continue;
+    }
     if (i < 3) {
       round.events.push({
         type: 'shot', id: a.id, shooterId: a.id, pellet: i, team: a.team, x0: a.x, y0: a.y, hear: w.sound,

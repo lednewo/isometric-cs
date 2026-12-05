@@ -51,6 +51,7 @@ class ShopItem {
     this.name,
     this.armor = 0,
     this.slot,
+    this.ability,
     this.owned = false,
     this.poor = false,
   });
@@ -70,11 +71,16 @@ class ShopItem {
   /// Tecla da habilidade comprada.
   final AbilitySlot? slot;
 
+  /// Id da habilidade (ícone em `assets/images/abilities/<id>.svg`).
+  final String? ability;
+
   /// Já está com o jogador (tocar de novo vende o que foi comprado no round).
   final bool owned;
 
   /// Sem créditos para comprar.
   final bool poor;
+
+  static final RegExp _safeId = RegExp(r'^[a-z]{1,24}$');
 
   static ShopItem? fromWire(Object? json) {
     if (json is! Map) return null;
@@ -86,6 +92,7 @@ class ShopItem {
     }
     final name = json['name'];
     final armor = json['value'];
+    final ability = json['ability'];
     return ShopItem(
       id: id,
       kind: kind,
@@ -93,6 +100,7 @@ class ShopItem {
       name: name is String ? name : null,
       armor: armor is num && armor.isFinite ? armor.round() : 0,
       slot: AbilitySlot.fromWire(json['slot']),
+      ability: ability is String && _safeId.hasMatch(ability) ? ability : null,
       owned: json['owned'] == true,
       poor: json['poor'] == true,
     );
@@ -107,12 +115,13 @@ class ShopItem {
       other.name == name &&
       other.armor == armor &&
       other.slot == slot &&
+      other.ability == ability &&
       other.owned == owned &&
       other.poor == poor;
 
   @override
   int get hashCode =>
-      Object.hash(id, kind, price, name, armor, slot, owned, poor);
+      Object.hash(id, kind, price, name, armor, slot, ability, owned, poor);
 }
 
 @immutable

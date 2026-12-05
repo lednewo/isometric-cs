@@ -146,18 +146,17 @@ function updateBot(world, round, a, dt, rng) {
     a.angle = rotateToward(a.angle, desired, CONFIG.botTurnRate * dt);
     const dist = Math.hypot(target.x - a.x, target.y - a.y);
     const range = weaponOf(a).range;
-    // Defesa antes do plant: segura o ângulo e espera (não vai para cima).
-    // Só com a faca (sem bala nenhuma) ela corre para cima.
-    const holding = a.team === 'defense' && round.bomb.state !== 'planted' && !a.knifeOut;
+    // Viu o inimigo mas ele está fora do alcance da arma (pistola, SMG,
+    // escopeta): chega até o alcance e atira (a defesa também; ela só não sai
+    // procurando quem não está vendo). Com a faca: corre até colar.
     if (a.knifeOut && dist > range * 0.75) {
       // Faca: corre para cima do inimigo.
       const k = (CONFIG.botSpeed * (a.speedNow || 1) * dt) / dist;
       moveAgent(world, a, (target.x - a.x) * k, (target.y - a.y) * k);
       a.moving = true;
-    } else if (dist > range * 0.9 && holding) {
-      // fora do alcance da arma: fica parado mirando, esperando chegar
-    } else if (dist > range * 0.9) {
-      // Arma de alcance curto: chega mais perto antes de atirar.
+    } else if (dist > range * 0.65) {
+      // Arma de alcance curto: chega bem dentro do alcance (onde o tiro
+      // acerta mesmo com a imprecisão) antes de atirar.
       const k = (CONFIG.botSpeed * dt) / dist;
       moveAgent(world, a, (target.x - a.x) * k, (target.y - a.y) * k);
       a.moving = true;

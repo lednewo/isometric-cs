@@ -259,19 +259,39 @@ class _ItemTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(
-                    height: 34,
-                    child: slot != null
-                        ? Center(
-                            child: Text(
-                              slot.wireName.toUpperCase(),
-                              style: const TextStyle(
-                                color: _owned,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
+                    height: 44,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        if (item.kind == ShopItemKind.ability)
+                          HudAbilityIcon(id: item.ability, size: 42)
+                        else
+                          HudWeaponArt(id: item.id, height: 40),
+                        if (slot != null)
+                          Positioned(
+                            right: 0,
+                            top: 0,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0B0D10),
+                                border: Border.all(color: _owned),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                              child: Text(
+                                slot.wireName.toUpperCase(),
+                                style: const TextStyle(
+                                  color: _owned,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
-                          )
-                        : HudWeaponArt(id: item.id, height: 34),
+                          ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(

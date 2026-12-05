@@ -38,7 +38,7 @@ const ABILITY_INFO = Object.freeze({
 // de água, com dano), Mergulho (atravessa paredes) e Clone de Água.
 const ARPAO = Object.freeze({
   hydroDmg: 70,
-  diveRange: 5,
+  diveRange: 6,
   tideTime: 10, tidePulse: 0.5, tideRange: 12, tideArc: 0.4, tideSpeed: 24, tidePush: 3, tideConfuse: 3,
 });
 
@@ -58,7 +58,7 @@ const ICE = Object.freeze({
   // na hora até 50 de vida (decaimento), depois 10/s, sem nunca morrer disso
   // (fica no mínimo com 1). Ao sair, o decaimento segura 2,5 s e a vida volta
   // aos poucos. A Névoa pode ficar 15 s fora (volta a encher quando entra).
-  stormR: 5.6, stormGrow: 2.8, stormFuel: 15, stormEntry: 50, stormDps: 10, stormFloor: 1,
+  stormR: 4.48, stormGrow: 2.8, stormFuel: 15, stormEntry: 50, stormDps: 10, stormFloor: 1,
   stormLinger: 2.5, stormRegen: 10, stormSight: 0.1,
 });
 
@@ -580,8 +580,8 @@ const ABILITY_FX = {
     round.events.push({ type: 'wind', water: true, x: a.x, y: a.y });
     return true;
   },
-  // Mergulho: afunda e sai no ponto tocado/clicado (até 5 m), atravessando
-  // paredes, o Calafetar e caixas. Sem ponto (bot), 5 m à frente.
+  // Mergulho: afunda e sai no ponto tocado/clicado (até 6 m), atravessando
+  // paredes, o Calafetar e caixas. Sem ponto (bot), 6 m à frente.
   dive(world, round, a) {
     const x0 = a.x;
     const y0 = a.y;

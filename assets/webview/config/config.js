@@ -87,6 +87,10 @@ const CONFIG = Object.freeze({
   deathScore: -20,
   // Economia (créditos de cada jogador; somam de um round para o outro).
   startCredits: 800, // round de pistola (início de cada metade)
+  // Desempate (depois do 7x7): todo round recomeça com 5000 créditos, sem
+  // nada comprado, e todo mundo a 2 abates da ultimate.
+  overtimeCredits: 5000,
+  overtimeUltLeft: 2,
   winCredits: 1500,
   lossCredits: 1200,
   killCredits: 200,

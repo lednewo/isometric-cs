@@ -313,13 +313,20 @@ test('névoa de guerra e sons rodam durante o round sem erro', () => {
     // Bots usam habilidades no pump: tira marcação do Pulso Revelador e cegueira.
     for (const a of round.agents) { a.markedUntil = 0; a.blindUntil = 0; }
     const tracersBefore = tracers.filter((t) => t.userData.life > 0).length;
+    // Passo fora da visão: só som, sem marca no chão.
+    for (const p of soundPings) p.userData.life = 0;
+    round.events.push({ type: 'step', id: enemy.id, team: 'defense', x: 28.5, y: 20.5 });
+    drainEvents();
+    const stepPings = soundPings.filter((p) => p.userData.life > 0).length;
     round.events.push({ type: 'shot', id: enemy.id, team: 'defense', x0: 28.5, y0: 20.5, x1: 23.5, y1: 20.5 });
     drainEvents();
     return {
+      stepPings,
       pings: soundPings.filter((p) => p.userData.life > 0).length,
       tracers: tracers.filter((t) => t.userData.life > 0).length - tracersBefore,
     };
   })()`);
+  assert.equal(out.stepPings, 0, 'passo: sem marcação');
   assert.equal(out.pings, 1);
   assert.equal(out.tracers, 0);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
@@ -519,6 +526,10 @@ test('loja: abre na fase de compra, compra, vende e fecha quando o round começa
   assert.deepEqual(items.find((x) => x.id === 'sparrow'), { id: 'sparrow', kind: 'weapon', name: 'Sparrow', price: 0, owned: true, poor: false });
   assert.equal(items.find((x) => x.id === 'leviathan').poor, true);
   assert.equal(items.find((x) => x.id === 'lightarmor').value, 50);
+  // Habilidades levam o id para o ícone (assets/images/abilities/<id>.svg).
+  const kit = s.run('KITS[round.agents[0].kind]');
+  assert.equal(items.find((x) => x.id === 'ab_e').ability, kit.e);
+  assert.equal(items.find((x) => x.id === 'ab_c').ability, kit.c);
   s.App.buy({ item: 'wasp' });
   assert.equal(s.run("matchStats['ally:0'].credits"), 350);
   s.App.buy({ item: 'wasp' }); // vende
@@ -598,7 +609,7 @@ test('campo de força aparece na fase de compra e reage quando a defesa encosta'
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
-test('troca de lado zera créditos e equipamento; desempate mostra crédito infinito', () => {
+test('troca de lado zera créditos e equipamento; desempate: 5000, compra tudo de novo, a 2 da ultimate', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
   s.run(`(() => { const r = matchStats['ally:0']; r.credits = 5000; r.k = 4; })()`);
@@ -611,11 +622,19 @@ test('troca de lado zera créditos e equipamento; desempate mostra crédito infi
   assert.deepEqual(Array.from(me), [800, 4, 'sparrow']);
   s.App.startRound({ roundId: 15, playerSide: 'attack', matchRound: 15 });
   s.pump(2);
-  assert.equal(lastHud(s).infiniteCredits, true);
-  assert.equal(lastState(s, 'shopState').infinite, true);
-  assert.equal(lastState(s, 'shopState').credits, null);
+  assert.equal(lastHud(s).infiniteCredits, false);
+  assert.equal(lastState(s, 'shopState').credits, 5000);
+  assert.equal(s.run('round.agents[0].ult'), 3, 'a 2 abates da ultimate');
   s.App.buy({ item: 'leviathan' });
   assert.equal(s.run('round.agents[0].weapon'), 'leviathan');
+  s.pump(2);
+  assert.equal(s.run("matchStats['ally:0'].credits"), 300);
+  // Próximo round do desempate: tudo de novo (5000, Sparrow, a 2 da ultimate).
+  s.run('round.agents[0].ult = 5; keepLoadouts(matchStats, round)');
+  s.App.startRound({ roundId: 16, playerSide: 'defense', matchRound: 16 });
+  s.pump(2);
+  const ot = s.run("(() => { const a = round.agents.find((x) => x.isPlayer); return [matchStats['ally:0'].credits, a.weapon, a.ult]; })()");
+  assert.deepEqual(Array.from(ot), [5000, 'sparrow', 3]);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
@@ -1232,4 +1251,18 @@ test('inventário na cena: TROCAR e FACA pelos botões do Flutter; faca na mão 
   assert.notEqual(spin[0], spin[1], 'gira');
   assert.equal(spin[2], 'floatingGun');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('ícones: cada habilidade de cada campeão e cada arma da loja têm SVG', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const s = loadScene();
+  const root = path.join(__dirname, '..', '..', 'assets', 'images');
+  const abilities = s.run('Object.values(KITS).flatMap((k) => Object.values(k))');
+  assert.equal(abilities.length, 20);
+  for (const id of abilities) assert.ok(fs.existsSync(path.join(root, 'abilities', `${id}.svg`)), id);
+  for (const id of s.run('Object.keys(WEAPONS)')) {
+    if (id === 'knife') continue;
+    assert.ok(fs.existsSync(path.join(root, 'weapons', `${id}.svg`)), id);
+  }
 });

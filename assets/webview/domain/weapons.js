@@ -17,7 +17,8 @@ const WEAPONS = Object.freeze({
   mule: { name: 'Scorpion', cat: 'shotgun', price: 900, damage: 13.6, pellets: 12, interval: 0.9091, range: 5, mag: 5, reserve: 10, reload: 2.5, spread: 0.1745, moveSpread: 1, sound: 15, tier: 2 },
   thunder: { name: 'Thunder', cat: 'shotgun', price: 1850, damage: 13.6, pellets: 10, interval: 0.2857, range: 6, mag: 5, reserve: 10, reload: 2.5, spread: 0.1396, moveSpread: 1, sound: 15, tier: 4 },
   falcon: { name: 'Falcon', cat: 'sniper', price: 1100, damage: 80.8, interval: 0.6667, range: 30, mag: 1, reserve: 10, reload: 2.5, spread: 0.0262, moveSpread: 1, sound: 20, tier: 3 },
-  leviathan: { name: 'Leviathan', cat: 'sniper', price: 4700, damage: 150, interval: 1.6667, range: 60, mag: 1, reserve: 5, reload: 3, spread: 0.0051, moveSpread: 1, sound: 24, tier: 6 },
+  leviathan: { name: 'Leviathan', cat: 'sniper', price: 4700, damage: 250, interval: 1.6667, range: 60, mag: 1, reserve: 5, reload: 3, spread: 0.0051, moveSpread: 1, sound: 24, tier: 6,
+    pierce: true }, // o tiro atravessa quem está na frente (vários enfileirados)
 });
 // Coletes: absorvem o dano antes da vida.
 const ARMORS = Object.freeze({

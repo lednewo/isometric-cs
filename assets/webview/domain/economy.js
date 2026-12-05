@@ -104,12 +104,14 @@ function loadoutsFrom(stats) {
 }
 
 /**
- * Troca de lado: créditos e equipamento recomeçam (1000 e Sparrow sem
- * colete). Abates, mortes, assistências e pontos de combate continuam.
+ * Troca de lado (ou cada round do desempate): créditos e equipamento
+ * recomeçam (Sparrow sem colete, sem habilidades compradas). Abates, mortes,
+ * assistências e pontos de combate continuam. `credits`/`ult`: valores de
+ * agora (800 e 0 na troca de lado; 5000 e a 2 abates da ultimate no desempate).
  */
-function resetEconomy(stats) {
+function resetEconomy(stats, credits = CONFIG.startCredits, ult = 0) {
   for (const row of Object.values(stats)) {
-    row.credits = CONFIG.startCredits;
+    row.credits = credits;
     row.lastGain = 0;
     row.shownGain = 0;
     row.weapon = DEFAULT_WEAPON;
@@ -117,16 +119,20 @@ function resetEconomy(stats) {
     row.armor = 0;
     row.e = 0;
     row.c = 0;
-    row.ult = 0; // virou de lado: os pontos de ultimate zeram
+    row.ult = ult; // virou de lado: os pontos de ultimate zeram (desempate: a 2 da ultimate)
   }
 }
 
 /** Economia do round pelo número do round na partida. */
 function economyFor(matchRound) {
   const h = CONFIG.halfRounds;
+  const overtime = Number.isInteger(matchRound) && matchRound > h * 2;
   return {
-    reset: matchRound === h + 1,
-    infinite: Number.isInteger(matchRound) && matchRound > h * 2,
+    reset: matchRound === h + 1 || overtime,
+    overtime,
+    infinite: false,
+    credits: overtime ? CONFIG.overtimeCredits : CONFIG.startCredits,
+    ult: overtime ? CONFIG.ultKills - CONFIG.overtimeUltLeft : 0,
   };
 }
 

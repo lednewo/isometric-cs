@@ -21,7 +21,8 @@ let currentMatchRound = null;
  * derrota. Se o próximo round começa a outra metade, é o valor inicial.
  */
 function nextRoundMinimum(row) {
-  if (currentMatchRound != null && economyFor(currentMatchRound + 1).reset) return CONFIG.startCredits;
+  const next = currentMatchRound != null ? economyFor(currentMatchRound + 1) : null;
+  if (next && next.reset) return next.credits;
   return row.credits + CONFIG.lossCredits;
 }
 
@@ -47,7 +48,7 @@ function startRound(payload) {
   }
   if (newMatch) matchStats = {};
   const economy = economyFor(matchRound);
-  if (economy.reset) resetEconomy(matchStats);
+  if (economy.reset) resetEconomy(matchStats, economy.credits, economy.ult);
   round = createRound(world, {
     id, playerSide: side, playerAgent: chosenAgent, rng: Math.random, playerName,
     freeze: newMatch ? CONFIG.firstFreezeTime : CONFIG.freezeTime,

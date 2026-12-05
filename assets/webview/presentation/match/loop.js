@@ -77,8 +77,10 @@ function drainEvents() {
           own ? AUDIO.ownShotVolume : AUDIO.shotVolume);
       }
       if (ev.type === 'shot' && seen && !ev.beam) spawnTracer(ev);
-      else if ((ev.type === 'step' || firstPellet) && hearsSound(world, round, focusAgent(), ev)) {
-        spawnSoundPing(ev.type === 'shot' ? ev.x0 : ev.x, ev.type === 'shot' ? ev.y0 : ev.y, ev.type);
+      // Passos fora da visão: só o som (sem marca no chão). Tiro fora da
+      // visão ainda deixa a onda vermelha onde saiu.
+      else if (firstPellet && hearsSound(world, round, focusAgent(), ev)) {
+        spawnSoundPing(ev.x0, ev.y0, ev.type);
       }
     } else if (ev.type === 'portal') {
       // Clarão nas duas pontas (todos veem) e som na saída.

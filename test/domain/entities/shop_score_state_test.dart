@@ -47,6 +47,7 @@ void main() {
                 'id': 'ab_e',
                 'kind': 'ability',
                 'slot': 'e',
+                'ability': 'coldfront',
                 'name': 'Frente Fria',
                 'price': 200,
                 'poor': true,
@@ -76,6 +77,7 @@ void main() {
       expect(shop.categories[1].items.single.armor, 100);
       final ability = shop.categories[2].items.single;
       expect(ability.slot, AbilitySlot.e);
+      expect(ability.ability, 'coldfront');
       expect(ability.poor, isTrue);
     });
 

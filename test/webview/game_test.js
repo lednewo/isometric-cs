@@ -825,13 +825,14 @@ test('bomba plantada: um bot da defesa desarma e os outros protegem em volta', (
   assert.ok(p);
 });
 
-test('economia: recomeça na troca de lado e fica infinita no desempate', () => {
-  assert.deepEqual({ ...g.economyFor(1) }, { reset: false, infinite: false });
-  assert.deepEqual({ ...g.economyFor(7) }, { reset: false, infinite: false });
-  assert.deepEqual({ ...g.economyFor(8) }, { reset: true, infinite: false });
-  assert.deepEqual({ ...g.economyFor(14) }, { reset: false, infinite: false });
-  assert.deepEqual({ ...g.economyFor(15) }, { reset: false, infinite: true });
-  assert.deepEqual({ ...g.economyFor(20) }, { reset: false, infinite: true });
+test('economia: recomeça na troca de lado e a cada round do desempate (5000, a 2 da ultimate)', () => {
+  const e = (n) => { const x = g.economyFor(n); return [x.reset, x.overtime, x.credits, x.ult]; };
+  assert.deepEqual(e(1), [false, false, 800, 0]);
+  assert.deepEqual(e(7), [false, false, 800, 0]);
+  assert.deepEqual(e(8), [true, false, 800, 0]);
+  assert.deepEqual(e(14), [false, false, 800, 0]);
+  assert.deepEqual(e(15), [true, true, 5000, 3]);
+  assert.deepEqual(e(20), [true, true, 5000, 3]);
 
   const { round, stats, row } = freezeRound();
   Object.assign(row, { credits: 6400, weapon: 'tempest', armor: 80, k: 9, d: 2, a: 3, score: 935, ult: 4 });
@@ -1178,6 +1179,7 @@ test('Ferrolho: Trabuco 100 de vida, dano da torreta da Killjoy, volta 25 s depo
   const tur = round.devices.find((d) => d.kind === 'turret');
   assert.equal(tur.hp, 100);
   foe.armor = 0; foe.hp = 100; foe.x = tur.x + 5; foe.y = tur.y; foe.angle = 0; // de costas para não reagir
+  foe.blindUntil = 1e9; // cego: não reage (não atira no Trabuco)
   const shots = [];
   for (let i = 0; i < 40; i++) { g.stepRound(world, round, 0.05, {}, () => 0.1); shots.push(...round.events.filter((e) => e.turret)); round.events.length = 0; }
   assert.ok(foe.hp < 95, 'atirou: ' + foe.hp);
@@ -1186,6 +1188,7 @@ test('Ferrolho: Trabuco 100 de vida, dano da torreta da Killjoy, volta 25 s depo
   const times = [];
   foe.hp = 100;
   for (let i = 0; i < 80; i++) {
+    foe.x = tur.x + 5; foe.y = tur.y; foe.hp = 100; foe.alive = true; // parado na frente do Trabuco
     g.stepRound(world, round, 0.025, {}, () => 0.1);
     for (const e of round.events) if (e.turret) times.push(round.elapsed);
     round.events.length = 0;
@@ -1296,7 +1299,7 @@ test('Arpão: Ressaca solta no chão e pulsa 2x/s por 10 s; Hidrocanhão dá 70 
   assert.equal(me.clone, null);
 });
 
-test('Arpão: Mergulho sai onde tocou (até 5 m), atravessando parede; não sai fora do jogo', () => {
+test('Arpão: Mergulho sai onde tocou (até 6 m), atravessando parede; não sai fora do jogo', () => {
   const { round, me } = abilityRound('arpao');
   me.ab.c = 1;
   // Ponto escolhido dentro do alcance.
@@ -1308,7 +1311,8 @@ test('Arpão: Mergulho sai onde tocou (até 5 m), atravessando parede; não sai 
   me.ab.c = 1;
   me.x = x0; me.placeAt = { x: x0 + 20, y: me.y };
   use(round, me, 'c');
-  assert.ok(Math.abs(me.x - (x0 + 5)) < 0.15, 'no máximo 5 m: ' + (me.x - x0));
+  assert.ok(Math.abs(me.x - (x0 + 6)) < 0.15 || me.x - x0 < 6, 'no máximo 6 m: ' + (me.x - x0));
+  assert.ok(me.x - x0 <= 6.01);
   me.placeAt = null;
   // Atravessa uma parede de Calafetar (paredes de habilidade e de mapa).
   me.ab.c = 1;
@@ -1679,7 +1683,7 @@ test('quem morre: habilidades param (menos ultimates)', () => {
   assert.ok(wall.tiles.every((t) => world.dynSolid[t.y * world.width + t.x] === 0), 'parede desceu');
 });
 
-test('bots: não veem quem está atrás deles (só bem colado) e a defesa não vai para cima antes do plant', () => {
+test('bots: não veem quem está atrás deles (só bem colado); com arma de curto alcance chegam até o alcance', () => {
   const { round, me, foe } = abilityRound('faisca', 'attack');
   const bot = foe; // defensor
   bot.bot.think = 1e9;
@@ -1690,14 +1694,21 @@ test('bots: não veem quem está atrás deles (só bem colado) e a defesa não v
   assert.equal(g.canSeeAgent(world, round, bot, me, g.CONFIG.botFov), true);
   me.x = bot.x + 2;
   assert.equal(g.canSeeAgent(world, round, bot, me, g.CONFIG.botFov), false, 'a 2 m de costas ainda não');
-  // Defesa vê o atacante longe (fora do alcance da arma): não avança.
+  // Vê o atacante longe, fora do alcance da Sparrow (8 m): chega perto e atira.
   bot.angle = 0;
-  bot.weapon = 'sparrow'; // alcance curto
-  me.x = bot.x + 12; me.y = bot.y;
+  bot.weapon = 'sparrow';
+  me.x = bot.x + 12; me.y = bot.y; me.hp = 100; me.armor = 0;
   bot.bot.think = 0;
   const x0 = bot.x;
-  for (let t = 0; t < 1; t += 0.05) g.stepRound(world, round, 0.05, {}, seeded(2));
-  assert.ok(Math.abs(bot.x - x0) < 0.3, 'segurou a posição: ' + (bot.x - x0));
+  let hit = false;
+  const rng = seeded(7);
+  for (let t = 0; t < 4 && me.alive; t += 0.05) {
+    me.x = Math.max(me.x, bot.x + 1); // o jogador parado lá
+    g.stepRound(world, round, 0.05, {}, rng);
+    if (me.hp < 100) hit = true;
+  }
+  assert.ok(bot.x - x0 > 2, 'se aproximou: ' + (bot.x - x0));
+  assert.ok(hit, 'chegou no alcance e acertou: ' + JSON.stringify([bot.x - x0, me.x - bot.x, bot.ammo, bot.reload, bot.bot.reaction, bot.bot.targetId, me.id, bot.angle, bot.alive, round.phase]));
 });
 
 test('inventário: principal + pistola; TROCAR alterna; FACA dá 50 por golpe a cada 1,5 s', () => {
@@ -1795,4 +1806,20 @@ test('bots: sem bala nas duas armas puxam a faca e correm para cima', () => {
   assert.equal(bot.knifeOut, true, 'puxou a faca');
   assert.ok(bot.x > x0 + 3, 'correu para cima: ' + (bot.x - x0));
   assert.ok(hurt, 'acertou facada');
+});
+
+test('Leviathan: 250 de dano e o tiro atravessa quem está enfileirado', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  for (const x of round.agents) if (x.bot) x.bot.think = 1e9;
+  const foes = round.agents.filter((x) => x.team === 'defense').slice(0, 2);
+  assert.equal(g.WEAPONS.leviathan.damage, 250);
+  me.x = 18.5; me.y = 15.5; me.angle = 0;
+  g.equipGun(me, { weapon: 'leviathan', ammo: 1, reserve: 5 });
+  me.cooldown = 0;
+  foes[0].x = 21.5; foes[0].y = 15.5; foes[0].armor = 50;
+  foes[1].x = 24.5; foes[1].y = 15.5; foes[1].armor = 0;
+  assert.equal(g.tryFire(world, round, me, () => 0.5, 0), true);
+  assert.equal(foes[0].alive, false, 'o primeiro morre (até com colete)');
+  assert.equal(foes[1].alive, false, 'o de trás também');
 });

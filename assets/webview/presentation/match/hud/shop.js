@@ -46,7 +46,8 @@ function shopStateOf() {
       const slot = id.slice(3);
       const price = CONFIG.abilityPrices[slot];
       const owned = player.ab[slot] > 0;
-      return { id, kind: 'ability', slot, name: ABILITY_NAMES[KITS[player.kind][slot]], price,
+      const ability = KITS[player.kind][slot];
+      return { id, kind: 'ability', slot, ability, name: ABILITY_NAMES[ability], price,
         owned, poor: !owned && credits < (infinite ? 0 : price) };
     }
     const w = WEAPONS[id];

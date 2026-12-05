@@ -66,6 +66,7 @@ flutter:
     # Seleção de agentes (Flutter): miniaturas dos mapas e cabeças dos agentes.
     - assets/images/maps/
     - assets/images/agents/
+    - assets/images/abilities/
   # Chakra Petch (SIL OFL 1.1, ver assets/webview/fonts/CHAKRA_PETCH_OFL.txt): a mesma
   # fonte do menu (Flutter) e da seleção de agentes (WebView).
   fonts:

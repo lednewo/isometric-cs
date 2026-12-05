@@ -54,7 +54,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text('NÉVOA'), findsOneWidget);
-      expect(find.text('AGENTE 03 · ESPECIALISTA'), findsOneWidget);
+      expect(find.text('CAMPEÃO 03 · ESPECIALISTA'), findsOneWidget);
       expect(find.text('ASSINATURA · 3 CARGAS'), findsOneWidget);
       expect(find.text('ULT · 5 ABATES'), findsOneWidget);
       expect(find.textContaining('Prepare e toque'), findsOneWidget);

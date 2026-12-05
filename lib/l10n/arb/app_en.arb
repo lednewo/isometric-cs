@@ -289,7 +289,7 @@
     "@menuRuleElimination": {
         "description": "Isometric CS game text"
     },
-    "menuRuleScore": "7 rounds on attack, then 7 on defense. First to 8 wins. At 7-7 it goes to the TIEBREAKER: teams swap attack and defense every round, and whoever wins 2 rounds in a row takes it.",
+    "menuRuleScore": "7 rounds on attack, then 7 on defense. First to 8 wins. At 7-7 it goes to the TIEBREAKER: teams swap attack and defense every round, and whoever wins 2 rounds in a row takes it. Every tiebreaker round starts with 5000 credits, nothing bought, and everyone 2 kills away from their ultimate.",
     "@menuRuleScore": {
         "description": "Isometric CS game text"
     },
@@ -345,7 +345,7 @@
     "@menuSelectModeHint": {
         "description": "Isometric CS game text"
     },
-    "menuAgentsButton": "Agents",
+    "menuAgentsButton": "Champions",
     "@menuAgentsButton": {
         "description": "Menu button that opens the agent gallery (agents and their abilities)"
     },
@@ -361,7 +361,7 @@
     "@agentSelectBackTooltip": {
         "description": "Isometric CS game text"
     },
-    "agentSelectLoadFailed": "Could not open agent select.",
+    "agentSelectLoadFailed": "Could not open champion select.",
     "@agentSelectLoadFailed": {
         "description": "Isometric CS game text"
     },
@@ -812,15 +812,15 @@
     "@agentPickModeTraining": {
         "description": "Isometric CS agent select text"
     },
-    "agentPickModeGallery": "MEET THE AGENTS",
+    "agentPickModeGallery": "MEET THE CHAMPIONS",
     "@agentPickModeGallery": {
         "description": "Isometric CS agent select text"
     },
-    "agentPickLock": "LOCK IN AGENT",
+    "agentPickLock": "LOCK IN CHAMPION",
     "@agentPickLock": {
         "description": "Isometric CS agent select text"
     },
-    "agentPickLocked": "AGENT LOCKED",
+    "agentPickLocked": "CHAMPION LOCKED",
     "@agentPickLocked": {
         "description": "Isometric CS agent select text"
     },
@@ -840,7 +840,7 @@
     "@agentPickRotateHint": {
         "description": "Hint under the 3D agent preview: drag to spin it 360 degrees"
     },
-    "agentPickLabel": "AGENT {number} · {role}",
+    "agentPickLabel": "CHAMPION {number} · {role}",
     "@agentPickLabel": {
         "description": "Isometric CS agent select text",
         "placeholders": {
@@ -1040,7 +1040,7 @@
     "@agentAbilityArpaoE": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityArpaoC": "Ready it and tap where you want to come out (up to 5 m; the circle shows the range). Sinks into a puddle and comes out the other side, passing through walls, other agents' barriers and crates.",
+    "agentAbilityArpaoC": "Ready it and tap where you want to come out (up to 6 m; the circle shows the range). Sinks into a puddle and comes out the other side, passing through walls, other champions' barriers and crates.",
     "@agentAbilityArpaoC": {
         "description": "Isometric CS agent select text"
     },
