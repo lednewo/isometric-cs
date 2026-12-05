@@ -1048,7 +1048,7 @@
     "@agentAbilityArpaoX": {
         "description": "Isometric CS agent select text"
     },
-    "agentBioVex": "A tech nerd who builds robot animals to fight beside the team. His backpack has four robotic tentacles that assemble the inventions; his belt holds the green stone with the bear's essence.",
+    "agentBioVex": "A tech nerd who builds robot animals to fight beside the team. He carries his inventions in a tech backpack; his belt holds the green stone with the bear's essence.",
     "@agentBioVex": {
         "description": "Isometric CS agent select text"
     },

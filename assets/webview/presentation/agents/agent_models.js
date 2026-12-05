@@ -836,13 +836,12 @@ const AgentModels = (() => {
   }
 
   // ── Vex (Suporte inventor) ───────────────────────────────────────
-  // Nerd da tecnologia: roupa tech escura com linhas verdes, viseira verde,
-  // mochila com 4 tentáculos robóticos e cinto com a pedra verde (fogo
-  // verde: a essência do urso). Na Ursa Maior os tentáculos descem até o
-  // chão e erguem o corpo (só visual). O drone não aparece no modelo.
+  // Nerd da tecnologia: roupa tech escura com linhas verdes, cabelo
+  // cacheado, óculos de viseira verde, mochila tecnológica e cinto com a
+  // pedra verde (fogo verde: a essência do urso). O drone não aparece.
   function vex() {
     const C = {
-      suit: toon(0x2a3340), suit2: toon(0x1e252f), skin: toon(0xd9a98a), hair: toon(0x3a2a22),
+      suit: toon(0x2a3340), suit2: toon(0x1e252f), skin: toon(0xd9a98a), hair: toon(0x3a2a22), hair2: toon(0x4d3829),
       gear: toon(0x1e2229), metal: toon(0x6a7482), dmetal: toon(0x353c47), belt: toon(0x4a3426),
       shoe: toon(0x15181d), green: glow(0x56f08a), greenHot: glow(0xc9ffd9), orange: toon(0xf26a21),
       pack: toon(0xc0392b),
@@ -851,12 +850,11 @@ const AgentModels = (() => {
     const body = new THREE.Group();
     body.scale.setScalar(UNIT);
     root.add(body);
-    const rig = pivot(body, 0, 0, 0); // tudo que sobe na Ursa Maior
 
-    const legs = legPair(rig, C, 26, 8, C.suit, C.shoe, 11, 18);
+    const legs = legPair(body, C, 26, 8, C.suit, C.shoe, 11, 18);
     legs.forEach((leg) => decal(box(1.4, 14, 1), C.green, 0, -8, 6.3, leg));
 
-    const torso = pivot(rig, 0, 26, 0);
+    const torso = pivot(body, 0, 26, 0);
     solid(chamferBox(32, 26, 22), C.suit, 0, 13, 0, [32, 26, 22], torso);
     solid(chamferBox(28, 6, 22), C.suit2, 0, 27, 0, [28, 6, 22], torso);
     // Linhas de circuito verdes no peito.
@@ -876,39 +874,22 @@ const AgentModels = (() => {
       torso.add(f);
       return f;
     });
-    // Mochila com 4 tentáculos.
-    solid(chamferBox(24, 24, 11), C.dmetal, 0, 15, -16, [24, 24, 11], torso);
-    decal(box(16, 2, 1), C.green, 0, 22, -21.8, torso);
-    decal(new THREE.CircleGeometry(3, 10), C.green, 0, 12, -21.8, torso);
-    const pack = solid(box(20, 20, 6), C.pack, 0, 15, -25, [20, 20, 6], torso);
-    pack.visible = false;
-    const SEG = 12;
-    const tentacles = [[-1, 1], [1, 1], [-1, 0], [1, 0]].map(([side, upper]) => {
-      const base = pivot(torso, side * 9, upper ? 22 : 9, -20);
-      const segs = [];
-      let parent = base;
-      for (let i = 0; i < 6; i++) {
-        const seg = pivot(parent, 0, i === 0 ? 0 : SEG, 0);
-        const r = 3.6 - i * 0.35;
-        const tube = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, SEG, 8), i % 2 ? C.metal : C.dmetal);
-        tube.position.y = SEG / 2;
-        seg.add(tube);
-        const joint = new THREE.Mesh(new THREE.SphereGeometry(r + 0.4, 8, 6), C.gear);
-        seg.add(joint);
-        decal(box(r * 2.1, 1, r * 2.1), C.green, 0, SEG * 0.55, 0, seg);
-        segs.push(seg);
-        parent = seg;
-      }
-      // Ponta: garrinha com luz verde.
-      const tip = pivot(parent, 0, SEG, 0);
-      [-1, 1].forEach((k) => {
-        const f = solid(box(1.4, 5, 1.4), C.metal, k * 1.4, 2.2, 0, [1.4, 5, 1.4], tip);
-        f.rotation.z = -k * 0.35;
-      });
-      const light = new THREE.Mesh(new THREE.SphereGeometry(1.2, 6, 5), C.green);
-      tip.add(light);
-      return { base, segs, side, upper };
+    // Mochila tecnológica: caixa com antena, aletas e luzes verdes.
+    solid(chamferBox(26, 26, 12), C.dmetal, 0, 15, -17, [26, 26, 12], torso);
+    solid(chamferBox(20, 8, 4), C.metal, 0, 24, -23.5, [20, 8, 4], torso);
+    decal(box(16, 2, 1), C.green, 0, 19, -23.4, torso);
+    decal(new THREE.CircleGeometry(3.4, 12), C.greenHot, 0, 11, -23.4, torso);
+    [-1, 1].forEach((k) => {
+      solid(box(3, 18, 8), C.metal, k * 14.5, 14, -17, [3, 18, 8], torso);
+      decal(box(1, 12, 1), C.green, k * 16.1, 14, -17, torso);
     });
+    const antenna = pivot(torso, 8, 28, -20);
+    solid(box(1.6, 12, 1.6), C.metal, 0, 6, 0, [1.6, 12, 1.6], antenna);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(1.6, 8, 6), C.green);
+    tip.position.y = 12.5;
+    antenna.add(tip);
+    const pack = solid(box(20, 20, 6), C.pack, 0, 15, -26, [20, 20, 6], torso);
+    pack.visible = false;
 
     // Braços (manga da roupa tech + luva).
     function sleeve(side) {
@@ -929,14 +910,26 @@ const AgentModels = (() => {
     solid(box(9, 4, 10.5), C.dmetal, 0, -19, 0, [9, 4, 10.5], freeArm);
     decal(box(6, 2.6, 1), C.greenHot, 0, -19, 5.4, freeArm);
 
-    // Cabeça: cabelo bagunçado e viseira verde de nerd.
+    // Cabeça: cabelo cacheado (cachos redondos) e viseira verde de nerd.
     const head = pivot(torso, 0, 30, 0);
     solid(chamferBox(25, 25, 23), C.skin, 0, 13, 1, [25, 25, 23], head);
-    solid(chamferBox(28, 10, 26, 0.2), C.hair, 0, 26, -1, [28, 10, 26], head);
-    solid(box(28, 14, 6), C.hair, 0, 18, -10, [28, 14, 6], head);
-    [[-9, 31, 0.4], [-2, 32.5, 0.1], [6, 31.5, -0.3], [11, 30, -0.6]].forEach(([x, y, rz]) => {
-      const tuft = solid(box(6, 6, 9), C.hair, x, y, 2, [6, 6, 9], head);
-      tuft.rotation.z = rz;
+    solid(chamferBox(26, 8, 24, 0.2), C.hair, 0, 25, -1, [26, 8, 24], head);
+    const curls = [];
+    for (let row = 0; row < 3; row++) {
+      for (let k = 0; k < 6; k++) {
+        const x = -12.5 + k * 5 + (row % 2 ? 2.5 : 0);
+        if (x > 13) continue;
+        curls.push([x, 28 + row * 2.8 - Math.abs(x) * 0.12, 9 - row * 8]);
+      }
+    }
+    // Cachos dos lados e atrás.
+    [[-14, 22, -2], [14, 22, -2], [-14.5, 17, -6], [14.5, 17, -6], [-10, 22, -11], [0, 23, -12.5], [10, 22, -11], [-5, 17, -12.5], [5, 17, -12.5]].forEach((c) => curls.push(c));
+    curls.forEach(([x, y, z], k) => {
+      const r = 3.6 + ((k * 37) % 5) * 0.25;
+      const c = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), k % 3 ? C.hair : C.hair2);
+      c.position.set(x, y, z);
+      c.castShadow = true;
+      head.add(c);
     });
     solid(box(29, 7, 4), C.dmetal, 0, 16, 12.5, [29, 7, 4], head);
     const visor = decal(box(24, 4.4, 1.2), C.green, 0, 16, 14.6, head);
@@ -946,48 +939,27 @@ const AgentModels = (() => {
 
     let phase = 0;
     let t = 0;
-    let lift = 0; // 0 = normal, 1 = em cima dos tentáculos (Ursa Maior)
+    let ult = 0;
     const ud = { kind: 'vex', pack, legs, ult: false };
     function animate(dt, speed, alive) {
       if (!alive) return;
       t += dt;
-      lift += ((ud.ult ? 1 : 0) - lift) * Math.min(1, dt * 5);
+      ult += ((ud.ult ? 1 : 0) - ult) * Math.min(1, dt * 5);
       const walking = speed > 0.3;
       phase += walking ? speed * dt * 4 : 0;
       const s = walking ? Math.sin(phase) : 0;
       const bob = walking ? 1.6 * Math.abs(Math.sin(phase)) : 0.5 * Math.sin(t * 2);
-      // Erguido: as pernas ficam soltas e o corpo sobe 24 un.
-      rig.position.y = lift * 30;
-      legs[0].rotation.x = (0.5 * s) * (1 - lift) + lift * (0.25 + 0.1 * Math.sin(t * 2));
-      legs[1].rotation.x = (-0.5 * s) * (1 - lift) + lift * (0.15 - 0.1 * Math.sin(t * 2));
-      torso.position.y = 26 + bob * (1 - lift);
+      legs[0].rotation.x = 0.5 * s;
+      legs[1].rotation.x = -0.5 * s;
+      torso.position.y = 26 + bob;
       gunArm.rotation.x = -1.35 + 0.06 * s;
-      freeArm.rotation.x = 0.42 * s * (1 - lift);
+      freeArm.rotation.x = 0.42 * s;
       head.rotation.z = 0.02 * Math.sin(t * 1.1);
+      antenna.rotation.z = 0.12 * Math.sin(t * 2.3) + (walking ? 0.15 * s : 0);
+      tip.material = Math.sin(t * 3) > 0 ? C.green : C.greenHot;
       visor.material = Math.sin(t * 0.9) > -0.97 ? C.green : C.greenHot;
-      // Tentáculos: no normal, sobem por trás e ondulam; na ult, descem
-      // abertos até o chão e "andam" alternando.
-      tentacles.forEach(({ base, segs, side, upper }, k) => {
-        const w = t * 2.2 + k * 1.3;
-        const step = walking ? Math.sin(phase + (k % 2) * Math.PI) : 0;
-        // Pose normal: sobem por trás e se enrolam para trás (cabem na silhueta).
-        const nz = side * (upper ? 0.35 : 0.9);
-        const nx = upper ? -0.35 : -0.1;
-        // Pose da ult: descem abertos até o chão, como pernas de aranha.
-        const uz = side * (upper ? 2.7 : 2.85);
-        const ux = upper ? -0.75 : 0.55;
-        base.rotation.z = nz * (1 - lift) + uz * lift;
-        base.rotation.x = nx * (1 - lift) + (ux + 0.18 * step) * lift;
-        segs.forEach((seg, i) => {
-          if (i === 0) return;
-          const idle = 0.18 * Math.sin(w + i * 0.8);
-          const ultBend = 0.05 * Math.sin(w + i);
-          seg.rotation.x = (-0.42 + idle) * (1 - lift) + ultBend * lift;
-          seg.rotation.z = side * 0.1 * (1 - lift) + side * 0.05 * lift;
-        });
-      });
       // Fogo verde da pedra do cinto (maior na Ursa Maior).
-      const big = 1 + lift * 1.4;
+      const big = 1 + ult * 1.4;
       stoneFire.forEach((f, i) => {
         const k = 0.8 + 0.25 * Math.sin(t * (11 + i * 3) + i);
         f.scale.set(big * k, big * (0.9 + 0.35 * Math.sin(t * (13 + i * 2))), big * k);
@@ -1003,58 +975,61 @@ const AgentModels = (() => {
   }
 
   // ── Ursa Menor (holograma de urso robô do Vex) ───────────────────
-  // Urso robô atarracado, translúcido e verde, com orelhas redondas,
-  // viseira e garras grandes. `claw()` faz o golpe (e mostra os riscos).
+  // Urso robô de 4 patas, translúcido e verde, com orelhas redondas e
+  // viseira. Anda nas 4 patas; no ataque se apoia em 3 e golpeia com a
+  // pata dianteira direita (garras + riscos). `claw()` dispara o golpe.
   function bearBot(scale = 1) {
     const holo = (o) => ghost(0x56f08a, o);
     const C = {
-      shell: holo(0.32), dark: holo(0.18), edge: glow(0x56f08a), hot: glow(0xd6ffe2), claw: glow(0xb8ffcc),
+      shell: holo(0.32), edge: glow(0x56f08a), hot: glow(0xd6ffe2), claw: glow(0xb8ffcc),
     };
     const root = new THREE.Group();
     const body = new THREE.Group();
     body.scale.setScalar(UNIT * 1.25 * scale);
     root.add(body);
-    const legs = [[-12, 10], [12, 10], [-12, -12], [12, -12]].map(([x, z]) => {
-      const leg = pivot(body, x, 20, z);
-      solid(chamferBox(11, 20, 12), C.shell, 0, -10, 0, [11, 20, 12], leg);
-      decal(chamferBox(11.6, 1.4, 12.6), C.edge, 0, -16, 0, leg);
-      return leg;
-    });
-    const torso = pivot(body, 0, 24, 0);
-    solid(chamferBox(34, 26, 40, 0.15), C.shell, 0, 10, 0, [34, 26, 40], torso);
+    const rig = pivot(body, 0, 0, 0); // inclina o corpo no golpe
+    // Patas: [dianteira esq., dianteira dir., traseira esq., traseira dir.].
+    function leg(x, z, front) {
+      const l = pivot(rig, x, 22, z);
+      solid(chamferBox(11, 22, 12), C.shell, 0, -11, 0, [11, 22, 12], l);
+      decal(chamferBox(11.6, 1.4, 12.6), C.edge, 0, -15, 0, l);
+      // Pé (com garras nas da frente).
+      solid(chamferBox(12, 4, 14), C.shell, 0, -20, 1.5, [12, 4, 14], l);
+      if (front) {
+        [-3.4, 0, 3.4].forEach((cx) => {
+          const c = solid(box(2, 2, 6), C.claw, cx, -20.5, 9.5, [2, 2, 6], l);
+          c.rotation.x = 0.35;
+        });
+      }
+      return l;
+    }
+    const legs = [leg(-11, 13, true), leg(11, 13, true), leg(-11, -13, false), leg(11, -13, false)];
+    const torso = pivot(rig, 0, 24, 0);
+    solid(chamferBox(32, 24, 40, 0.15), C.shell, 0, 10, 0, [32, 24, 40], torso);
     // Placas e linhas de circuito (o que faz parecer robô).
-    decal(box(1.4, 24, 41), C.edge, 0, 10, 0, torso);
-    decal(box(35, 1.4, 41), C.edge, 0, 16, 0, torso);
+    decal(box(1.4, 22, 41), C.edge, 0, 10, 0, torso);
+    decal(box(33, 1.4, 41), C.edge, 0, 16, 0, torso);
     const core = new THREE.Mesh(new THREE.SphereGeometry(5, 10, 8), C.hot);
     core.position.set(0, 12, 0);
     torso.add(core);
-    const head = pivot(torso, 0, 22, 18);
-    solid(chamferBox(26, 22, 22, 0.15), C.shell, 0, 4, 4, [26, 22, 22], head);
-    solid(chamferBox(14, 9, 10), C.shell, 0, -1, 17, [14, 9, 10], head);
-    decal(box(18, 4, 1.2), C.hot, 0, 8, 15.4, head);
-    decal(box(5, 2.5, 1.2), C.edge, 0, 0, 22.4, head);
+    const head = pivot(torso, 0, 20, 20);
+    solid(chamferBox(24, 21, 20, 0.15), C.shell, 0, 4, 4, [24, 21, 20], head);
+    solid(chamferBox(13, 9, 10), C.shell, 0, -1, 16, [13, 9, 10], head);
+    decal(box(17, 4, 1.2), C.hot, 0, 8, 14.4, head);
+    decal(box(5, 2.5, 1.2), C.edge, 0, 0, 21.4, head);
     [-1, 1].forEach((k) => {
-      const ear = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 3, 12), C.shell);
+      const ear = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 3, 12), C.shell);
       ear.rotation.x = Math.PI / 2;
-      ear.position.set(k * 11, 17, 2);
+      ear.position.set(k * 10, 16, 2);
       head.add(ear);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(5.5, 0.6, 4, 16), C.edge);
-      ring.position.set(k * 11, 17, 3.6);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(5, 0.6, 4, 16), C.edge);
+      ring.position.set(k * 10, 16, 3.6);
       head.add(ring);
     });
-    // Braços dianteiros com garras.
-    const arms = [-1, 1].map((k) => {
-      const arm = pivot(torso, k * 19, 16, 14);
-      solid(chamferBox(10, 22, 11), C.shell, 0, -9, 4, [10, 22, 11], arm);
-      [-3.2, 0, 3.2].forEach((x) => {
-        const c = solid(box(2, 9, 2), C.claw, x, -21, 10, [2, 9, 2], arm);
-        c.rotation.x = 0.7;
-      });
-      arm.rotation.x = -0.6;
-      return arm;
-    });
-    // Riscos da garrada (aparecem no golpe).
-    const slash = pivot(body, 0, 34, 34);
+    // Rabinho.
+    solid(chamferBox(6, 6, 5), C.shell, 0, 16, -21, [6, 6, 5], torso);
+    // Riscos da garrada (aparecem no golpe da pata direita).
+    const slash = pivot(body, 8, 30, 36);
     const streaks = [-6, 0, 6].map((x) => {
       const m = new THREE.Mesh(box(2, 30, 1), glow(0xd6ffe2));
       m.position.x = x;
@@ -1071,34 +1046,42 @@ const AgentModels = (() => {
     let phase = 0;
     let t = 0;
     let hit = 0;
-    let side = 1;
     function animate(dt, speed) {
       t += dt;
       const walking = speed > 0.3;
       phase += walking ? speed * dt * 4.5 : 0;
       const s = walking ? Math.sin(phase) : 0;
+      // Passo em diagonal: dianteira esq. + traseira dir. juntas.
       legs[0].rotation.x = 0.5 * s;
       legs[3].rotation.x = 0.5 * s;
       legs[1].rotation.x = -0.5 * s;
       legs[2].rotation.x = -0.5 * s;
       torso.position.y = 24 + (walking ? 1.5 * Math.abs(s) : 0.6 * Math.sin(t * 2));
+      head.rotation.x = walking ? 0.05 * s : 0.04 * Math.sin(t * 1.5);
       core.scale.setScalar(1 + 0.2 * Math.sin(t * 6));
       // Holograma tremendo de leve.
       body.position.x = Math.sin(t * 37) * 0.01;
       if (hit > 0) {
         hit = Math.max(0, hit - dt * 3.2);
         const k = Math.sin((1 - hit) * Math.PI);
-        arms[side > 0 ? 1 : 0].rotation.x = -0.6 - 1.4 * k;
-        arms[side > 0 ? 0 : 1].rotation.x = -0.6;
-        slash.visible = hit > 0.15 && hit < 0.85;
-        slash.rotation.z = side * 0.4;
-        streaks.forEach((m, i) => { m.scale.y = 0.6 + 0.6 * k; m.position.y = (i - 1) * 2 * side; });
+        // Apoio nas 3 patas: inclina para a esquerda e a dianteira direita sobe e desce.
+        rig.rotation.z = -0.12 * k;
+        rig.rotation.x = -0.1 * k;
+        legs[0].rotation.x = 0.1 * k;
+        legs[2].rotation.x = -0.1 * k;
+        legs[3].rotation.x = 0.05 * k;
+        legs[1].rotation.x = -1.9 * k + 0.6 * Math.max(0, 1 - hit * 2);
+        legs[1].rotation.z = 0.25 * k;
+        slash.visible = hit > 0.1 && hit < 0.6;
+        streaks.forEach((m) => { m.scale.y = 0.6 + 0.6 * k; });
       } else {
+        rig.rotation.z = 0;
+        rig.rotation.x = 0;
+        legs[1].rotation.z = 0;
         slash.visible = false;
-        arms.forEach((a, i) => { a.rotation.x = -0.6 + (walking ? 0.4 * (i ? s : -s) : 0); });
       }
     }
-    root.userData = { kind: 'bear', animate, claw: () => { hit = 1; side = -side; } };
+    root.userData = { kind: 'bear', animate, claw: () => { hit = 1; } };
     animate(0, 0);
     return root;
   }

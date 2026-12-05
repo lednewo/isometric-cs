@@ -146,11 +146,11 @@ function syncVexScene(dt) {
     d.userData.edge.material.opacity = 0.9 * k;
     if (d.userData.life <= 0) { scene.remove(d); disposeMesh(d); inhibitDomes.splice(i, 1); }
   }
-  // Ursa Maior: tentáculos erguendo o Vex, aura de urso e chamas.
+  // Ursa Maior: fogo maior na pedra do cinto, aura de urso e chamas.
   for (const a of round.agents) {
     const model = agentModels.get(a.team + ':' + a.kind);
     const on = a.alive && !!a.bigBear;
-    if (model && a.kind === 'vex') model.userData.ult = on;
+    if (model && a.kind === 'vex') model.userData.ult = on; // pedra do cinto pega fogo mais forte
     let aura = vexAuras.get(a.id);
     if (on && !aura) { aura = makeBigBearAura(); vexAuras.set(a.id, aura); }
     if (!aura) continue;

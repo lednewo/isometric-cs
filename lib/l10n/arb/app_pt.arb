@@ -314,7 +314,7 @@
     "agentAbilityArpaoE": "Dispara uma frente de água no formato da sua visão, que avança 30 m (paredes bloqueiam): 70 de dano em quem ela pega, estourando onde bate.",
     "agentAbilityArpaoC": "Prepare e toque onde quer sair (até 6 m; o círculo mostra o alcance). Afunda numa poça e sai do outro lado, atravessando paredes, barreiras de outros campeões e caixas.",
     "agentAbilityArpaoX": "Cria um clone de água e passa a controlá-lo por 10 s. O clone brilha (o inimigo sabe que é ele) e uma coluna de água marca onde você ativou. Se o clone morrer, só ele morre e o Arpão volta para lá.",
-    "agentBioVex": "Nerd da tecnologia que inventa animais robôs para lutar ao lado do time. A mochila tem quatro tentáculos robóticos que montam as invenções; o cinto guarda a pedra verde com a essência do urso.",
+    "agentBioVex": "Nerd da tecnologia que inventa animais robôs para lutar ao lado do time. Leva as invenções na mochila tecnológica; o cinto guarda a pedra verde com a essência do urso.",
     "agentAbilityVexQ": "O drone sai da mochila e o Vex fica parado controlando. Voa por cima de paredes e caixas por 10 s; o time vê tudo o que ele vê. Atira um dardo que marca o inimigo por 10 s. Tem 60 de vida; toque de novo para cancelar. Volta em 30 s (em 50 s se for destruído).",
     "agentAbilityVexE": "Um pássaro-foguete voa na mira; toque de novo para explodir. Os inimigos no raio ficam 15 s sem poder usar habilidade (uma cúpula verde mostra a área). Não causa dano.",
     "agentAbilityVexC": "Joga a bola no chão e sai a Ursa Menor, um holograma de urso robô que caça o inimigo mais perto e ataca com as garras (25 por segundo). Tem 800 de vida e anda 15% mais rápido que um campeão.",
