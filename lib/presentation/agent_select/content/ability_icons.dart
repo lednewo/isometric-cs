@@ -28,7 +28,7 @@ const Map<String, String> abilityIconPaths = {
   'storm': '<path d="M6 14a4 4 0 0 1 1-8 6 6 0 0 1 11 2 3 3 0 0 1 0 6z"/><path d="M12 15l-2 4h4l-2 4"/>',
   'seal': '<rect x="5" y="10" width="14" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
   'dragonfly': '<path d="M12 4v17"/><circle cx="12" cy="5" r="2"/><path d="M12 8C8 5 3 6 3 8s5 2 9 1M12 8c4-3 9-2 9 0s-5 2-9 1M12 12c-3-1-7 0-7 2s4 1 7 0M12 12c3-1 7 0 7 2s-4 1-7 0"/>',
-  'inhibitor': '<path d="M3 13l7-4 5 1 4-3-1 4 2 3-4-1-6 2z"/><circle cx="7" cy="19" r="3"/><path d="M5 17l4 4"/>',
+  'inhibitor': '<g transform="rotate(-24 12 12) translate(.4 2.2)"><circle cx="17" cy="8.4" r="2.8"/><path d="M19.7 7.4l3 1.1-3 1.1"/><path d="M14.4 7.1C11.6 7.6 8.8 9.2 7 11.4M15.9 10.6C13.6 13.1 10.2 14.3 7 14"/><path d="M7 11.4l-2.4-.4v3.4L7 14"/><path d="M2.6 11.2l-1.8-.6M2.6 12.7H.6M2.6 14.2l-1.8.6"/><path d="M10.8 10.2L10 3.6l4.4 4.3"/></g>',
   'bear': '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M4 13a8 7 0 0 1 16 0 8 8 0 0 1-16 0z"/><path d="M9 12h1M14 12h1M10 16h4"/>',
   'bigbear': '<path d="M12 2c3 4 7 5 7 11a7 7 0 0 1-14 0c0-6 4-7 7-11z"/><circle cx="9" cy="10" r="1.5"/><circle cx="15" cy="10" r="1.5"/><path d="M8 15a4 3 0 0 0 8 0"/>',
 };
