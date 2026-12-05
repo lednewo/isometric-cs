@@ -976,6 +976,11 @@ test('Estande de Treino: troca de mapa, bonecos 3D, número de dano e volta para
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1 });
   s.pump(2);
   assert.equal(s.run('world.training'), false, 'voltou ao mapa da partida');
+  // Na partida, dano não vira número na tela (só no Estande).
+  s.run('applyDamage(round, round.agents[0], round.agents[5], 26)');
+  s.pump(2);
+  assert.equal(s.run('damageTexts.length'), 0);
+  assert.equal(labels().some((l) => l.kind === 'damage'), false);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
