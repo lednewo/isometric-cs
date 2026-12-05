@@ -77,7 +77,7 @@ const VEX = Object.freeze({
   // Pássaro: mesma velocidade do Relâmpago; explode no segundo toque.
   birdSpeed: 7.2, birdRange: 22, birdLife: 6, inhibitR: 5.2, inhibitTime: 15,
   // Ursa Menor: holograma de urso robô que caça o inimigo mais perto.
-  bearHp: 800, bearDps: 25, bearSpeed: 1.15, bearReach: 1.05, bearR: 0.7,
+  bearHp: 800, bearDps: 25, bearSpeed: 1.15, bearReach: 1.05, bearR: 0.7, bearTime: 20, // fica 20 s em campo
   // Ursa Maior: colete de 800, mais lento, e rastro de fogo verde.
   bigArmor: 800, bigSpeed: 0.8, bigFire: 0.8, bigTime: 8, fireDps: 15, fireTime: 3, fireR: 0.9, fireGap: 0.7,
 });
@@ -667,12 +667,12 @@ const ABILITY_FX = {
     return true;
   },
   // Ursa Menor: joga a bola no chão e sai o holograma do urso robô, que
-  // caça o inimigo mais perto e ataca com as garras (25/s). 800 de vida.
+  // caça o inimigo mais perto e ataca com as garras (25/s). 800 de vida; 20 s em campo.
   bear(world, round, a) {
     const p = aimPoint(world, a, 1.6);
     round.devices.push({
       id: round.nextObjId++, kind: 'bear', team: a.team, ownerId: a.id, x: p.x, y: p.y, angle: a.angle,
-      hp: VEX.bearHp, born: round.elapsed, path: null, pathIdx: 0, repath: 0, targetId: null,
+      hp: VEX.bearHp, born: round.elapsed, until: round.elapsed + VEX.bearTime, path: null, pathIdx: 0, repath: 0, targetId: null,
       clawAt: -1, moving: false,
     });
     fx(round, { fx: 'burst', color: 0x56f08a, x: p.x, y: p.y, r: 1.4 });
@@ -1188,6 +1188,13 @@ function updateAbilities(world, round, dt, rng) {
         if (e.alive && e.team !== dv.team && droneSees(world, round, dv, e.x, e.y)) round.intel[dv.team] = { x: e.x, y: e.y, t: now };
       }
     } else if (dv.kind === 'bear') {
+      if (now >= dv.until) {
+        // Acabou o tempo: o holograma se desfaz.
+        round.devices = round.devices.filter((d) => d !== dv);
+        fx(round, { fx: 'burst', color: 0x56f08a, x: dv.x, y: dv.y, r: 1.6 });
+        round.events.push({ type: 'bearEnd', x: dv.x, y: dv.y });
+        continue;
+      }
       updateBear(world, round, dv, dt);
     } else if (dv.kind === 'tide') {
       updateTide(world, round, dv);

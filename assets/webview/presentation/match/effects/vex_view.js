@@ -114,7 +114,7 @@ function spawnInhibitDome(ev) {
 /** Aura da Ursa Maior: urso de holograma em volta do Vex + chamas verdes. */
 function makeBigBearAura() {
   const g = new THREE.Group();
-  const bear = AgentModels.bearBot(1.5);
+  const bear = AgentModels.bearBot(1.8, 'aura'); // 20% maior que antes (1,5)
   // Mais apagado: é a "essência" do urso em volta dele.
   bear.traverse((o) => {
     if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity *= 0.5; o.material.depthWrite = false; o.userData.ownMat = true; }

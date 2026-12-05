@@ -1060,7 +1060,7 @@
     "@agentAbilityVexE": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityVexC": "Throws a ball on the ground and out comes the Little Bear, a robot bear hologram that hunts the nearest enemy and attacks with its claws (25 per second). Has 800 health and moves 15% faster than a champion.",
+    "agentAbilityVexC": "Throws a ball on the ground and out comes the Little Bear, a robot bear hologram that hunts the nearest enemy and attacks with its claws (25 per second). Has 800 health, moves 15% faster than a champion and stays for 20 s.",
     "@agentAbilityVexC": {
         "description": "Isometric CS agent select text"
     },

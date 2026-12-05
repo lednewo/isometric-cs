@@ -978,11 +978,13 @@ const AgentModels = (() => {
   // Urso robô de 4 patas, translúcido e verde, com orelhas redondas e
   // viseira. Anda nas 4 patas; no ataque se apoia em 3 e golpeia com a
   // pata dianteira direita (garras + riscos). `claw()` dispara o golpe.
-  function bearBot(scale = 1) {
+  // `look`: 'holo' (no jogo: holograma), 'aura' (a Ursa Maior em volta do Vex: sem as placas
+  // e o núcleo que cortariam o corpo dele) ou 'solid' (de metal, na mão do Vex na seleção).
+  function bearBot(scale = 1, look = 'holo') {
     const holo = (o) => ghost(0x56f08a, o);
-    const C = {
-      shell: holo(0.32), edge: glow(0x56f08a), hot: glow(0xd6ffe2), claw: glow(0xb8ffcc),
-    };
+    const C = look === 'solid'
+      ? { shell: toon(0x3f9e62), edge: glow(0x56f08a), hot: glow(0xd6ffe2), claw: toon(0xd9e2ea) }
+      : { shell: holo(0.32), edge: glow(0x56f08a), hot: glow(0xd6ffe2), claw: glow(0xb8ffcc) };
     const root = new THREE.Group();
     const body = new THREE.Group();
     body.scale.setScalar(UNIT * 1.25 * scale);
@@ -1007,10 +1009,14 @@ const AgentModels = (() => {
     const torso = pivot(rig, 0, 24, 0);
     solid(chamferBox(32, 24, 40, 0.15), C.shell, 0, 10, 0, [32, 24, 40], torso);
     // Placas e linhas de circuito (o que faz parecer robô).
-    decal(box(1.4, 22, 41), C.edge, 0, 10, 0, torso);
-    decal(box(33, 1.4, 41), C.edge, 0, 16, 0, torso);
+    const aura = look === 'aura';
+    if (!aura) {
+      decal(box(1.4, 22, 41), C.edge, 0, 10, 0, torso);
+      decal(box(33, 1.4, 41), C.edge, 0, 16, 0, torso);
+    }
     const core = new THREE.Mesh(new THREE.SphereGeometry(5, 10, 8), C.hot);
     core.position.set(0, 12, 0);
+    core.visible = !aura;
     torso.add(core);
     const head = pivot(torso, 0, 20, 20);
     solid(chamferBox(24, 21, 20, 0.15), C.shell, 0, 4, 4, [24, 21, 20], head);
@@ -1042,6 +1048,7 @@ const AgentModels = (() => {
     const disc = new THREE.Mesh(new THREE.RingGeometry(20, 27, 28), ghost(0x56f08a, 0.35));
     disc.rotation.x = -Math.PI / 2;
     disc.position.y = 0.6;
+    disc.visible = look === 'holo';
     body.add(disc);
     let phase = 0;
     let t = 0;
@@ -1083,6 +1090,89 @@ const AgentModels = (() => {
     }
     root.userData = { kind: 'bear', animate, claw: () => { hit = 1; } };
     animate(0, 0);
+    return root;
+  }
+
+  // ── Pássaro-foguete do Vex (Pássaro Inibidor), sólido ────────────
+  // Corpo verde de metal, barriga clara, bico amarelo, asas de metal
+  // batendo e motor de foguete com chama verde atrás. Bico para +z.
+  function rocketBird(scale = 1) {
+    const C = {
+      body: toon(0x4fc97c), dark: toon(0x2e7a4c), belly: toon(0xe8eef2), beak: toon(0xf2c14a),
+      wing: toon(0x8792a0), metal: toon(0x353c47), green: glow(0x56f08a), hot: glow(0xd6ffe2), eye: glow(0xffffff), pupil: toon(0x0b0d10),
+    };
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.scale.setScalar(UNIT * scale);
+    root.add(body);
+    // Corpo em gota (mais grosso na frente).
+    const trunk = new THREE.Mesh(new THREE.SphereGeometry(9, 14, 10), C.body);
+    trunk.scale.set(1, 0.95, 1.6);
+    body.add(trunk);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(8.2, 12, 8), C.belly);
+    belly.scale.set(0.85, 0.7, 1.45);
+    belly.position.set(0, -2.6, 1);
+    body.add(belly);
+    decal(box(1.4, 1.4, 22), C.green, 0, 8.4, -1, body);
+    // Cabeça redonda, olhos e bico.
+    const head = new THREE.Mesh(new THREE.SphereGeometry(7, 14, 10), C.body);
+    head.position.set(0, 4, 13);
+    body.add(head);
+    [-1, 1].forEach((k) => {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 8), C.eye);
+      e.position.set(k * 4.2, 6, 16.6);
+      body.add(e);
+      const pp = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), C.pupil);
+      pp.position.set(k * 4.9, 6.2, 18.2);
+      body.add(pp);
+    });
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(2.8, 8, 8), C.beak);
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 3, 22);
+    body.add(beak);
+    // Crista de metal.
+    solid(box(1.6, 5, 6), C.dark, 0, 11, 12, [1.6, 5, 6], body);
+    // Asas de metal (batem).
+    const wings = [-1, 1].map((k) => {
+      const w = pivot(body, k * 7.5, 3, 1);
+      const plate = solid(box(16, 1.6, 12), C.wing, k * 8, 0, -1, [16, 1.6, 12], w);
+      plate.rotation.y = -k * 0.25;
+      decal(box(12, 1, 1.4), C.green, k * 8, 0.9, 3, w);
+      solid(box(10, 1.4, 7), C.wing, k * 15, 0, -5, [10, 1.4, 7], w);
+      return w;
+    });
+    // Motor de foguete atrás e a chama.
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.6, 7, 12), C.metal);
+    nozzle.rotation.x = Math.PI / 2;
+    nozzle.position.set(0, 0, -15);
+    body.add(nozzle);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.8, 6, 16), C.green);
+    ring.position.set(0, 0, -18.4);
+    body.add(ring);
+    const flames = [[0, 4, 16, C.hot], [1, 6, 26, C.green]].map(([i, r, h, m]) => {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(r, h, 10), m);
+      f.rotation.x = -Math.PI / 2;
+      f.position.set(0, 0, -19 - h / 2);
+      body.add(f);
+      return f;
+    });
+    // Penas do rabo em leque, acima do motor.
+    [-1, 0, 1].forEach((k) => {
+      const f = solid(box(3, 1.4, 10), C.dark, k * 4, 4, -16, [3, 1.4, 10], body);
+      f.rotation.y = k * 0.35;
+    });
+    let t = 0;
+    function animate(dt) {
+      t += dt;
+      wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * 0.55 * Math.sin(t * 16); });
+      flames.forEach((f, i) => {
+        const k = 0.8 + 0.3 * Math.sin(t * (30 + i * 9));
+        f.scale.set(k, 1, k);
+        f.scale.y = 0.85 + 0.3 * Math.sin(t * (24 + i * 7) + 1);
+      });
+    }
+    root.userData = { kind: 'rocketBird', animate };
+    animate(0);
     return root;
   }
 
@@ -1463,7 +1553,7 @@ const AgentModels = (() => {
     return root;
   }
 
-  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, vex, bearBot, dummy, equip, droppedGun, floatingGun, weaponIds: Object.keys(GUN_BUILD),
+  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, vex, bearBot, rocketBird, dummy, equip, droppedGun, floatingGun, weaponIds: Object.keys(GUN_BUILD),
     // Peças para montar modelos fora deste arquivo (p. ex. drone_suporte.js).
     parts: Object.freeze({ UNIT, toon, glow, ghost, box, chamferBox, solid, decal, pivot }) });
 })();
