@@ -19,7 +19,7 @@ vm.runInContext(
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
     ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS,' +
     ' economyFor, resetEconomy,' +
-    ' KITS, useAbility, updateAbilities, tryFire, speedMul, damageDevice, recastAbility, inEnemyStorm, diveSpot, canSeeAgent, revealedTo, ABILITY_NAMES, chargesOf,' +
+    ' stormReach, KITS, useAbility, updateAbilities, tryFire, speedMul, damageDevice, recastAbility, inEnemyStorm, diveSpot, canSeeAgent, revealedTo, ABILITY_NAMES, chargesOf,' +
     ' buildTrainingRows, createTrainingRound, MAPS, MAP_IDS, SITE_TILES, usePortals, bombBeepInterval };',
   sandbox,
 );
@@ -1096,10 +1096,12 @@ test('Névoa: Nevasca = Poço da Viper (50 na entrada, 10/s até 1, volta depois
   tick(round, 14);
   assert.ok(z.until > round.elapsed, 'ainda de pé');
   tick(round, 1.2);
+  assert.ok(z.endAt != null, 'acabou o combustível: começa a encolher');
+  tick(round, 3);
   assert.equal(round.zones.some((q) => q.kind === 'blizzard'), false);
 });
 
-test('Névoa: tocar de novo na ultimate dissipa a Nevasca; inimigo dentro fica sem minimap', () => {
+test('Névoa: tocar de novo na ultimate dissipa a Nevasca encolhendo até o ponto de início; inimigo dentro fica sem minimap', () => {
   const { round, me, foe } = abilityRound('nevoa');
   me.ult = 5;
   assert.equal(use(round, me, 'x'), true);
@@ -1108,7 +1110,27 @@ test('Névoa: tocar de novo na ultimate dissipa a Nevasca; inimigo dentro fica s
   assert.equal(g.inEnemyStorm(round, foe), true);
   assert.equal(g.inEnemyStorm(round, me), false, 'a dona não');
   assert.equal(g.recastAbility(world, round, me, 'x'), true);
-  tick(round, 0.05);
+  const z = round.zones.find((q) => q.kind === 'blizzard');
+  assert.ok(z, 'continua na tela, encolhendo');
+  assert.equal(g.inEnemyStorm(round, foe), false, 'cancelada: já não vale');
+  const hp = foe.hp;
+  // Encolhe na mesma velocidade em que cresceu, de fora para o centro.
+  const reach = () => g.stormReach(round, z);
+  assert.ok(Math.abs(reach() - g.ICE.stormR) < 0.05);
+  tick(round, 1.4);
+  assert.ok(Math.abs(reach() - g.ICE.stormR / 2) < 0.2, 'metade em 1,4 s: ' + reach());
+  assert.equal(foe.hp, hp, 'encolhendo não dá dano');
+  tick(round, 1.5);
+  assert.equal(round.zones.some((q) => q.kind === 'blizzard'), false, 'sumiu no ponto de início');
+  // Cancelada ainda crescendo: encolhe do tamanho em que estava.
+  me.ult = 5;
+  use(round, me, 'x');
+  tick(round, 1);
+  const z2 = round.zones.find((q) => q.kind === 'blizzard');
+  const r0 = g.stormReach(round, z2);
+  g.recastAbility(world, round, me, 'x');
+  assert.ok(Math.abs(g.stormReach(round, z2) - r0) < 0.05);
+  tick(round, 1.1);
   assert.equal(round.zones.some((q) => q.kind === 'blizzard'), false);
 });
 

@@ -227,9 +227,27 @@ function stormTiles(world, x, y, r) {
   return out;
 }
 
-/** Raio que a Nevasca já cobriu (cresce do centro até o tamanho todo). */
+/**
+ * Raio que a Nevasca cobre agora: cresce do centro até o tamanho todo e, ao
+ * acabar (cancelada, sem combustível ou a Névoa morreu), encolhe de volta
+ * até o ponto de início no mesmo tempo, do tamanho em que estava.
+ */
 function stormReach(round, z) {
-  return Math.min(1, (round.elapsed - z.born) / ICE.stormGrow) * ICE.stormR;
+  const grown = Math.min(1, ((z.endAt != null ? z.endAt : round.elapsed) - z.born) / ICE.stormGrow) * ICE.stormR;
+  if (z.endAt == null) return grown;
+  return Math.max(0, grown - ((round.elapsed - z.endAt) / ICE.stormGrow) * ICE.stormR);
+}
+
+/** A Nevasca ainda está valendo (não começou a encolher)? */
+function stormLive(round, z) {
+  return z.endAt == null && z.until > round.elapsed;
+}
+
+/** Acaba a Nevasca: para de valer e encolhe até o ponto de início. */
+function endStorm(round, z) {
+  if (z.endAt != null) return;
+  z.endAt = round.elapsed;
+  z.until = round.elapsed + (stormReach(round, z) / ICE.stormR) * ICE.stormGrow + 0.05;
 }
 
 /** A Nevasca (se houver) que cobre o ponto (x, y) agora. */
@@ -313,8 +331,8 @@ function recastAbility(world, round, a, slot) {
   // Ursa Maior ativa: tocar de novo desliga.
   if (slot === 'x' && a.bigBear) { endBigBear(round, a); a.equipped = null; return true; }
   // Nevasca no ar: tocar de novo na ultimate dissipa antes (como a Viper).
-  const storm = slot === 'x' && round.zones.find((z) => z.kind === 'blizzard' && z.ownerId === a.id && z.until > round.elapsed);
-  if (storm) { storm.until = round.elapsed; a.equipped = null; return true; }
+  const storm = slot === 'x' && round.zones.find((z) => z.kind === 'blizzard' && z.ownerId === a.id && stormLive(round, z));
+  if (storm) { endStorm(round, storm); a.equipped = null; return true; }
   // Curto Circuito ativo: a ultimate põe ou tira o raio da mão.
   if (slot === 'x' && a.voltUntil > round.elapsed) {
     a.beam = !a.beam;
@@ -1023,19 +1041,19 @@ const PROJECTILE_HIT = {
 function updateBlizzards(round, dt) {
   const now = round.elapsed;
   for (const z of round.zones) {
-    if (z.kind !== 'blizzard' || z.until <= now) continue;
+    if (z.kind !== 'blizzard' || !stormLive(round, z)) continue;
     const owner = round.agents[z.ownerId];
-    if (!owner || !owner.alive) { z.until = now; continue; }
+    if (!owner || !owner.alive) { endStorm(round, z); continue; }
     if (blizzardAt(round, owner.x, owner.y) === z) z.fuel = ICE.stormFuel;
     else {
       z.fuel -= dt;
-      if (z.fuel <= 0) z.until = now;
+      if (z.fuel <= 0) endStorm(round, z);
     }
   }
   for (const e of round.agents) {
     if (!e.alive) { e.blizDecay = 0; e.blizIn = false; e.blizShow = 0; continue; }
     const z = blizzardAt(round, e.x, e.y);
-    if (z && z.until > now && e.team !== z.team) {
+    if (z && stormLive(round, z) && e.team !== z.team) {
       e.frostUntil = Math.max(e.frostUntil || 0, now + 0.4);
       let take = ICE.stormDps * dt;
       let entry = 0;
@@ -1072,7 +1090,7 @@ function updateBlizzards(round, dt) {
 function inEnemyStorm(round, a) {
   if (!a || !a.alive) return false;
   const z = blizzardAt(round, a.x, a.y);
-  return !!z && z.until > round.elapsed && z.team !== a.team;
+  return !!z && stormLive(round, z) && z.team !== a.team;
 }
 
 /** Atualiza recargas, zonas, objetos e o clone. Chamado a cada passo do round. */

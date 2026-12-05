@@ -83,7 +83,7 @@ function minimapStateOf(now) {
   // Nevasca: o time da Névoa vê a área no minimap (índices de tile).
   const storm = [];
   for (const z of round.zones) {
-    if (z.kind !== 'blizzard' || z.team !== side || z.until <= round.elapsed) continue;
+    if (z.kind !== 'blizzard' || z.team !== side || z.until <= round.elapsed) continue; // encolhendo: a área some junto
     const reach = stormReach(round, z);
     for (const [k, dist] of z.tiles) if (dist <= reach) storm.push(k);
   }
