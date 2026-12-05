@@ -503,12 +503,12 @@ test('HUD mostra os créditos do jogador e o placar mostra os do seu time', () =
   s.pump(3);
   s.App.startRound({ roundId: 2, playerSide: 'attack', matchRound: 2 });
   s.pump(3);
-  assert.equal(lastHud(s).credits, 2300);
-  assert.equal(lastHud(s).creditsGain, 1500, 'na compra mostra quanto entrou');
+  assert.equal(lastHud(s).credits, 2600);
+  assert.equal(lastHud(s).creditsGain, 1800, 'na compra mostra quanto entrou');
   const score = lastState(s, 'scoreState');
   // Seu time mostra créditos (os bots já gastaram parte na compra); o adversário não.
   assert.ok(score.ally.every((x) => Number.isInteger(x.credits)));
-  assert.equal(score.ally.find((x) => x.isPlayer).credits, 2300);
+  assert.equal(score.ally.find((x) => x.isPlayer).credits, 2600);
   assert.ok(score.enemy.every((x) => x.credits === null));
 });
 
@@ -1097,8 +1097,8 @@ test('HUD: ultimate mostra quantos abates faltam e avisa quando fica pronta; loj
   s.run("round.agents.find((a) => a.isPlayer).ult = 5; updateHud()");
   assert.equal(s.run('hudStateOf().abilities.slots[3].ready'), true);
   assert.equal(hudEvents(s, 'banner').pop().banner, 'ultReady');
-  // Loja: créditos agora (800) + derrota (1200).
-  assert.equal(s.run('shopStateOf().nextMinimum'), 2000);
+  // Loja: créditos agora (800) + derrota (1440).
+  assert.equal(s.run('shopStateOf().nextMinimum'), 2240);
   // Último round da metade: o próximo começa com o valor inicial.
   s.App.startRound({ roundId: 7, playerSide: 'attack', matchRound: 7 });
   assert.equal(s.run('shopStateOf().nextMinimum'), 800);

@@ -32,7 +32,7 @@ function ensureStats(stats, round) {
 
 /**
  * Soma um evento `kill` do round: +100 abate, +25 assistência, -20 morte nos
- * pontos de combate, e +200 por abate, +50 por assistência e +50 por
+ * pontos de combate, e +240 por abate, +50 por assistência e +50 por
  * morrer nos créditos.
  */
 function recordKill(stats, round, ev) {
@@ -59,7 +59,7 @@ function recordKill(stats, round, ev) {
 }
 
 /**
- * Fim do round: +1500 para quem venceu, +1200 para quem perdeu (vivo ou
+ * Fim do round: +1800 para quem venceu, +1440 para quem perdeu (vivo ou
  * morto). Chamar uma vez por round. `lastGain` guarda o total ganho no round
  * (abates + assistências + resultado) para o HUD mostrar no round seguinte.
  */

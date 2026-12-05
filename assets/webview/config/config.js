@@ -91,9 +91,9 @@ const CONFIG = Object.freeze({
   // nada comprado, e todo mundo a 2 abates da ultimate.
   overtimeCredits: 5000,
   overtimeUltLeft: 2,
-  winCredits: 1500,
-  lossCredits: 1200,
-  killCredits: 200,
+  winCredits: 1800, // +20% (era 1500)
+  lossCredits: 1440, // +20% (era 1200)
+  killCredits: 240, // +20% (era 200)
   deathCredits: 50, // quem morre no round ganha um pouco
   assistCredits: 50,
   // Rounds por metade (igual a MatchProgress.roundsPerHalf no Flutter). Na
