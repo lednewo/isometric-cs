@@ -8,7 +8,7 @@ Um jogo mobile de tiro tático **5x5 com bomba**, em **câmera isométrica**, in
 
 - Plataforma principal: celular **deitado** (toque: joystick virtual + botões). O app inteiro fica travado em paisagem (`AppInitializer`). Teclado/mouse funcionam para teste.
 - **Interface para celular deitado** (~640–930 × 360–430 px): todo o HUD é Flutter (`lib/presentation/hud/`, `SafeArea`); loja e placar compactos para caber sem rolar quando der, rolam se precisar, e compram/fecham no toque (`onTap`), não ao começar a arrastar. O placar da partida fica no topo, no meio (o canto esquerdo é do minimapa) e o botão de pausa no canto direito; no treino, o Sair fica no topo, no meio. A seleção de agentes é Flutter e se adapta pela largura/altura (painel, prévia 3D e lista lado a lado). O menu fica lado a lado e enxuto em telas baixas, com o JOGAR sem rolar; os overlays entre rounds põem os botões lado a lado. Testes de widget em 800×360 e 640×360 pegam estouro de layout.
-- Offline, single-player contra bots. Sem multiplayer nem servidor por enquanto.
+- Offline, single-player contra bots. Sem multiplayer nem servidor por enquanto. Partida em **rede local** (mesmo Wi-Fi, sem internet) está planejada em [`docs/plan/multiplayer-lan.md`](plan/multiplayer-lan.md); multiplayer pela internet continua fora.
 - Mapa, nomes, arte e regras são **originais**: o projeto é do gênero, não uma recriação de um jogo existente (não usar nomes, mapas, personagens, arte ou sons de jogos reais).
 
 ## 2. Arquitetura em uma frase
