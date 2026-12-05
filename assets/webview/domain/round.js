@@ -49,6 +49,7 @@ function createAgent(id, team, tile, isPlayer, name, kind, squad, slot, loadout)
     // Efeitos (tempo do round em que acabam).
     slowUntil: 0, slowMul: 1, blindUntil: 0, confusedUntil: 0, markedUntil: 0,
     silencedUntil: 0, clone: null, droneId: null, bigBear: null,
+    quakeUntil: 0, rootedUntil: 0, encasedBy: null, sinkAim: null, inTunnel: null, sinkStill: 0,
     // Curto Circuito: fim da ultimate e se o raio está na mão (no lugar da arma).
     voltUntil: 0, beam: false, beamAt: -1, beamEnd: null,
     // Habilidade preparada (o próximo tiro a usa) e trava do gatilho.
@@ -255,6 +256,7 @@ function endAbilitiesOf(round, a) {
   if (round.projectiles) round.projectiles = round.projectiles.filter((p) => p.ownerId !== a.id);
   a.droneId = null;
   a.bigBear = null;
+  a.sinkAim = null;
   for (const dv of (round.devices || []).slice()) {
     if (dv.ownerId !== a.id || dv.kind === 'peacekeeper') continue;
     if (dv.kind === 'wall' && world) removeWall(world, round, dv);

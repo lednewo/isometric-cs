@@ -92,6 +92,7 @@ function followPath(world, round, a, dt) {
     return;
   }
   if (botHoldsOnSound(round, a, dt)) return;
+  if (a.rootedUntil > round.elapsed) { a.moving = false; return; } // preso no Sumidouro
   let wp = b.path[b.pathIdx];
   let d = Math.hypot(wp.x - a.x, wp.y - a.y);
   if (d < 0.2) {

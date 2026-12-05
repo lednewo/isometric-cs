@@ -162,6 +162,13 @@ function tacticalGoal(world, round, a) {
   const b = a.bot;
   const bomb = round.bomb;
   b.urgent = false;
+  // No Sumidouro inimigo: sai andando (parado fica preso).
+  const sink = sinkholeAt(round, a);
+  if (sink) {
+    b.urgent = true;
+    const d = Math.hypot(a.x - sink.x, a.y - sink.y) || 1;
+    return { x: sink.x + ((a.x - sink.x) / d) * (sink.r + 1.5), y: sink.y + ((a.y - sink.y) / d) * (sink.r + 1.5) };
+  }
   // Suporte: cura primeiro (fora de briga).
   const ally = healTarget(round, a);
   if (ally && b.targetId == null) return { x: ally.x, y: ally.y };
@@ -277,6 +284,7 @@ function botTacticalAbilities(world, round, a, rng) {
     else if (a.kind === 'aurora') used = useAt(world, round, a, 'q', plan.center, rng);
     else if (a.kind === 'arpao') used = useAt(world, round, a, 'q', plan.center, rng);
     else if (a.kind === 'vex') used = useAt(world, round, a, 'e', plan.center, rng); // Pássaro no site
+    else if (a.kind === 'rebites') used = useAt(world, round, a, 'q', plan.center, rng); // túnel até o site
     if (used) t.stats.util++;
     return;
   }

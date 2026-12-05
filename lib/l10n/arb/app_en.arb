@@ -1060,12 +1060,32 @@
     "@agentAbilityVexE": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityVexC": "Throws a ball on the ground and out comes the Little Bear, a robot bear hologram that hunts the nearest enemy and attacks with its claws (25 per second). Has 800 health, moves 15% faster than a champion and stays for 20 s.",
+    "agentAbilityVexC": "Throws a ball on the ground and out comes the Little Bear, a robot bear hologram that hunts the nearest enemy and attacks with its claws (25 per second). Has 800 health, moves 15% faster than a champion and stays for 10 s.",
     "@agentAbilityVexC": {
         "description": "Isometric CS agent select text"
     },
     "agentAbilityVexX": "The bear's essence leaves the belt stone: green bear aura, 800 armor, 80% speed and fire rate, and a green fire trail that deals 15 per second. Lasts 8 s; tap again to turn it off early.",
     "@agentAbilityVexX": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentBioRebites": "A civil engineer who builds walls and bridges: there are no barriers! Wears a hard hat with ear muffs and safety goggles, and walks on jackhammers instead of shoes.",
+    "@agentBioRebites": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityRebitesQ": "Digs a straight tunnel where you aim until it hits an obstacle (3 fit side by side). Those inside can't see out and those outside can't see in; from outside it's a tube with a round roof. Going in or out slows for 1.5 s (ally or enemy). Lasts 8 s; returns in 40 s.",
+    "@agentAbilityRebitesQ": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityRebitesE": "Stomps with the jackhammer and sends a seismic shock where he faces, through walls, cracking the ground. Anyone hit gets 5 s of nausea, half accuracy and inverted aim. Deals no damage.",
+    "@agentAbilityRebitesE": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityRebitesC": "Throws a cement grenade where you aim (Relâmpago speed) that bounces once; on the second obstacle it crumbles. Whoever it hits is locked in a cement coffin (300 health): 5 s direct or 8 s after the bounce. Rebites' team kills the prisoner by shooting them; the prisoner's allies shoot the coffin to free them. Deals no damage.",
+    "@agentAbilityRebitesC": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentAbilityRebitesX": "X opens the whole map (enemies stay hidden) and Rebites stands still aiming: tap the map to pick the spot (tap again to change) and X again to release; X with no spot cancels. Makes soft cement for 8 s: inside, enemies move 10% slower; anyone who stops is stuck until the end and takes 25 per second.",
+    "@agentAbilityRebitesX": {
         "description": "Isometric CS agent select text"
     },
     "hudKnife": "KNIFE",

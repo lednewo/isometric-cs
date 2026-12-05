@@ -147,7 +147,12 @@ function setModelOpacity(m, k) {
 
 function makeProjMesh(p) {
   const g = new THREE.Group();
-  if (p.kind === 'bird' || p.kind === 'dart') {
+  if (p.kind === 'wave' && p.effect === 'quake') {
+    // Martelete: as rachaduras e a poeira são do evento `stomp` (rebites_view.js).
+    g.userData.quake = true;
+  } else if (p.kind === 'cement') {
+    makeCementProj(p, g);
+  } else if (p.kind === 'bird' || p.kind === 'dart') {
     makeVexProj(p, g);
   } else if (p.kind === 'orb') {
     // Raio globular: núcleo branco, casca azul-elétrica e faíscas laranja.
@@ -371,6 +376,7 @@ function syncFaiscaScene(dt) {
     projIds.add(p.id);
     let m = projMeshes.get(p.id);
     if (!m) { m = makeProjMesh(p); projMeshes.set(p.id, m); }
+    if (m.userData.quake) { m.visible = false; continue; }
     if (m.userData.wave) {
       // A onda nasce em quem lançou e o arco cresce até 30 m, sumindo no fim.
       const r = Math.max(0.5, p.traveled);
@@ -412,6 +418,7 @@ function syncFaiscaScene(dt) {
     m.position.set(p.x, p.kind === 'dart' ? 1.4 : h, p.y);
     m.visible = visibleToMe(p.x, p.y, p.team);
     animateVexProj(m, p, t);
+    animateCementProj(m, p, t);
     if (m.userData.bolts) {
       m.userData.bolts.forEach((bolt, k) => {
         if (!m.visible || Math.random() < 0.35) { bolt.visible = false; return; }

@@ -82,6 +82,7 @@ function makeBlizzardMesh(z) {
 }
 
 function makeZoneMesh(z) {
+  if (z.kind === 'tunnel' || z.kind === 'sinkhole') return makeRebitesZone(z);
   if (z.kind === 'blizzard') return makeBlizzardMesh(z);
   if (z.kind === 'smoke') {
     // Cortina Gélida: uma casca só, densa (de fora não se vê nada dentro).
@@ -166,6 +167,7 @@ function animatePeaceDome(d, t, left) {
 
 function makeDeviceMesh(dv) {
   if (dv.kind === 'bear' || dv.kind === 'dragonfly') return makeVexDevice(dv);
+  if (dv.kind === 'coffin') return makeCoffin();
   if (dv.kind === 'turret' && AgentModels && AgentModels.trabuco) {
     const m = AgentModels.trabuco();
     m.userData.sharedRoot = true;
@@ -378,6 +380,8 @@ function spawnAbilityFx(ev) {
   if (ev.fx === 'zap') { spawnZap(ev); return; }
   if (ev.fx === 'splash') { spawnSplash(ev); return; }
   if (ev.fx === 'pacify') { spawnPacifyRing(ev); return; }
+  if (ev.fx === 'cracks') { spawnHitCracks(ev); return; }
+  if (ev.fx === 'crumble') { spawnCrumble(ev); return; }
   if (ev.fx === 'inhibit') { spawnInhibitDome(ev); spawnPacifyRing(Object.assign({}, ev, { r: ev.r })); return; }
   if (ev.fx === 'flash') ev = Object.assign({}, ev, { fx: 'burst', r: ev.r || 3 });
   let fxObj = abilityFx.find((f) => f.userData.life <= 0 && f.userData.kind === ev.fx);
@@ -427,6 +431,7 @@ function syncAbilityScene(dt) {
     let m = zoneMeshes.get(z.id);
     if (!m) { m = makeZoneMesh(z); zoneMeshes.set(z.id, m); scene.add(m); }
     m.position.set(z.kind === 'blizzard' ? 0 : z.x, 0, z.kind === 'blizzard' ? 0 : z.y);
+    if (m.userData.rebites) { syncRebitesZone(m, z, dt, t, viewer); continue; }
     const left = z.until - t;
     const fadeOut = Math.min(1, left / 0.6);
     if (m.userData.shell) {
@@ -489,7 +494,9 @@ function syncAbilityScene(dt) {
     devIds.add(dv.id);
     let m = deviceMeshes.get(dv.id);
     if (!m) { m = makeDeviceMesh(dv); deviceMeshes.set(dv.id, m); scene.add(m); }
-    if (dv.kind === 'bear' || dv.kind === 'dragonfly') {
+    if (dv.kind === 'coffin') {
+      syncCoffin(m, dv, t);
+    } else if (dv.kind === 'bear' || dv.kind === 'dragonfly') {
       syncVexDevice(m, dv, dt, t);
     } else if (dv.kind === 'turret') {
       m.position.set(dv.x, 0, dv.y);

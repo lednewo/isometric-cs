@@ -160,7 +160,7 @@ test('Ursa Menor: 800 de vida, 1,15× a velocidade, caça o mais perto e arranha
   // Tiro do inimigo acerta a ursa (ela é maior que um agente).
   const shot = g.traceShot(world, round, foe, Math.atan2(bear.y - foe.y, bear.x - foe.x));
   assert.equal(shot.device, bear);
-  assert.ok(Math.abs(bear.until - bear.born - 20) < 1e-9, 'fica 20 s');
+  assert.ok(Math.abs(bear.until - bear.born - 10) < 1e-9, 'fica 10 s');
   g.damageDevice(world, round, bear, 799);
   assert.ok(round.devices.includes(bear));
   g.damageDevice(world, round, bear, 1);
@@ -214,13 +214,13 @@ test('Ursa Maior: colete de 800, 80% de velocidade e cadência, rastro de fogo 1
   assert.ok(Math.abs(g.speedMul(round, me) - base) < 1e-9);
 });
 
-test('Ursa Menor: some sozinha depois de 20 s', () => {
+test('Ursa Menor: some sozinha depois de 10 s', () => {
   const { round, me, foe } = vexRound();
   foe.x = 44.5; foe.y = 28.5; foe.hp = 1e6;
   assert.equal(g.useAbility(world, round, me, 'c', seeded(1)), true);
   const bear = round.devices.find((d) => d.kind === 'bear');
-  step(round, 19.5);
-  assert.ok(round.devices.includes(bear), 'ainda em campo aos 19,5 s');
+  step(round, 9.5);
+  assert.ok(round.devices.includes(bear), 'ainda em campo aos 9,5 s');
   step(round, 0.7);
-  assert.equal(round.devices.includes(bear), false, 'sumiu aos 20 s');
+  assert.equal(round.devices.includes(bear), false, 'sumiu aos 10 s');
 });

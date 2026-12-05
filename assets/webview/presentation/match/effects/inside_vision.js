@@ -121,8 +121,10 @@ function updateCamera(lerp) {
   if (focus) {
     // Pilotando o Drone Libélula: a câmera segue o drone.
     const drone = focus.droneId != null && round ? droneOf(round, focus) : null;
-    const tx = drone ? drone.x : focus.x;
-    const tz = drone ? drone.y : focus.y;
+    // Mirando o Sumidouro: a câmera abre o mapa inteiro.
+    const wide = rebitesCamera(focus);
+    const tx = wide ? wide.x : drone ? drone.x : focus.x;
+    const tz = wide ? wide.z : drone ? drone.y : focus.y;
     cameraTarget.x += (tx - cameraTarget.x) * lerp;
     cameraTarget.z += (tz - cameraTarget.z) * lerp;
   }

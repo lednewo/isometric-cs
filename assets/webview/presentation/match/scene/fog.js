@@ -84,6 +84,8 @@ function updateFog(team) {
     fillShape(ctx, v.x, v.y, v.near, false, CONFIG.nearSense, 0.55);
   }
   ctx.globalCompositeOperation = 'source-over';
+  // Dentro do Buraco de Minhoca: só se vê o corredor.
+  tunnelFogClip(ctx, team);
   fog.texture.needsUpdate = true;
 }
 

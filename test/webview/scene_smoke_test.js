@@ -294,7 +294,7 @@ test('startRound aceita o agente do jogador e ignora agente inválido', () => {
   s.App.startRound({ roundId: 4, playerSide: 'attack', playerAgent: 'chefao' });
   s.pump(100);
   assert.equal(s.run('round.agents.find((a) => a.isPlayer).kind'), 'arpao', 'mantém o último agente válido');
-  assert.equal(s.run('agentModels.size'), 12); // 6 campeões × 2 equipes
+  assert.equal(s.run('agentModels.size'), 14); // 7 campeões × 2 equipes
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
@@ -1264,7 +1264,7 @@ test('ícones: cada habilidade de cada campeão e cada arma da loja têm SVG', (
   const s = loadScene();
   const root = path.join(__dirname, '..', '..', 'assets', 'images');
   const abilities = s.run('Object.values(KITS).flatMap((k) => Object.values(k))');
-  assert.equal(abilities.length, 24);
+  assert.equal(abilities.length, 28);
   for (const id of abilities) assert.ok(fs.existsSync(path.join(root, 'abilities', `${id}.svg`)), id);
   for (const id of s.run('Object.keys(WEAPONS)')) {
     if (id === 'knife') continue;
@@ -1320,5 +1320,74 @@ test('Vex na cena: drone (câmera segue, visão do time), pássaro, ursa com gar
   s.pump(2);
   assert.equal(s.run('!!round.agents[0].bigBear'), false, 'desligar a Ursa Maior funciona mesmo silenciado');
   assert.ok(s.run('round.agents[0].armor') < 800, 'o colete extra vai embora');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('Rebites na cena: túnel com teto, abalo com rachaduras, caixão de cimento e Sumidouro com o mapa aberto', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'rebites' });
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  assert.deepEqual(lastHud(s).abilities.slots.map((x) => x.name), ['Buraco de Minhoca', 'Martelete', 'Caixão de Cimento', 'Sumidouro']);
+  assert.ok(s.run("agentModels.has('attack:rebites')"), 'modelo 3D do Rebites');
+  s.run("{ const r = round.agents[0]; r.x = 18.5; r.y = 15.5; r.angle = 0; r.ab.q = 1; r.ab.e = 1; r.ab.c = 1; r.ult = 5;"
+    + " for (const a of round.agents) if (a.bot) { a.bot.think = 1e9; a.bot.path = null; } }");
+  s.App.input({ button: 'ability', slot: 'q' });
+  s.pump(3);
+  assert.equal(s.run("round.zones.some((z) => z.kind === 'tunnel')"), true);
+  assert.equal(s.run("[...zoneMeshes.values()].some((m) => m.userData.rebites === 'tunnel')"), true, 'malha do túnel');
+  // Martelete e Caixão pela simulação: a cena desenha sem erro.
+  s.run("useAbility(world, round, round.agents[0], 'e', Math.random); useAbility(world, round, round.agents[0], 'c', Math.random)");
+  s.pump(6);
+  assert.ok(s.run('rebCracks.length') > 0, 'rachaduras da pisada');
+  // Prende um inimigo no caixão e desenha.
+  s.run("(() => { const e = round.agents.find((a) => a.team === 'defense' && a.alive); e.x = 20.5; e.y = 15.5;"
+    + " encase(world, round, { team: 'attack', ownerId: 0, bounced: false }, e, 5); })()");
+  s.pump(4);
+  assert.equal(s.run("[...deviceMeshes.values()].some((m) => m.userData.wrap)"), true, 'caixão na cena');
+  // Abalado: a tela do jogador balança (náusea).
+  s.run('round.agents[0].quakeUntil = round.elapsed + 2');
+  s.pump(2);
+  s.run('round.agents[0].quakeUntil = 0');
+  s.pump(2);
+  // Sumidouro: X abre o mapa, o toque escolhe, X solta.
+  s.App.input({ button: 'ability', slot: 'x' });
+  s.pump(2);
+  assert.ok(s.run('round.agents[0].sinkAim'), 'mirando');
+  s.pump(20);
+  assert.ok(s.run('rebZoom') < 0.6, 'câmera abre o mapa');
+  s.run('input.tapPoint = { x: 30.5, y: 15.5 }');
+  s.pump(2);
+  assert.equal(s.run('JSON.stringify(round.agents[0].sinkAim)'), JSON.stringify({ x: 30.5, y: 15.5 }));
+  s.App.input({ button: 'ability', slot: 'x' });
+  s.pump(3);
+  assert.equal(s.run("round.zones.some((z) => z.kind === 'sinkhole')"), true);
+  assert.equal(s.run("[...zoneMeshes.values()].some((m) => m.userData.rebites === 'sinkhole')"), true, 'malha do Sumidouro');
+  s.pump(40);
+  assert.ok(s.run('rebZoom') > 0.95, 'câmera volta');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
+});
+
+test('Drone Libélula no mouse: a mira sai do drone (não do Vex) e não gira quando o drone anda', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'vex' });
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  s.run('{ const v = round.agents[0]; v.ab.q = 1; for (const a of round.agents) if (a.bot) { a.bot.think = 1e9; a.bot.path = null; } }');
+  s.App.input({ button: 'ability', slot: 'q' });
+  s.pump(20);
+  // Mouse em cima de um ponto 3 m a leste do drone.
+  const aimErr = () => s.run(`(() => {
+    const d = droneOf(round, round.agents[0]);
+    const p = new THREE.Vector3(d.x + 3, 0, d.y).project(camera);
+    const r = container.getBoundingClientRect();
+    input.mouse = { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height, down: false };
+    return d;
+  })()`) && (s.pump(2), s.run('Math.abs(angleDiff(droneOf(round, round.agents[0]).angle, 0))'));
+  assert.ok(aimErr() < 0.15, 'olha para o mouse');
+  s.run("input.keys.add('KeyS')");
+  s.pump(15);
+  s.run("input.keys.delete('KeyS')");
+  assert.ok(aimErr() < 0.15, 'continua olhando para o mouse depois de andar');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

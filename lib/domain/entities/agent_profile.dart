@@ -96,6 +96,7 @@ class AgentProfile {
     AgentKind.ferrolho,
     AgentKind.arpao,
     AgentKind.vex,
+    AgentKind.rebites,
   ];
 
   static AgentProfile of(AgentKind kind) => _profiles[kind]!;
@@ -301,6 +302,40 @@ class AgentProfile {
           slot: AbilitySlot.x,
           name: 'URSA MAIOR',
           icon: 'bigbear',
+          cost: AbilityCostKind.ultimate,
+        ),
+      ],
+    ),
+    AgentKind.rebites: AgentProfile(
+      kind: AgentKind.rebites,
+      number: '07',
+      role: AgentRole.specialist,
+      abilities: [
+        AgentAbilityInfo(
+          slot: AbilitySlot.q,
+          name: 'BURACO DE MINHOCA',
+          icon: 'tunnel',
+          cost: AbilityCostKind.signature,
+          cooldown: 40,
+        ),
+        AgentAbilityInfo(
+          slot: AbilitySlot.e,
+          name: 'MARTELETE',
+          icon: 'quake',
+          cost: AbilityCostKind.price,
+          price: 200,
+        ),
+        AgentAbilityInfo(
+          slot: AbilitySlot.c,
+          name: 'CAIXÃO DE CIMENTO',
+          icon: 'cement',
+          cost: AbilityCostKind.price,
+          price: 300,
+        ),
+        AgentAbilityInfo(
+          slot: AbilitySlot.x,
+          name: 'SUMIDOURO',
+          icon: 'sinkhole',
           cost: AbilityCostKind.ultimate,
         ),
       ],

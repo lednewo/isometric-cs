@@ -2,8 +2,9 @@
 // Comandos do jogador e preparo de habilidades. Ordem de carga: index.html.
 
 function applyPlayer(world, round, a, input, dt, rng) {
-  if (typeof input.aim === 'number' && Number.isFinite(input.aim) && a.droneId == null) {
-    a.angle = input.aim; // sem ajuda de mira: o tiro vai para onde o jogador mira
+  if (typeof input.aim === 'number' && Number.isFinite(input.aim) && a.droneId == null && !a.sinkAim) {
+    // Martelete: a mira sai invertida enquanto durar o abalo.
+    a.angle = a.quakeUntil > round.elapsed ? input.aim + Math.PI : input.aim; // sem ajuda de mira
   }
   if (input.drop) dropBomb(round, a, true);
   // Pegar a arma do chão (botão PEGAR / tecla V): troca pela que tem na mão.
@@ -24,6 +25,8 @@ function applyPlayer(world, round, a, input, dt, rng) {
   // Tocar na habilidade só prepara (ou cancela); o próximo "tiro" a usa.
   // Habilidade que já está no ar (Relâmpago) ou ativa (Curto Circuito): o
   // toque age nela. Instantânea (ultimate da Faísca): usa na hora.
+  // Sumidouro: mira no mapa inteiro (o Rebites fica parado até soltar ou cancelar).
+  if (round.phase === 'live' && sinkholeControl(world, round, a, input, rng)) return;
   if (input.ability && round.phase === 'live' && recastAbility(world, round, a, input.ability)) {
     // já usou o toque
   } else if (input.ability && abilityInfo(KITS[a.kind] && KITS[a.kind][input.ability]).instant) {
@@ -42,7 +45,7 @@ function applyPlayer(world, round, a, input, dt, rng) {
     return;
   }
   const mag = Math.min(1, Math.hypot(mx, my));
-  a.moving = !a.wantsAction && mag > 0.05;
+  a.moving = !a.wantsAction && mag > 0.05 && !(a.rootedUntil > round.elapsed); // Sumidouro: preso
   a.walking = a.moving && !!input.walk;
   if (a.moving) {
     const walk = a.walking ? CONFIG.walkSpeed : 1;

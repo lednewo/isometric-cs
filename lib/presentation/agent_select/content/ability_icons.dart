@@ -30,5 +30,9 @@ const Map<String, String> abilityIconPaths = {
   'dragonfly': '<path d="M12 4v17"/><circle cx="12" cy="5" r="2"/><path d="M12 8C8 5 3 6 3 8s5 2 9 1M12 8c4-3 9-2 9 0s-5 2-9 1M12 12c-3-1-7 0-7 2s4 1 7 0M12 12c3-1 7 0 7 2s-4 1-7 0"/>',
   'inhibitor': '<g transform="rotate(-24 12 12) translate(.4 2.2)"><circle cx="17" cy="8.4" r="2.8"/><path d="M19.7 7.4l3 1.1-3 1.1"/><path d="M14.4 7.1C11.6 7.6 8.8 9.2 7 11.4M15.9 10.6C13.6 13.1 10.2 14.3 7 14"/><path d="M7 11.4l-2.4-.4v3.4L7 14"/><path d="M2.6 11.2l-1.8-.6M2.6 12.7H.6M2.6 14.2l-1.8.6"/><path d="M10.8 10.2L10 3.6l4.4 4.3"/></g>',
   'bear': '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M4 13a8 7 0 0 1 16 0 8 8 0 0 1-16 0z"/><path d="M9 12h1M14 12h1M10 16h4"/>',
+  'tunnel': '<path d="M3 20V13a9 8 0 0 1 18 0v7"/><path d="M7 20v-6a5 4.5 0 0 1 10 0v6"/><path d="M3 20h18M10 18h4"/>',
+  'quake': '<rect x="5" y="2" width="7" height="6" rx="1"/><path d="M8.5 8v4l-2 3h4l-2-3"/><path d="M2 21h20M7 21l2-3-1-2M14 21l-1-3 2-3M19 21l-2-2"/><path d="M15 3a4 4 0 0 1 0 6M18 1.5a7 7 0 0 1 0 9"/>',
+  'cement': '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M7 8h10M7 13h10M12 8v5M10 13v8M14 13v8"/><path d="M3 18l2-2M21 18l-2-2"/>',
+  'sinkhole': '<ellipse cx="12" cy="16" rx="10" ry="5"/><ellipse cx="12" cy="16" rx="4" ry="2"/><path d="M9 3v7M15 4v7M7 8l2 2.5L11 8M13 9l2 2.5L17 9"/>',
   'bigbear': '<path d="M12 2c3 4 7 5 7 11a7 7 0 0 1-14 0c0-6 4-7 7-11z"/><circle cx="9" cy="10" r="1.5"/><circle cx="15" cy="10" r="1.5"/><path d="M8 15a4 3 0 0 0 8 0"/>',
 };

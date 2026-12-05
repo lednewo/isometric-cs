@@ -17,7 +17,10 @@ enum AgentKind {
   ferrolho('ferrolho', 'Ferrolho'),
 
   /// Suporte inventor de animais robôs.
-  vex('vex', 'Vex');
+  vex('vex', 'Vex'),
+
+  /// Especialista engenheiro civil (túneis e cimento).
+  rebites('rebites', 'Rebites');
 
   AgentKind(this.wireName, this.title);
 

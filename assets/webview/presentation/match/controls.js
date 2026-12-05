@@ -149,7 +149,10 @@ function readInput() {
     raycaster.setFromCamera(ndc, camera);
     const hit = new THREE.Vector3();
     if (raycaster.ray.intersectPlane(groundPlane, hit)) {
-      aim = Math.atan2(hit.z - player.y, hit.x - player.x);
+      // Drone Libélula no ar: a mira sai do drone (não do Vex parado), senão
+      // o drone olha para o lado errado e gira quando a câmera anda.
+      const from = droneOf(round, player) || player;
+      aim = Math.atan2(hit.z - from.y, hit.x - from.x);
       point = { x: hit.x, y: hit.z };
     }
     if (input.mouse.down) fire = true;

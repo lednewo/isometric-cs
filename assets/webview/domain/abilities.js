@@ -11,6 +11,7 @@ const KITS = Object.freeze({
   ferrolho: { q: 'turret', e: 'wall', c: 'mine', x: 'peacekeeper' },
   arpao: { q: 'surge', e: 'waterbomb', c: 'dive', x: 'clone' },
   vex: { q: 'dragonfly', e: 'inhibitor', c: 'bear', x: 'bigbear' },
+  rebites: { q: 'tunnel', e: 'quake', c: 'cement', x: 'sinkhole' },
 });
 const ABILITY_NAMES = Object.freeze({
   dash: 'Investida', decoy: 'Impedância', orb: 'Relâmpago', voltage: 'Curto Circuito',
@@ -19,6 +20,7 @@ const ABILITY_NAMES = Object.freeze({
   turret: 'Trabuco', wall: 'Calafetar', mine: 'Mina Tectônica', peacekeeper: 'Pacificador',
   surge: 'Ressaca', waterbomb: 'Hidrocanhão', dive: 'Mergulho', clone: 'Clone de Água',
   dragonfly: 'Drone Libélula', inhibitor: 'Pássaro Inibidor', bear: 'Ursa Menor', bigbear: 'Ursa Maior',
+  tunnel: 'Buraco de Minhoca', quake: 'Martelete', cement: 'Caixão de Cimento', sinkhole: 'Sumidouro',
 });
 
 /**
@@ -36,6 +38,8 @@ const ABILITY_INFO = Object.freeze({
   dive: { place: true }, // toca/clica onde vai sair (dentro do alcance)
   dragonfly: { instant: true, recharge: 30 }, // destruído: volta em 50 s (VEX.droneBack)
   bigbear: { instant: true },
+  tunnel: { instant: true, recharge: 40 }, // túnel na mira na hora; volta em 40 s
+  sinkhole: { place: true }, // X mira no mapa; toque escolhe; X de novo solta (sinkholeControl)
 });
 
 // Arpão: Ressaca (sonar que empurra), Hidrocanhão (a onda da Frente Fria,
@@ -77,7 +81,7 @@ const VEX = Object.freeze({
   // Pássaro: mesma velocidade do Relâmpago; explode no segundo toque.
   birdSpeed: 7.2, birdRange: 22, birdLife: 6, inhibitR: 5.2, inhibitTime: 15,
   // Ursa Menor: holograma de urso robô que caça o inimigo mais perto.
-  bearHp: 800, bearDps: 25, bearSpeed: 1.15, bearReach: 1.05, bearR: 0.7, bearTime: 20, // fica 20 s em campo
+  bearHp: 800, bearDps: 25, bearSpeed: 1.15, bearReach: 1.05, bearR: 0.7, bearTime: 10, // fica 10 s em campo
   // Ursa Maior: colete de 800, mais lento, e rastro de fogo verde.
   bigArmor: 800, bigSpeed: 0.8, bigFire: 0.8, bigTime: 8, fireDps: 15, fireTime: 3, fireR: 0.9, fireGap: 0.7,
 });
@@ -95,7 +99,8 @@ const VOLTAGE = Object.freeze({ time: 10, speed: 1.3, dps: 82.8, range: 11 });
 function speedMul(round, a) {
   if (a.detainedUntil > round.elapsed) return 0; // Pacificador: paralisado
   const base = a.slowUntil > round.elapsed ? a.slowMul : 1;
-  return base * (a.voltUntil > round.elapsed ? VOLTAGE.speed : 1) * (a.bigBear ? VEX.bigSpeed : 1);
+  return base * (a.voltUntil > round.elapsed ? VOLTAGE.speed : 1) * (a.bigBear ? VEX.bigSpeed : 1)
+    * (sinkholeAt(round, a) ? REBITES.sinkSlow : 1); // Sumidouro: 10% mais lento
 }
 
 function slow(round, a, mul, seconds) {
@@ -365,12 +370,13 @@ function fireBeam(world, round, a, dt) {
 
 /** Objetos de habilidade que levam tiro (de quem é do outro time). */
 function shootable(dv) {
-  return dv.kind === 'turret' || dv.kind === 'decoy' || dv.kind === 'peacekeeper' || dv.kind === 'bear' || dv.kind === 'dragonfly';
+  return dv.kind === 'turret' || dv.kind === 'decoy' || dv.kind === 'peacekeeper' || dv.kind === 'bear' || dv.kind === 'dragonfly'
+    || dv.kind === 'coffin'; // caixão: só os aliados do preso atiram nele (o time do Rebites é o dono)
 }
 
 /** Raio de acerto do objeto (a Ursa é maior que um agente). */
 function deviceRadius(dv) {
-  return dv.kind === 'bear' ? VEX.bearR : 0.5;
+  return dv.kind === 'bear' ? VEX.bearR : dv.kind === 'coffin' ? 0.6 : 0.5;
 }
 
 /** Objetos inimigos que levam dano de área (zonas, mina, Hidrocanhão): a Ursa Menor. */
@@ -667,7 +673,7 @@ const ABILITY_FX = {
     return true;
   },
   // Ursa Menor: joga a bola no chão e sai o holograma do urso robô, que
-  // caça o inimigo mais perto e ataca com as garras (25/s). 800 de vida; 20 s em campo.
+  // caça o inimigo mais perto e ataca com as garras (25/s). 800 de vida; 10 s em campo.
   bear(world, round, a) {
     const p = aimPoint(world, a, 1.6);
     round.devices.push({
@@ -849,6 +855,7 @@ function damageDevice(world, round, dv, amount) {
   if (dv.kind === 'wall') removeWall(world, round, dv);
   else if (dv.kind === 'decoy') endDecoy(world, round, dv, true);
   else if (dv.kind === 'dragonfly') endDrone(world, round, dv, true);
+  else if (dv.kind === 'coffin') releaseCoffin(world, round, dv, true);
   else if (dv.kind === 'bear') {
     round.devices = round.devices.filter((d) => d !== dv);
     fx(round, { fx: 'burst', color: 0x56f08a, x: dv.x, y: dv.y, r: 1.6 });
@@ -887,6 +894,7 @@ function updateProjectiles(world, round, dt) {
       && round.agents.some((e) => e.alive && e.team !== p.team && Math.hypot(e.x - p.x, e.y - p.y) < 14
         && canSee(world, round, e, p.x, p.y, fovOf(e)))) { detonateOrb(world, round, p); continue; }
     if (p.kind === 'wave') { updateWave(world, round, p, dt); continue; }
+    if (p.kind === 'cement') { updateCement(world, round, p, dt); continue; }
     if (p.stopped) continue;
     const step = p.speed * dt;
     const wall = raycastWall(world, p.x, p.y, p.dx, p.dy, step + 0.25);
@@ -920,10 +928,14 @@ function updateWave(world, round, p, dt) {
     if (!e.alive || e.team === p.team || p.hit.has(e.id)) continue;
     const d = Math.hypot(e.x - p.ox, e.y - p.oy);
     if (d < prev - 0.6 || d > p.traveled + 0.4) continue;
-    if (d > 0.6 && Math.abs(angleDiff(p.angle, Math.atan2(e.y - p.oy, e.x - p.ox))) > CONFIG.playerFov) continue;
-    if (!lineOfSight(world, p.ox, p.oy, e.x, e.y)) continue;
+    if (d > 0.6 && Math.abs(angleDiff(p.angle, Math.atan2(e.y - p.oy, e.x - p.ox))) > (p.cone || CONFIG.playerFov)) continue;
+    if (!p.throughWalls && !lineOfSight(world, p.ox, p.oy, e.x, e.y)) continue; // o Martelete atravessa
     p.hit.add(e.id);
-    if (p.effect === 'hydro') {
+    if (p.effect === 'quake') {
+      e.quakeUntil = Math.max(e.quakeUntil || 0, round.elapsed + REBITES.quakeTime);
+      fx(round, { fx: 'cracks', color: 0x8a7a64, x: e.x, y: e.y, r: 1.2, angle: p.angle });
+      round.events.push({ type: 'quaked', x: e.x, y: e.y, id: e.id });
+    } else if (p.effect === 'hydro') {
       applyDamage(round, round.agents[p.ownerId], e, ARPAO.hydroDmg);
       fx(round, { fx: 'splash', color: 0x3fb4ff, x: e.x, y: e.y, r: 1 });
     } else chill(round, e);
@@ -1082,6 +1094,7 @@ function updateAbilities(world, round, dt, rng) {
     }
   }
   updateProjectiles(world, round, dt);
+  updateRebites(world, round, dt);
   // Ursa Maior: rastro de fogo verde por onde o Vex passa.
   for (const a of round.agents) {
     if (!a.bigBear) continue;
@@ -1264,6 +1277,25 @@ function botAbilities(world, round, a, target, rng) {
       && Math.hypot(f.x - a.x, f.y - a.y) < HEALFIELD.r);
     if (near.length && try_('e')) return;
     if (round.agents.some((f) => !f.alive && f.team === a.team)) try_('x');
+  }
+  if (a.kind === 'rebites') {
+    if (target) {
+      // Ultimate no inimigo (Sumidouro), Caixão de Cimento e Martelete nele.
+      if (a.ult >= CONFIG.ultKills) {
+        a.placeAt = { x: target.x, y: target.y };
+        const used = useAbility(world, round, a, 'x', rng);
+        a.placeAt = null;
+        if (used) return;
+      }
+      if (try_('c')) return;
+      if (Math.hypot(target.x - a.x, target.y - a.y) < REBITES.quakeRange * 0.8 && try_('e')) return;
+    } else if (a.bot && a.bot.heard && round.elapsed - a.bot.heard.t < 1.5 && a.ab.e > 0
+      && Math.hypot(a.bot.heard.x - a.x, a.bot.heard.y - a.y) < REBITES.quakeRange * 0.8) {
+      // Ouviu inimigo atrás da parede: o Martelete atravessa.
+      a.angle = Math.atan2(a.bot.heard.y - a.y, a.bot.heard.x - a.x);
+      try_('e');
+    }
+    return;
   }
   if (a.kind === 'vex') {
     if (target) {

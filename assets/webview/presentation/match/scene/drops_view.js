@@ -81,6 +81,7 @@ function syncScene(dt) {
   syncAbilityScene(dt);
   syncFaiscaScene(dt);
   syncVexScene(dt);
+  syncRebitesScene(dt);
   syncPlaceMarker();
   syncInsideVision();
   syncDrops(performance.now() / 1000);

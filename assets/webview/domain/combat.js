@@ -110,6 +110,8 @@ function tryFire(world, round, a, rng, spread) {
   // Frente Fria: atira mais devagar por um tempo.
   a.cooldown = w.interval * (a.fireSlowUntil > round.elapsed ? ICE.fireSlow : 1) / (a.bigBear ? VEX.bigFire : 1);
   // Desvio da arma; andando, soma a imprecisão por movimentação (IMP).
+  // Martelete: precisão pela metade enquanto durar o abalo.
+  if (a.quakeUntil > round.elapsed) spread = (spread || 0) * 2 + REBITES.quakeSpread;
   const dev = spread + w.spread
     + (a.moving ? CONFIG.moveInaccuracy * (a.walking ? CONFIG.walkInaccuracy : 1)
       * CONFIG.moveSpreadMax * (w.moveSpread || 1) : 0);

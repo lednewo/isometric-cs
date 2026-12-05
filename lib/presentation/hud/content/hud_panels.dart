@@ -31,6 +31,7 @@ Color agentColor(AgentKind? agent) => switch (agent) {
   AgentKind.nevoa => const Color(0xFF9CC8FF),
   AgentKind.ferrolho => const Color(0xFFF26A21),
   AgentKind.vex => const Color(0xFF56F08A),
+  AgentKind.rebites => const Color(0xFFF2B233),
   null => const Color(0xFF9AA3AF),
 };
 

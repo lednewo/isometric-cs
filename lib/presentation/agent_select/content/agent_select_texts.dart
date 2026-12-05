@@ -11,6 +11,7 @@ String agentBio(AppLocalizations l, AgentKind kind) => switch (kind) {
   AgentKind.ferrolho => l.agentBioFerrolho,
   AgentKind.arpao => l.agentBioArpao,
   AgentKind.vex => l.agentBioVex,
+  AgentKind.rebites => l.agentBioRebites,
 };
 
 /// Descrição da habilidade [index] (0 a 3 = Q, E, C, X).
@@ -51,6 +52,12 @@ String agentAbilityText(AppLocalizations l, AgentKind kind, int index) {
       l.agentAbilityVexE,
       l.agentAbilityVexC,
       l.agentAbilityVexX,
+    ],
+    AgentKind.rebites => [
+      l.agentAbilityRebitesQ,
+      l.agentAbilityRebitesE,
+      l.agentAbilityRebitesC,
+      l.agentAbilityRebitesX,
     ],
   };
   return texts[index];

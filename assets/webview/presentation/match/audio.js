@@ -386,6 +386,73 @@ function synthRoar(sampleRate) {
   return out;
 }
 
+/** Martelete / caixão: pancada grave no chão com estalo de concreto. */
+function synthThud(sampleRate) {
+  const len = Math.floor(sampleRate * 0.7);
+  const out = new Float32Array(len);
+  let seed = 91;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  let ph = 0;
+  let lp = 0;
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const f = 38 + 110 * Math.exp(-t / 0.06);
+    ph += f / sampleRate;
+    lp += 0.25 * (rnd() - lp);
+    const v = Math.sin(2 * Math.PI * ph) * Math.exp(-t / 0.22) * 1.2 + rnd() * Math.exp(-t / 0.025) * 1.4 + lp * Math.exp(-t / 0.3) * 1.2;
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.85;
+  return out;
+}
+
+/** Buraco de Minhoca: terra sendo cavada e tremendo (ronco grave). */
+function synthRumble(sampleRate) {
+  const len = Math.floor(sampleRate * 1.1);
+  const out = new Float32Array(len);
+  let seed = 23;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  let lp = 0;
+  let lp2 = 0;
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    lp += 0.04 * (rnd() - lp);
+    lp2 += 0.3 * (rnd() - lp2);
+    const env = Math.min(1, t / 0.05) * Math.exp(-t / 0.55);
+    const grit = lp2 * (0.5 + 0.5 * Math.sin(2 * Math.PI * 17 * t)) * 0.4;
+    const v = env * (lp * 3 + grit + Math.sin(2 * Math.PI * 46 * t) * 0.3);
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.8;
+  return out;
+}
+
+/** Cimento mole: bolhas estourando ("glub"). */
+function synthGloop(sampleRate) {
+  const len = Math.floor(sampleRate * 0.9);
+  const out = new Float32Array(len);
+  const pops = [0, 0.18, 0.33, 0.52, 0.7];
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    let v = 0;
+    pops.forEach((p0, k) => {
+      const u = t - p0;
+      if (u < 0 || u > 0.12) return;
+      const f = 90 + 260 * (u / 0.12) + k * 20;
+      v += Math.sin(2 * Math.PI * f * u) * Math.sin((Math.PI * u) / 0.12);
+    });
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.7;
+  return out;
+}
+
 function storeSynth(name, data) {
   const buf = audio.ctx.createBuffer(1, data.length, audio.ctx.sampleRate);
   buf.getChannelData(0).set(data);
@@ -424,6 +491,9 @@ function initAudio() {
   storeSynth('buzz', synthBuzz(audio.ctx.sampleRate));
   storeSynth('powerdown', synthPowerDown(audio.ctx.sampleRate));
   storeSynth('roar', synthRoar(audio.ctx.sampleRate));
+  storeSynth('thud', synthThud(audio.ctx.sampleRate));
+  storeSynth('rumble', synthRumble(audio.ctx.sampleRate));
+  storeSynth('gloop', synthGloop(audio.ctx.sampleRate));
   for (const [name, url] of Object.entries(GameSounds)) {
     const comma = url.indexOf(',');
     if (comma < 0) continue;

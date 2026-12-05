@@ -126,6 +126,23 @@ function drainEvents() {
       playWorldSound('chime', ev.x, ev.y, focusAgent(), 18, 0.5, 1.2, AUDIO.maxVoices, 0.7);
     } else if (ev.type === 'bigBear' && ev.on) {
       playWorldSound('roar', ev.x, ev.y, focusAgent(), 30, 0.85, 1.1, AUDIO.maxVoices + 2);
+    } else if (ev.type === 'tunnel') {
+      playWorldSound('rumble', ev.x, ev.y, focusAgent(), 22, 0.8, 1.1, AUDIO.maxVoices + 1);
+    } else if (ev.type === 'stomp') {
+      spawnQuakeCracks(ev);
+      playWorldSound('thud', ev.x, ev.y, focusAgent(), 30, 0.9, 1.1, AUDIO.maxVoices + 1);
+      playWorldSound('rumble', ev.x, ev.y, focusAgent(), 30, 0.5, 1.1, AUDIO.maxVoices, 1.3);
+    } else if (ev.type === 'cementOut') {
+      playWorldSound('wind', ev.x, ev.y, focusAgent(), 16, 0.4, 1.2, AUDIO.maxVoices, 0.8);
+    } else if (ev.type === 'cementBounce') {
+      playWorldSound('thud', ev.x, ev.y, focusAgent(), 16, 0.45, 1.2, AUDIO.maxVoices, 1.8);
+    } else if (ev.type === 'encase') {
+      playWorldSound('gloop', ev.x, ev.y, focusAgent(), 22, 0.7, 1.1, AUDIO.maxVoices + 1, 0.8);
+      playWorldSound('thud', ev.x, ev.y, focusAgent(), 22, 0.7, 1.1, AUDIO.maxVoices + 1, 1.3);
+    } else if (ev.type === 'coffinBreak' || ev.type === 'cementCrumble') {
+      playWorldSound('thud', ev.x, ev.y, focusAgent(), 18, 0.55, 1.2, AUDIO.maxVoices, 2.2);
+    } else if (ev.type === 'sinkhole' || ev.type === 'sunk') {
+      playWorldSound('gloop', ev.x, ev.y, focusAgent(), 26, ev.type === 'sinkhole' ? 0.85 : 0.6, 1.1, AUDIO.maxVoices + 1);
     } else if (ev.type === 'sonar') {
       playWorldSound('sonar', ev.x, ev.y, focusAgent(), 22, 0.4, 1.2, AUDIO.maxVoices);
     } else if (ev.type === 'barrierHit') {
