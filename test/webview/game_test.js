@@ -13,7 +13,7 @@ vm.runInContext(
   'this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
-    ' canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, placeDrop, pickupWeapon, nearestDrop, primaryOf, sidearmOf, equipGun, swapGun, toggleKnife, KNIFE, gunEmpty, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
+    ' ICE, canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, placeDrop, pickupWeapon, nearestDrop, primaryOf, sidearmOf, equipGun, swapGun, toggleKnife, KNIFE, gunEmpty, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
     ' ensureStats, recordKill, rankSquad, killAgent,' +
     ' awardRound, startRoundEconomy,' +
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
@@ -1060,15 +1060,17 @@ test('Névoa: Nevasca = Poço da Viper (50 na entrada, 10/s até 1, volta depois
   assert.ok(z.tiles.size > 30, 'cobre o chão em volta: ' + z.tiles.size);
   tick(round, 2.9); // cresceu
   foe.x = me.x + 2; foe.y = me.y; foe.hp = 100; foe.blizDecay = 0; foe.blizIn = false;
-  // Visão: de fora não vê dentro; dentro, só bem perto — menos a Névoa,
-  // que vê a zona toda e nada fora.
+  // Visão: de fora não vê dentro; dentro, só bem perto — igual para todos,
+  // a Névoa e os aliados também.
   const out = round.agents.find((a) => a.team === foe.team && a !== foe);
   out.x = me.x + 12; out.y = me.y; out.alive = true;
   assert.equal(g.clearSight(world, round, out.x, out.y, foe.x, foe.y), false);
   assert.equal(g.clearSight(world, round, foe.x, foe.y, foe.x - 1, foe.y), true);
   assert.equal(g.clearSight(world, round, foe.x, foe.y, me.x, me.y), false, 'inimigo a 2 m dentro já não vê');
-  assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y, me), true, 'a Névoa vê dentro com clareza');
+  assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y, me), false, 'a Névoa a 2 m também não vê (igual ao inimigo)');
+  assert.equal(g.clearSight(world, round, me.x, me.y, me.x + 0.8, me.y, me), true, 'só bem perto');
   assert.equal(g.clearSight(world, round, me.x, me.y, out.x, out.y, me), false, 'e não vê fora');
+  assert.equal(g.ICE.stormR, 5.15, 'raio +15%');
   // Entrada: -50 na hora; depois 10/s.
   tick(round, 0.05);
   assert.ok(Math.abs(foe.hp - 49.5) < 0.6, 'entrada: ' + foe.hp);

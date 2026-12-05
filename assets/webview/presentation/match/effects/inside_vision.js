@@ -4,8 +4,8 @@
 // ── Visão de dentro da Cortina Gélida e da Nevasca ───────────────────
 // Dentro da Cortina: só se vê o interior dela, o resto da tela fica preto.
 // Dentro da Nevasca: a visão cai para 10% (um círculo pequeno em volta de
-// você), o resto fica azul-gelo — menos para a Névoa, que vê a zona inteira
-// e o resto preto (como a Viper no Poço). Desenhado por cima da cena.
+// você), o resto fica azul-gelo — para todos, a Névoa e os aliados também.
+// Desenhado por cima da cena.
 let visionVec = null;
 function toScreen(x, h, y, rect) {
   visionVec.set(x, h, y).project(camera);
@@ -31,48 +31,6 @@ function syncInsideVision() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.globalCompositeOperation = 'source-over';
   g.clearRect(0, 0, rect.width, rect.height);
-  if (storm && storm.ownerId === me.id) {
-    // A Névoa na própria Nevasca: a zona toda limpa, o resto preto.
-    g.fillStyle = 'rgb(4, 6, 9)';
-    g.fillRect(0, 0, rect.width, rect.height);
-    g.globalCompositeOperation = 'destination-out';
-    g.fillStyle = '#000';
-    g.beginPath();
-    const reach = stormReach(round, storm);
-    const lift = toScreen(0, 1.9, 0, rect);
-    const base = toScreen(0, 0, 0, rect);
-    const ux = lift.x - base.x;
-    const uy = lift.y - base.y;
-    const poly = (pts) => {
-      // Mesma orientação em todos, para o preenchimento juntar tudo.
-      let area = 0;
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i];
-        const q = pts[(i + 1) % pts.length];
-        area += p.x * q.y - q.x * p.y;
-      }
-      const list = area < 0 ? pts.slice().reverse() : pts;
-      g.moveTo(list[0].x, list[0].y);
-      for (let i = 1; i < list.length; i++) g.lineTo(list[i].x, list[i].y);
-      g.closePath();
-    };
-    for (const [k, dist] of storm.tiles) {
-      if (dist > reach) continue;
-      const tx = k % world.width;
-      const ty = Math.floor(k / world.width);
-      const b = [toScreen(tx, 0, ty, rect), toScreen(tx + 1, 0, ty, rect), toScreen(tx + 1, 0, ty + 1, rect), toScreen(tx, 0, ty + 1, rect)];
-      const t = b.map((p) => ({ x: p.x + ux, y: p.y + uy }));
-      poly(b);
-      poly(t);
-      for (let i = 0; i < 4; i++) {
-        const j = (i + 1) % 4;
-        poly([b[i], b[j], t[j], t[i]]);
-      }
-    }
-    g.fill('nonzero');
-    g.globalCompositeOperation = 'source-over';
-    return;
-  }
   // Centro e raio do "buraco" na tela (o que dá para ver).
   const cx = orb ? orb.x : me.x;
   const cy = orb ? orb.y : me.y;

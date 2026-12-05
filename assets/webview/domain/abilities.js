@@ -66,7 +66,8 @@ const ICE = Object.freeze({
   // na hora até 50 de vida (decaimento), depois 10/s, sem nunca morrer disso
   // (fica no mínimo com 1). Ao sair, o decaimento segura 2,5 s e a vida volta
   // aos poucos. A Névoa pode ficar 15 s fora (volta a encher quando entra).
-  stormR: 4.48, stormGrow: 2.8, stormFuel: 15, stormEntry: 50, stormDps: 10, stormFloor: 1,
+  // Nevasca: raio +15% (era 4,48).
+  stormR: 5.15, stormGrow: 2.8, stormFuel: 15, stormEntry: 50, stormDps: 10, stormFloor: 1,
   stormLinger: 2.5, stormRegen: 10, stormSight: 0.1,
 });
 
@@ -246,15 +247,12 @@ function blizzardAt(round, x, y) {
 /**
  * A Nevasca corta a visão entre (x0, y0) e (x1, y1)? De fora não se vê
  * dentro (nem através), de dentro não se vê fora, e dentro a visão vai só
- * a 10% do alcance normal.
+ * a 10% do alcance normal — para todos, a Névoa e os aliados também (justo).
  */
-function blizzardBlocks(round, x0, y0, x1, y1, viewer) {
+function blizzardBlocks(round, x0, y0, x1, y1) {
   if (!round.zones || !round.zones.some((z) => z.kind === 'blizzard')) return false;
   const inA = blizzardAt(round, x0, y0);
   const inB = blizzardAt(round, x1, y1);
-  // A Névoa dentro da própria Nevasca vê a zona inteira com clareza (e nada
-  // fora dela), como a Viper no Poço.
-  if (viewer && inA && inA.ownerId === viewer.id) return inB !== inA;
   if (inA && inB) return Math.hypot(x1 - x0, y1 - y0) > CONFIG.viewRange * ICE.stormSight;
   if (inA || inB) return true;
   const len = Math.hypot(x1 - x0, y1 - y0);

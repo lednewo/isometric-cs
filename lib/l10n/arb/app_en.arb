@@ -1004,7 +1004,7 @@
     "@agentAbilityNevoaC": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityNevoaX": "An ice-blue storm that spreads across the ground from you. No one sees through it; inside, others see only very close, but you see the whole zone (and nothing outside). Enemies inside lose 50 health at once and 10 per second (they never die from it), lose their minimap (yours also goes black while you are inside) and recover the health 2.5 s after leaving. Lasts while you are inside; outside, 15 s. Tap again to dissipate.",
+    "agentAbilityNevoaX": "An ice-blue storm that spreads across the ground from you. No one sees through it; inside, everyone (you and your allies too) sees only very close. Enemies inside lose 50 health at once and 10 per second (they never die from it), lose their minimap (yours also goes black while you are inside) and recover the health 2.5 s after leaving. Lasts while you are inside; outside, 15 s. Tap again to dissipate.",
     "@agentAbilityNevoaX": {
         "description": "Isometric CS agent select text"
     },

@@ -152,7 +152,7 @@ function hearsSound(world, round, listener, ev) {
 
 /** Linha de visão que também é cortada pela fumaça (Cortina Gélida). */
 function clearSight(world, round, x0, y0, x1, y1, viewer) {
-  return lineOfSight(world, x0, y0, x1, y1) && !smokeBlocks(round, x0, y0, x1, y1) && !blizzardBlocks(round, x0, y0, x1, y1, viewer)
+  return lineOfSight(world, x0, y0, x1, y1) && !smokeBlocks(round, x0, y0, x1, y1) && !blizzardBlocks(round, x0, y0, x1, y1)
     && !tunnelBlocks(round, x0, y0, x1, y1);
 }
 
