@@ -270,6 +270,7 @@
     "agentPickTeam": "SEU TIME",
     "agentPickYou": "VOCÊ",
     "agentPickBot": "BOT",
+    "agentPickRotateHint": "ARRASTE PARA GIRAR",
     "agentPickLabel": "AGENTE {number} · {role}",
     "agentRoleAssassin": "ASSASSINO",
     "agentRoleSupport": "SUPORTE",

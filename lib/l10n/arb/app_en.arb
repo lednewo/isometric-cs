@@ -836,6 +836,10 @@
     "@agentPickBot": {
         "description": "Isometric CS agent select text"
     },
+    "agentPickRotateHint": "DRAG TO ROTATE",
+    "@agentPickRotateHint": {
+        "description": "Hint under the 3D agent preview: drag to spin it 360 degrees"
+    },
     "agentPickLabel": "AGENT {number} · {role}",
     "@agentPickLabel": {
         "description": "Isometric CS agent select text",

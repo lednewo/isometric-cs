@@ -32,11 +32,13 @@ class MapChoice extends StatelessWidget {
           style: const TextStyle(
             fontFamily: GameColors.font,
             fontWeight: FontWeight.w700,
-            fontSize: 20,
-            letterSpacing: 4,
+            fontSize: 18,
+            letterSpacing: 3,
             color: GameColors.text,
           ),
         ),
+        const SizedBox(height: 4),
+        Container(width: 28, height: 2, color: GameColors.accent),
         const SizedBox(height: 10),
         Flexible(
           child: Row(
@@ -64,7 +66,7 @@ class MapChoice extends StatelessWidget {
             style: const TextStyle(
               fontSize: 11,
               height: 1.35,
-              color: Color(0xFFB5BDC8),
+              color: GameColors.body,
             ),
           ),
         ),
@@ -101,32 +103,52 @@ class _MapCard extends StatelessWidget {
       key: Key('map-${map.wireName}'),
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
         decoration: BoxDecoration(
           color: GameColors.panel,
-          border: Border.all(
-            color: selected ? GameColors.accent : GameColors.line,
-            width: selected ? 2 : 1,
+          border: Border(
+            top: BorderSide(
+              color: selected ? GameColors.accent : GameColors.line,
+              width: 3,
+            ),
           ),
         ),
-        child: Column(
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            Expanded(
+            AnimatedOpacity(
+              duration: const Duration(milliseconds: 160),
+              opacity: selected ? 1 : 0.6,
               child: Image.asset(
                 'assets/images/maps/map_${map.wireName}.png',
                 fit: BoxFit.cover,
-                width: double.infinity,
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
+            // Nome em cima de uma faixa escura embaixo da miniatura.
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x00000000), Color(0xE60B0D10)],
+                  stops: [0.55, 1],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 10,
+              right: 10,
+              bottom: 8,
               child: Text(
                 map.title.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: GameColors.font,
                   fontWeight: FontWeight.w700,
-                  fontSize: 11,
-                  letterSpacing: 1.6,
+                  fontSize: 14,
+                  letterSpacing: 1.2,
                   color: selected ? GameColors.accent : GameColors.text,
                 ),
               ),

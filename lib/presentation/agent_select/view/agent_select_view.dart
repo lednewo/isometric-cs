@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:isometric_cs/common/styles/app_spacing.dart';
 import 'package:isometric_cs/common/styles/game_colors.dart';
+import 'package:isometric_cs/common/widgets/decoration/iso_grid_backdrop.dart';
 import 'package:isometric_cs/common/widgets/feedback/app_error_state.dart';
 import 'package:isometric_cs/config/inject/app_injector.dart';
 import 'package:isometric_cs/config/routes/app_routes.dart';
@@ -15,7 +16,9 @@ import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/game_mode.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
+import 'package:isometric_cs/presentation/agent_select/content/agent_colors.dart';
 import 'package:isometric_cs/presentation/agent_select/content/agent_select_widgets.dart';
+import 'package:isometric_cs/presentation/agent_select/content/agent_stage.dart';
 import 'package:isometric_cs/presentation/agent_select/content/map_choice.dart';
 import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_cubit.dart';
 import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_state.dart';
@@ -59,7 +62,7 @@ class AgentSelectView extends StatefulWidget {
 }
 
 class _AgentSelectViewState extends State<AgentSelectView> {
-  static const Color _background = Color(0xFF0E1116);
+  static const Color _background = GameColors.stage;
 
   final AgentSelectCubit _cubit = AppInjector.inject.get<AgentSelectCubit>();
   late final WebViewController _web;
@@ -183,6 +186,7 @@ class _AgentSelectViewState extends State<AgentSelectView> {
             return Stack(
               fit: StackFit.expand,
               children: [
+                const IsoGridBackdrop(),
                 SafeArea(
                   minimum: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(
@@ -204,7 +208,24 @@ class _AgentSelectViewState extends State<AgentSelectView> {
                         flex: 9,
                         child: Padding(
                           padding: const EdgeInsets.only(top: 36, bottom: 6),
-                          child: WebViewWidget(controller: _web),
+                          // Palco atrás da WebView (transparente); por cima
+                          // só coisa que ignora o toque, senão o arrastar
+                          // para girar o boneco para de funcionar.
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              AgentStage(kind: state.current),
+                              WebViewWidget(controller: _web),
+                              Align(
+                                alignment: Alignment.bottomCenter,
+                                child: IgnorePointer(
+                                  child: _RotateHint(
+                                    color: state.current.color,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                       SizedBox(
@@ -219,7 +240,7 @@ class _AgentSelectViewState extends State<AgentSelectView> {
                                     for (final kind in AgentProfile.rosterOrder)
                                       Padding(
                                         padding: const EdgeInsets.only(
-                                          bottom: 5,
+                                          bottom: 4,
                                         ),
                                         child: SizedBox(
                                           height: 42,
@@ -243,6 +264,8 @@ class _AgentSelectViewState extends State<AgentSelectView> {
                                       ? l10n.agentPickLock
                                       : l10n.agentPickLocked,
                                   enabled: picking,
+                                  filled: true,
+                                  color: state.current.color,
                                   onTap: _cubit.lock,
                                 ),
                               ],
@@ -291,8 +314,8 @@ class _AgentSelectViewState extends State<AgentSelectView> {
                         child: IconButton(
                           tooltip: l10n.agentSelectBackTooltip,
                           onPressed: () => context.pop(),
-                          color: Colors.white,
-                          icon: const Icon(Icons.arrow_back),
+                          color: GameColors.muted,
+                          icon: const Icon(Icons.arrow_back_ios_new, size: 18),
                         ),
                       ),
                     ),
@@ -326,7 +349,34 @@ class _AgentSelectViewState extends State<AgentSelectView> {
   }
 }
 
-/// Título do modo e cronômetro (só escolhendo, fora da galeria).
+/// "Arraste para girar" com o símbolo de 360°, embaixo da prévia.
+class _RotateHint extends StatelessWidget {
+  const _RotateHint({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(Icons.threesixty, size: 14, color: color.withValues(alpha: 0.8)),
+      const SizedBox(width: 6),
+      Text(
+        context.l10n.agentPickRotateHint,
+        style: const TextStyle(
+          fontFamily: GameColors.font,
+          fontWeight: FontWeight.w600,
+          fontSize: 8.5,
+          letterSpacing: 2,
+          color: GameColors.faint,
+        ),
+      ),
+    ],
+  );
+}
+
+/// Título do modo e cronômetro (só escolhendo, fora da galeria): o número
+/// e uma barra que esvazia; nos últimos 10 s fica laranja.
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.state,
@@ -338,6 +388,14 @@ class _TopBar extends StatelessWidget {
   final bool browseOnly;
   final bool training;
 
+  static const TextStyle _titleStyle = TextStyle(
+    fontFamily: GameColors.font,
+    fontWeight: FontWeight.w600,
+    fontSize: 9,
+    letterSpacing: 2.4,
+    color: GameColors.muted,
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -346,6 +404,7 @@ class _TopBar extends StatelessWidget {
         : (training ? l10n.agentPickModeTraining : l10n.agentPickModeOffline);
     final showTimer = !browseOnly && state.phase == AgentSelectPhase.picking;
     final low = state.secondsLeft <= 10;
+    final timerColor = low ? GameColors.accent : GameColors.text;
     return IgnorePointer(
       child: SafeArea(
         child: Padding(
@@ -356,15 +415,7 @@ class _TopBar extends StatelessWidget {
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontFamily: GameColors.font,
-                          fontSize: 9,
-                          letterSpacing: 2.2,
-                          color: GameColors.muted,
-                        ),
-                      ),
+                      Text(title, style: _titleStyle),
                       Text(
                         '${state.secondsLeft}',
                         key: const Key('timer'),
@@ -372,21 +423,33 @@ class _TopBar extends StatelessWidget {
                           fontFamily: GameColors.font,
                           fontWeight: FontWeight.w700,
                           fontSize: 22,
-                          color: low ? GameColors.accent : GameColors.text,
+                          height: 1.15,
+                          color: timerColor,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 96,
+                        height: 2,
+                        child: Stack(
+                          children: [
+                            const Positioned.fill(
+                              child: ColoredBox(color: GameColors.line),
+                            ),
+                            FractionallySizedBox(
+                              widthFactor:
+                                  (state.secondsLeft / agentPickSeconds).clamp(
+                                    0.0,
+                                    1.0,
+                                  ),
+                              child: ColoredBox(color: timerColor),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   )
                 : (state.phase == AgentSelectPhase.picking
-                      ? Text(
-                          title,
-                          style: const TextStyle(
-                            fontFamily: GameColors.font,
-                            fontSize: 11,
-                            letterSpacing: 2.4,
-                            color: GameColors.muted,
-                          ),
-                        )
+                      ? Text(title, style: _titleStyle.copyWith(fontSize: 10))
                       : const SizedBox.shrink()),
           ),
         ),

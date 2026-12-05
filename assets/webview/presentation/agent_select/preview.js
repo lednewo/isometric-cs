@@ -57,7 +57,8 @@ function initializePreview() {
   previewScene.add(shadow);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.62, 0.66, 40),
-    new THREE.MeshBasicMaterial({ color: 0x3fd0c9, transparent: true, opacity: 0.6, depthWrite: false }),
+    // Neutro: a cor do agente vem do palco do Flutter, atrás da WebView.
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, depthWrite: false }),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.004;

@@ -2,16 +2,20 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:isometric_cs/common/styles/app_spacing.dart';
 import 'package:isometric_cs/common/styles/game_colors.dart';
+import 'package:isometric_cs/common/widgets/decoration/iso_grid_backdrop.dart';
 import 'package:isometric_cs/common/widgets/feedback/app_dialog.dart';
 import 'package:isometric_cs/common/widgets/feedback/app_pressable.dart';
 import 'package:isometric_cs/config/inject/app_injector.dart';
 import 'package:isometric_cs/config/routes/app_routes.dart';
+import 'package:isometric_cs/domain/entities/agent_profile.dart';
 import 'package:isometric_cs/domain/entities/game_mode.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
+import 'package:isometric_cs/presentation/agent_select/content/agent_colors.dart';
 import 'package:isometric_cs/presentation/menu/view_model/menu_cubit.dart';
 import 'package:isometric_cs/presentation/menu/view_model/menu_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -111,7 +115,7 @@ class _MenuViewState extends State<MenuView> {
                         child: wide
                             ? Row(
                                 children: [
-                                  const Expanded(child: _Logo()),
+                                  Expanded(child: _Logo(compact: compact)),
                                   SizedBox(
                                     width: compact
                                         ? AppSpacing.lg
@@ -130,7 +134,7 @@ class _MenuViewState extends State<MenuView> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  const _Logo(),
+                                  _Logo(compact: compact),
                                   const SizedBox(height: AppSpacing.xxl),
                                   options,
                                 ],
@@ -168,7 +172,8 @@ TextStyle _gameText(
   height: 1.1,
 );
 
-/// Faixas diagonais discretas no fundo, como na tela de seleção.
+/// Fundo: a miniatura de um mapa de verdade, bem escura, atrás do título,
+/// e a grade isométrica do jogo sumindo para a esquerda.
 class _Backdrop extends StatelessWidget {
   const _Backdrop();
 
@@ -176,28 +181,31 @@ class _Backdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: Stack(
+        fit: StackFit.expand,
         children: [
-          Positioned(
-            left: -120,
-            right: -120,
-            top: 70,
-            child: Transform.rotate(
-              angle: -0.18,
-              child: Container(
-                height: 120,
-                color: GameColors.accent.withValues(alpha: 0.06),
-              ),
+          ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => const LinearGradient(
+              colors: [Color(0x55000000), Color(0x00000000)],
+              stops: [0.2, 0.75],
+            ).createShader(rect),
+            child: Image.asset(
+              'assets/images/maps/map_porto.png',
+              fit: BoxFit.cover,
+              alignment: Alignment.centerLeft,
+              color: GameColors.background.withValues(alpha: 0.35),
+              colorBlendMode: BlendMode.darken,
             ),
           ),
-          Positioned(
-            left: -120,
-            right: -120,
-            bottom: 40,
-            child: Transform.rotate(
-              angle: -0.18,
-              child: Container(
-                height: 2,
-                color: GameColors.teal.withValues(alpha: 0.25),
+          const IsoGridBackdrop(opacity: 0.045),
+          // Escurece embaixo para o rodapé ler bem.
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x00000000), Color(0xCC0B0D10)],
+                stops: [0.55, 1],
               ),
             ),
           ),
@@ -207,31 +215,65 @@ class _Backdrop extends StatelessWidget {
   }
 }
 
+/// Título, subtítulo e a escalação (os cinco agentes) logo abaixo.
 class _Logo extends StatelessWidget {
-  const _Logo();
+  const _Logo({required this.compact});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final head = compact ? 30.0 : 40.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 56, height: 4, color: GameColors.accent),
-        const SizedBox(height: AppSpacing.md),
+        Text(
+          l10n.menuSubtitle.toUpperCase(),
+          style: _gameText(10, color: GameColors.accent, spacing: 2.6),
+        ),
+        const SizedBox(height: AppSpacing.xs),
         // Encolhe em vez de quebrar a linha (celular deitado estreito).
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
             l10n.menuTitle.toUpperCase(),
-            style: _gameText(44, weight: FontWeight.w700, spacing: 4),
+            style: _gameText(
+              compact ? 46 : 58,
+              weight: FontWeight.w700,
+              spacing: -0.5,
+            ).copyWith(height: 1),
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          l10n.menuSubtitle.toUpperCase(),
-          style: _gameText(13, color: GameColors.muted, spacing: 3),
+        SizedBox(height: compact ? AppSpacing.md : AppSpacing.lg),
+        // Os cinco agentes, cada um com a sua cor embaixo (encolhe em
+        // tela estreita).
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final kind in AgentProfile.rosterOrder)
+                Container(
+                  width: head + 6,
+                  margin: const EdgeInsets.only(right: 3),
+                  decoration: BoxDecoration(
+                    color: kind.color.withValues(alpha: 0.08),
+                    border: Border(
+                      bottom: BorderSide(color: kind.color, width: 2),
+                    ),
+                  ),
+                  child: SvgPicture.asset(
+                    'assets/images/agents/mini_${kind.wireName}.svg',
+                    width: head,
+                    height: head,
+                  ),
+                ),
+            ],
+          ),
         ),
       ],
     );
@@ -263,63 +305,67 @@ class _Options extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final canPlay = state.mode != null;
-    final gap = compact ? AppSpacing.xs + AppSpacing.xxs : AppSpacing.sm;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _Label(l10n.menuModeLabel),
-        SizedBox(height: gap),
-        _ModeCard(
+        Text(
+          l10n.menuModeLabel.toUpperCase(),
+          style: _gameText(10, color: GameColors.faint, spacing: 2.6),
+        ),
+        SizedBox(height: compact ? AppSpacing.xs : AppSpacing.sm),
+        _ModeRow(
           compact: compact,
+          index: '01',
           title: l10n.menuModeOfflineBots,
           description: l10n.menuModeOfflineBotsDescription,
-          icon: Icons.smart_toy_outlined,
           selected: state.mode == GameMode.offlineBots,
           onTap: () => onSelectMode(GameMode.offlineBots),
         ),
-        SizedBox(height: gap),
-        _ModeCard(
+        const SizedBox(height: AppSpacing.xxs),
+        _ModeRow(
           compact: compact,
+          index: '02',
           title: l10n.menuModeTraining,
           description: l10n.menuModeTrainingDescription,
-          icon: Icons.gps_fixed,
           selected: state.mode == GameMode.trainingRange,
           onTap: () => onSelectMode(GameMode.trainingRange),
         ),
-        SizedBox(height: compact ? AppSpacing.md : AppSpacing.xl),
+        SizedBox(height: compact ? AppSpacing.md : AppSpacing.lg),
         _PlayButton(
-          height: compact ? 52 : 64,
+          height: compact ? 50 : 60,
           label: l10n.menuPlayButton,
           enabled: canPlay,
           onTap: onPlay,
         ),
-        SizedBox(height: gap),
         SizedBox(
-          height: 18,
-          child: canPlay
-              ? null
-              : Text(
-                  l10n.menuSelectModeHint,
-                  textAlign: TextAlign.center,
-                  style: _gameText(12, color: GameColors.muted, spacing: 1),
-                ),
+          height: compact ? 20 : 26,
+          child: Center(
+            child: canPlay
+                ? null
+                : Text(
+                    l10n.menuSelectModeHint,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _gameText(10, color: GameColors.faint, spacing: 0.6),
+                  ),
+          ),
         ),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: AppSpacing.xs,
+        Row(
           children: [
-            _LinkButton(
-              compact: compact,
-              icon: Icons.groups_outlined,
-              label: l10n.menuAgentsButton,
-              onPressed: onShowAgents,
+            Expanded(
+              child: _LinkButton(
+                label: l10n.menuAgentsButton,
+                onPressed: onShowAgents,
+              ),
             ),
-            _LinkButton(
-              compact: compact,
-              icon: Icons.help_outline,
-              label: l10n.menuHowToPlay,
-              onPressed: onShowRules,
+            Container(width: 1, height: 14, color: GameColors.line),
+            Expanded(
+              child: _LinkButton(
+                label: l10n.menuHowToPlay,
+                onPressed: onShowRules,
+              ),
             ),
           ],
         ),
@@ -330,62 +376,42 @@ class _Options extends StatelessWidget {
 
 /// Botão de texto discreto do menu (AGENTES, COMO JOGAR).
 class _LinkButton extends StatelessWidget {
-  const _LinkButton({
-    required this.compact,
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
+  const _LinkButton({required this.label, required this.onPressed});
 
-  final bool compact;
-  final IconData icon;
   final String label;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return TextButton.icon(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: GameColors.muted,
-        visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
-      ),
-      icon: Icon(icon, size: 18),
-      label: Text(
-        label.toUpperCase(),
-        style: _gameText(12, color: GameColors.muted),
+    return AppPressable(
+      onTap: onPressed,
+      child: Container(
+        height: 36,
+        alignment: Alignment.center,
+        child: Text(
+          label.toUpperCase(),
+          style: _gameText(11, color: GameColors.muted),
+        ),
       ),
     );
   }
 }
 
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text.toUpperCase(),
-      style: _gameText(12, color: GameColors.muted, spacing: 3),
-    );
-  }
-}
-
-class _ModeCard extends StatelessWidget {
-  const _ModeCard({
+/// Um modo de jogo: número, nome e descrição; o marcado ganha a barra
+/// laranja à esquerda.
+class _ModeRow extends StatelessWidget {
+  const _ModeRow({
     required this.compact,
+    required this.index,
     required this.title,
     required this.description,
-    required this.icon,
     required this.selected,
     required this.onTap,
   });
 
+  final String index;
   final String title;
   final String description;
-  final IconData icon;
   final bool selected;
   final VoidCallback onTap;
   final bool compact;
@@ -398,46 +424,66 @@ class _ModeCard extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          padding: EdgeInsets.all(compact ? AppSpacing.md : AppSpacing.lg),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            compact ? AppSpacing.sm + 1 : AppSpacing.md,
+            AppSpacing.md,
+            compact ? AppSpacing.sm + 1 : AppSpacing.md,
+          ),
           decoration: BoxDecoration(
-            color: selected ? GameColors.accentDark : GameColors.panel,
-            border: Border.all(
-              color: selected ? GameColors.accent : GameColors.line,
-              width: selected ? 2 : 1,
+            color: selected
+                ? Color.alphaBlend(
+                    GameColors.accent.withValues(alpha: 0.10),
+                    GameColors.panel,
+                  )
+                : GameColors.panel.withValues(alpha: 0.75),
+            border: Border(
+              left: BorderSide(
+                color: selected ? GameColors.accent : GameColors.line,
+                width: 3,
+              ),
             ),
           ),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                color: GameColors.background,
-                alignment: Alignment.center,
-                child: Icon(icon, color: GameColors.teal),
+              SizedBox(
+                width: 26,
+                child: Text(
+                  index,
+                  style: _gameText(
+                    12,
+                    weight: FontWeight.w700,
+                    spacing: 0.5,
+                    color: selected ? GameColors.accent : GameColors.faint,
+                  ),
+                ),
               ),
-              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       title,
-                      style: _gameText(18, weight: FontWeight.w700),
+                      style: _gameText(
+                        compact ? 16 : 18,
+                        weight: FontWeight.w700,
+                        spacing: 0.6,
+                        color: selected ? GameColors.text : GameColors.body,
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
+                    const SizedBox(height: 3),
                     Text(
                       description,
-                      style: _gameText(
-                        12,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        height: 1.3,
                         color: GameColors.muted,
-                        spacing: 0.5,
                       ),
                     ),
                   ],
                 ),
               ),
-              if (selected)
-                const Icon(Icons.check_circle, color: GameColors.accent),
             ],
           ),
         ),
@@ -446,6 +492,8 @@ class _ModeCard extends StatelessWidget {
   }
 }
 
+/// JOGAR: bloco laranja com cantos cortados e a seta; sem modo, só o
+/// contorno.
 class _PlayButton extends StatelessWidget {
   const _PlayButton({
     required this.height,
@@ -461,30 +509,41 @@ class _PlayButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = enabled ? GameColors.background : GameColors.faint;
     return AppPressable(
       onTap: enabled ? onTap : null,
       enabled: enabled,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         height: height,
-        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
         decoration: ShapeDecoration(
-          color: enabled ? GameColors.accent : GameColors.panel,
-          shape: const BeveledRectangleBorder(
-            borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(16),
-              bottomRight: Radius.circular(16),
+          color: enabled ? GameColors.accent : Colors.transparent,
+          shape: BeveledRectangleBorder(
+            side: enabled
+                ? BorderSide.none
+                : const BorderSide(color: GameColors.line),
+            borderRadius: const BorderRadius.only(
+              topRight: Radius.circular(14),
+              bottomLeft: Radius.circular(14),
             ),
           ),
         ),
-        child: Text(
-          label.toUpperCase(),
-          style: _gameText(
-            24,
-            weight: FontWeight.w700,
-            spacing: 8,
-            color: enabled ? GameColors.background : GameColors.muted,
-          ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label.toUpperCase(),
+                style: _gameText(
+                  24,
+                  weight: FontWeight.w700,
+                  spacing: 5,
+                  color: fg,
+                ),
+              ),
+            ),
+            Icon(Icons.arrow_forward, color: fg, size: 22),
+          ],
         ),
       ),
     );

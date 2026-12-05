@@ -14,6 +14,13 @@ abstract final class GameColors {
   static const Color text = Color(0xFFEEF1F4);
   static const Color muted = Color(0xFF9AA3AF);
 
+  /// Texto corrido (biografia, descrições) e rótulos apagados.
+  static const Color body = Color(0xFFB5BDC8);
+  static const Color faint = Color(0xFF6E7886);
+
+  /// Fundo um tom acima do [background] (telas de seleção).
+  static const Color stage = Color(0xFF0E1116);
+
   // HUD do round (as mesmas cores da cena).
   static const Color attack = Color(0xFFF0A040);
   static const Color defense = Color(0xFF4AA8FF);
