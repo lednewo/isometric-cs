@@ -8,6 +8,7 @@ function tileOf(p) {
 function setBotGoal(world, a, goal) {
   const b = a.bot;
   if (!goal) { b.goalKey = null; b.path = null; return; }
+  if (world.water) goal = nearestLand(world, goal.x, goal.y); // objetivo na água: a margem
   const gt = tileOf(goal);
   const key = gt.x + ',' + gt.y;
   if (key === b.goalKey && b.path) return;
@@ -100,6 +101,11 @@ function followPath(world, round, a, dt) {
     if (b.pathIdx >= b.path.length) return;
     wp = b.path[b.pathIdx];
     d = Math.hypot(wp.x - a.x, wp.y - a.y);
+  }
+  // Balsa: espera ela encostar, sobe e fica parado até a outra doca.
+  if (botFerryWait(world, a, wp)) {
+    a.angle = rotateToward(a.angle, Math.atan2(wp.y - a.y, wp.x - a.x), CONFIG.botTurnRate * 0.5 * dt);
+    return;
   }
   const step = Math.min(d, CONFIG.botSpeed * (a.speedNow || 1) * dt);
   const flip = a.confusedNow ? -1 : 1;

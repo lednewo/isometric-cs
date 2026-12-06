@@ -10,7 +10,10 @@ enum GameMap {
   canal('canal', 'Canal'),
 
   /// Três bomb sites (A, B e C).
-  refinaria('refinaria', 'Refinaria');
+  refinaria('refinaria', 'Refinaria'),
+
+  /// Rio com balsas no meio (a defesa atravessa de barco) e pontes no riacho.
+  praia('praia', 'Praia');
 
   GameMap(this.wireName, this.title);
 

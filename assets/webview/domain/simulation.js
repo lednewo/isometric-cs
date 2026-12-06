@@ -8,6 +8,7 @@
 function stepRound(world, round, dt, input, rng) {
   if (round.phase === 'ended') return;
   input = input || {};
+  updateFerries(world, round, dt); // balsas andam na compra também
   const player = round.agents.find((a) => a.isPlayer);
   if (round.phase === 'freeze') {
     if (player && player.alive && typeof input.aim === 'number' && Number.isFinite(input.aim)) player.angle = input.aim;

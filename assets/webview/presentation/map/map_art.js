@@ -205,6 +205,91 @@ var MapArt = (function () {
     },
   };
 
+  // Praia: tábuas de madeira (píer, pontes), calçada de pedras portuguesas em
+  // ondas, areia clara com conchas e estrelas-do-mar, e água do mar.
+  PAINT.planks = (p) => (ctx, px, py, x, y) => {
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = rgb(p, (hash(x * 4 + i, y, 50) - 0.5) * 30);
+      ctx.fillRect(px, py + i * 8, PX, 8);
+      ctx.fillStyle = 'rgba(40,24,10,0.55)';
+      ctx.fillRect(px, py + i * 8 + 7, PX, 1);
+      ctx.fillStyle = 'rgba(255,240,210,0.16)';
+      ctx.fillRect(px, py + i * 8, PX, 1);
+      const cut = ((x * 3 + i * 5) % 4) * 8 + 4; // emenda das tábuas
+      ctx.fillStyle = 'rgba(40,24,10,0.5)';
+      ctx.fillRect(px + cut, py + i * 8, 1, 7);
+      ctx.fillStyle = 'rgba(30,20,10,0.6)'; // pregos
+      ctx.fillRect(px + cut + 2, py + i * 8 + 3, 1.5, 1.5);
+      ctx.fillRect(px + cut - 3, py + i * 8 + 3, 1.5, 1.5);
+    }
+  };
+  PAINT.calcada = () => (ctx, px, py, x, y) => { // pedras portuguesas: ondas pretas no branco
+    ctx.fillStyle = '#e9e4d8';
+    ctx.fillRect(px, py, PX, PX);
+    for (let j = 0; j < PX; j += 4) {
+      for (let i = 0; i < PX; i += 4) {
+        const wx = (x * PX + px * 0 + i) / PX;
+        const wave = Math.sin(wx * Math.PI) * 0.32;
+        const v = ((y * PX + j) / PX + wave) % 1;
+        const dark = v > 0.5 && v < 0.82;
+        ctx.fillStyle = dark ? `rgba(30,30,32,${0.85 + hash(x * 8 + i, y * 8 + j, 3) * 0.15})` : `rgba(255,255,250,${0.5 + hash(x * 8 + i, y * 8 + j, 4) * 0.4})`;
+        ctx.fillRect(px + i + 0.5, py + j + 0.5, 3, 3);
+      }
+    }
+  };
+  PAINT.beach = (p) => (ctx, px, py, x, y) => {
+    PAINT.sand(p)(ctx, px, py, x, y);
+    const r = hash(x, y, 51);
+    if (r < 0.06) { // concha
+      const cx = px + 6 + hash(x, y, 52) * (PX - 12);
+      const cy = py + 6 + hash(x, y, 53) * (PX - 12);
+      ctx.fillStyle = 'rgba(255,236,226,0.95)';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 4);
+      ctx.arc(cx, cy + 1, 4, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(200,140,120,0.8)';
+      ctx.lineWidth = 0.8;
+      for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(cx, cy + 4); ctx.lineTo(cx + k * 3, cy - 2.5); ctx.stroke(); }
+    } else if (r < 0.085) { // estrela-do-mar
+      const cx = px + 6 + hash(x, y, 54) * (PX - 12);
+      const cy = py + 6 + hash(x, y, 55) * (PX - 12);
+      ctx.fillStyle = 'rgba(238,120,64,0.95)';
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 + hash(x, y, 56);
+        const rr = k % 2 ? 2 : 5.5;
+        ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else if (r < 0.13) { // pegadas
+      ctx.fillStyle = 'rgba(150,110,64,0.35)';
+      const a = hash(x, y, 57) * Math.PI * 2;
+      for (let k = 0; k < 3; k++) {
+        const fx = px + PX / 2 + Math.cos(a) * (k - 1) * 9 + (k % 2 ? 2 : -2) * Math.sin(a);
+        const fy = py + PX / 2 + Math.sin(a) * (k - 1) * 9 - (k % 2 ? 2 : -2) * Math.cos(a);
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, 2.6, 1.5, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  };
+  PAINT.sea = () => (ctx, px, py, x, y) => {
+    ctx.fillStyle = rgb([24, 118, 142], (hash(x, y, 58) - 0.5) * 10);
+    ctx.fillRect(px, py, PX, PX);
+    ctx.strokeStyle = 'rgba(150,230,240,0.25)';
+    ctx.lineWidth = 1.2;
+    for (let k = 0; k < 2; k++) {
+      const wy = py + 8 + k * 14 + hash(x, y, 59 + k) * 4;
+      ctx.beginPath();
+      ctx.moveTo(px + 2, wy);
+      ctx.quadraticCurveTo(px + PX / 2, wy - 3, px + PX - 2, wy);
+      ctx.stroke();
+    }
+  };
+
   /** Chão de base de um tile (sites, spawns e portais herdam um piso). */
   function floorKind(c) {
     if (c === 'A' || c === 'T') return ',';
@@ -259,12 +344,40 @@ var MapArt = (function () {
     const ctx = c.getContext('2d');
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
+        const ch = world.rows[y][x];
         if (solidAt(x, y)) {
-          ctx.fillStyle = theme.solidFloor;
-          ctx.fillRect(x * PX, y * PX, PX, PX);
+          // Praia: coqueiro, pedra e barco ficam em cima da areia.
+          if (theme.solidUnder && ch !== '#') theme.floor[theme.solidUnder](ctx, x * PX, y * PX, x, y);
+          else {
+            ctx.fillStyle = theme.solidFloor;
+            ctx.fillRect(x * PX, y * PX, PX, PX);
+          }
           continue;
         }
-        theme.floor[floorKind(world.rows[y][x])](ctx, x * PX, y * PX, x, y);
+        const kind = theme.floor[ch] && !'ABTD'.includes(ch) ? ch : (theme.siteFloor && 'ABCTD'.includes(ch) ? theme.siteFloor[ch] || floorKind(ch) : floorKind(ch));
+        theme.floor[kind](ctx, x * PX, y * PX, x, y);
+      }
+    }
+    // Espuma das ondas onde a água encosta na areia ou na madeira.
+    if (world.water && theme.foam) {
+      const wet = (tx, ty) => tx < 0 || ty < 0 || tx >= W || ty >= H || world.rows[ty][tx] === 'w';
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (world.rows[y][x] !== 'w') continue;
+          const px = x * PX;
+          const py = y * PX;
+          ctx.fillStyle = 'rgba(8,60,80,0.35)'; // mais fundo longe da margem
+          if (wet(x - 1, y) && wet(x + 1, y) && wet(x, y - 1) && wet(x, y + 1)) ctx.fillRect(px, py, PX, PX);
+          for (const [ox, oy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+            if (wet(x + ox, y + oy)) continue;
+            ctx.fillStyle = 'rgba(240,252,255,0.85)';
+            for (let k = 0; k < PX; k += 4) {
+              const j = 2 + hash(x * 8 + k, y * 8 + ox * 3 + oy, 77) * 4;
+              if (oy) ctx.fillRect(px + k, oy < 0 ? py : py + PX - j, 4, j);
+              else ctx.fillRect(ox < 0 ? px : px + PX - j, py + k, j, 4);
+            }
+          }
+        }
       }
     }
     // Marcações: vagas na garagem, piso quadriculado no spawn da defesa.
@@ -997,6 +1110,104 @@ var MapArt = (function () {
     };
   }
 
+  /** Praia: areia em volta, mar aberto ao norte com veleiros e boias, farol a noroeste e coqueiros. */
+  function exteriorPraia(kit) {
+    const { T, scene, W, H } = kit;
+    const boxes = [];
+    const cyl = [];
+    // Areia em volta do mapa (embaixo de tudo) e o mar ao norte.
+    const sand = new T.Mesh(new T.PlaneGeometry(260, 260), new T.MeshLambertMaterial({ map: sandTexture(T), color: 0xe9d3a2 }));
+    sand.material.map.repeat.set(40, 40);
+    sand.rotation.x = -Math.PI / 2;
+    sand.position.set(W / 2, -0.03, H / 2 + 100);
+    scene.add(sand);
+    const seaTex = waterTexture(T, '#1d7f98');
+    seaTex.repeat.set(36, 14);
+    const sea = new T.Mesh(new T.PlaneGeometry(260, 100), new T.MeshLambertMaterial({ map: seaTex, color: 0xa8e4ee }));
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.set(W / 2, -0.02, -50);
+    scene.add(sea);
+    // Arrebentação: faixa de espuma ao longo da areia (fora do mapa, ao norte).
+    const foam = new T.Mesh(new T.PlaneGeometry(260, 0.5), new T.MeshBasicMaterial({ color: 0xf4fdff, transparent: true, opacity: 0.8 }));
+    foam.rotation.x = -Math.PI / 2;
+    foam.position.set(W / 2, -0.01, -0.3);
+    scene.add(foam);
+    // Farol listrado a noroeste, com a luz girando.
+    const fx = -6;
+    const fz = -9;
+    for (let i = 0; i < 6; i++) cyl.push({ x: fx, y: 0.5 + i, z: fz, w: 1.6 - i * 0.12, h: 1, d: 1.6 - i * 0.12, color: i % 2 ? 0xf4f4f0 : 0xd9342b });
+    cyl.push({ x: fx, y: 6.3, z: fz, w: 1.1, h: 0.6, d: 1.1, color: 0xfff2b0 });
+    cyl.push({ x: fx, y: 6.75, z: fz, w: 1.3, h: 0.3, d: 1.3, color: 0x2a2d33 });
+    boxes.push({ x: fx, y: -0.2, z: fz, w: 3.2, h: 0.6, d: 3.2, ry: 0.4, color: 0x7d7a72 });
+    const beam = new T.Mesh(new T.ConeGeometry(1.2, 9, 16, 1, true),
+      new T.MeshBasicMaterial({ color: 0xfff4c0, transparent: true, opacity: 0.18, depthWrite: false, side: T.DoubleSide }));
+    beam.geometry.translate(0, -4.5, 0);
+    beam.rotation.z = Math.PI / 2;
+    const beamPivot = new T.Group();
+    beamPivot.position.set(fx, 6.3, fz);
+    beamPivot.add(beam);
+    scene.add(beamPivot);
+    // Coqueiros fora do mapa (oeste e norte, longe da câmera).
+    const palms = [];
+    for (let i = 0; i < 9; i++) palms.push({ x: -3 - hash(i, 1, 150) * 5, z: 2 + i * 3.6 + hash(i, 2, 150) * 1.5, s: 1.1 + hash(i, 3, 150) * 0.5, i: 200 + i });
+    for (let i = 0; i < 5; i++) palms.push({ x: 2 + i * 2.8, z: -1.6 - hash(i, 4, 150), s: 1.0 + hash(i, 5, 150) * 0.4, i: 220 + i });
+    for (let i = 0; i < 5; i++) palms.push({ x: 35 + i * 2.8, z: -1.6 - hash(i, 6, 150), s: 1.0 + hash(i, 7, 150) * 0.4, i: 230 + i });
+    kit.palms.push(...palms);
+    // Guarda-sóis e cangas na areia de fora (oeste).
+    const shades = [];
+    for (let i = 0; i < 6; i++) {
+      const x = -2.2 - hash(i, 8, 150) * 2;
+      const z = 4 + i * 5 + hash(i, 9, 150) * 2;
+      cyl.push({ x, y: 0.7, z, w: 0.05, h: 1.4, d: 0.05, color: 0xeeeeee });
+      shades.push({ x, z, c: [0xe0533c, 0x2f9ed9, 0xf2c14a, 0x3cb371][i % 4] });
+      boxes.push({ x: x - 0.7, y: 0.01, z: z + 0.3, w: 0.6, h: 0.02, d: 1.4, ry: 0.3, color: [0xf2c14a, 0xe86fa5, 0x4ab0d9][i % 3] });
+    }
+    for (const sh of shades) {
+      const m = new T.Mesh(new T.ConeGeometry(0.85, 0.35, 8), new T.MeshLambertMaterial({ color: sh.c, flatShading: true }));
+      m.position.set(sh.x, 1.5, sh.z);
+      scene.add(m);
+    }
+    kit.boxes(boxes);
+    kit.cyl(cyl, 14);
+    // Veleiros e boias no mar.
+    const sails = [];
+    const sailMat = new T.MeshLambertMaterial({ color: 0xfafafa, side: T.DoubleSide });
+    for (let i = 0; i < 4; i++) {
+      const g = new T.Group();
+      const hull = new T.Mesh(new T.BoxGeometry(2.2, 0.35, 0.7), new T.MeshLambertMaterial({ color: [0xffffff, 0x2f6fd6, 0xd9342b, 0xf2c14a][i] }));
+      hull.position.y = 0.05;
+      const mast = new T.Mesh(new T.CylinderGeometry(0.04, 0.04, 2.6, 6), new T.MeshLambertMaterial({ color: 0x8a6a44 }));
+      mast.position.set(0.2, 1.4, 0);
+      const shape = new T.Shape();
+      shape.moveTo(0, 0); shape.lineTo(1.3, 0); shape.lineTo(0, 2.3); shape.closePath();
+      const sail = new T.Mesh(new T.ShapeGeometry(shape), sailMat);
+      sail.position.set(0.25, 0.3, 0);
+      g.add(hull, mast, sail);
+      g.userData = { x0: -12 + i * 18 + hash(i, 1, 151) * 6, z: -7 - hash(i, 2, 151) * 14, sp: 0.15 + hash(i, 3, 151) * 0.15 };
+      scene.add(g);
+      sails.push(g);
+    }
+    const buoys = [];
+    for (let i = 0; i < 6; i++) {
+      const b = new T.Mesh(new T.SphereGeometry(0.22, 10, 8), new T.MeshLambertMaterial({ color: i % 2 ? 0xff6a1f : 0xf2f2f2 }));
+      b.position.set(4 + i * 7.5, 0.05, -3.2 - (i % 3) * 1.4);
+      scene.add(b);
+      buoys.push(b);
+    }
+    return (dt, t) => {
+      seaTex.offset.set((t * 0.01) % 1, (t * 0.03) % 1);
+      foam.material.opacity = 0.55 + 0.3 * Math.sin(t * 1.3);
+      foam.position.z = -0.3 - 0.15 * Math.sin(t * 1.3);
+      beamPivot.rotation.y = t * 0.8;
+      sails.forEach((g, i) => {
+        const u = g.userData;
+        g.position.set(((u.x0 + t * u.sp + 20) % 90) - 20, Math.sin(t * 1.1 + i) * 0.05, u.z);
+        g.rotation.z = Math.sin(t * 0.9 + i) * 0.04;
+      });
+      buoys.forEach((b, i) => { b.position.y = 0.05 + Math.sin(t * 1.6 + i) * 0.06; });
+    };
+  }
+
   /** Tanque de armazenamento: corpo, faixa, teto cônico, escada e mureta de contenção. */
   function storageTank(out, x, z, r, h, band) {
     out.cyl.push({ x, y: h / 2, z, w: r * 2, h, d: r * 2, color: 0xe2ddd0 });
@@ -1372,6 +1583,89 @@ var MapArt = (function () {
   }
 
   // Telhados (emendam de um tile para o outro).
+  // Praia: quiosque de tábuas verticais pintadas, janela com veneziana ou
+  // balcão com toldo listrado; embasamento de pedra.
+  function praiaWall(T, kind) {
+    const { c, ctx } = wallCanvas('#e8e8e8');
+    for (let i = 0; i < 16; i++) {
+      const v = 228 + Math.floor(hash(i, 3, 140) * 24);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(i * 8, 0, 7, FW);
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(i * 8 + 7, 0, 1, FW);
+    }
+    grain(ctx, 141, 500, 0.06);
+    streaks(ctx, 142, 4, 6, 'rgba(60,50,40,0.18)', 60);
+    if (kind === 1) {
+      windowPane(ctx, 34, 30, 60, 34, 2, 1, '#fdfbf4');
+      ctx.fillStyle = '#2f7f9a'; // venezianas
+      ctx.fillRect(16, 27, 16, 40);
+      ctx.fillRect(96, 27, 16, 40);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      for (let y = 30; y < 66; y += 5) { ctx.fillRect(17, y, 14, 1.5); ctx.fillRect(97, y, 14, 1.5); }
+    } else if (kind === 2) {
+      // Balcão do quiosque com toldo listrado.
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = i % 2 ? '#f6f2e6' : '#e0533c';
+        ctx.fillRect(10 + i * 13.5, 16, 13.5, 16);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(10, 32, 108, 4);
+      ctx.fillStyle = '#3a2a1c';
+      ctx.fillRect(16, 38, 96, 34);
+      ctx.fillStyle = '#7a5530'; // balcão
+      ctx.fillRect(12, 72, 104, 8);
+      ctx.fillStyle = '#f2c14a'; // cocos e copos no balcão
+      for (const x of [26, 44, 80, 98]) { ctx.beginPath(); ctx.arc(x, 69, 4, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.fillStyle = '#b9ad98'; // embasamento de pedra
+    ctx.fillRect(0, 112, FW, 16);
+    for (let i = 0; i < 9; i++) {
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.fillRect(i * 15 + (i % 2) * 4, 112, 1.5, 16);
+    }
+    grime(ctx, 'rgba(120,100,70,0.25)', FW);
+    return wallTex(T, c);
+  }
+
+  function praiaRoof(T) { // sapé (palha) em camadas, com amarração
+    const { c, ctx } = wallCanvas('#cfcfcf');
+    for (let row = 0; row < 8; row++) {
+      for (let i = 0; i < 90; i++) {
+        const x = hash(i, row, 143) * FW;
+        const len = 10 + hash(i, row, 144) * 12;
+        const v = 170 + Math.floor(hash(i, row, 145) * 80);
+        ctx.strokeStyle = `rgb(${v},${v},${v})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x, row * 16);
+        ctx.lineTo(x + (hash(i, row, 146) - 0.5) * 4, row * 16 + len);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, row * 16 + 14, FW, 2);
+    }
+    return texture(T, c, true);
+  }
+
+  function roofPraia(c, out) { // aquecedor solar, antena, varal de pranchas, bandeirinhas
+    const { cx, cz, h, r, x, y } = c;
+    if (r < 0.06) {
+      out.boxes.push({ x: cx, y: h + 0.22, z: cz, w: 0.8, h: 0.04, d: 0.6, rx: -0.5, color: 0x23314a });
+      out.cyl.push({ x: cx, y: h + 0.36, z: cz - 0.25, w: 0.18, h: 0.7, d: 0.18, rz: Math.PI / 2, color: 0xd8d8d8 });
+    } else if (r < 0.1) {
+      for (let k = 0; k < 3; k++) { // pranchas de surfe encostadas
+        out.boxes.push({ x: cx - 0.25 + k * 0.25, y: h + 0.4, z: cz, w: 0.16, h: 0.8, d: 0.04, rx: -0.25,
+          color: [0xf2c14a, 0x4ab0d9, 0xe0533c][(x + y + k) % 3] });
+      }
+    } else if (r < 0.13) {
+      out.cyl.push({ x: cx, y: h + 0.6, z: cz, w: 0.05, h: 1.2, d: 0.05, color: 0x8a8f94 });
+      out.boxes.push({ x: cx + 0.2, y: h + 1.05, z: cz, w: 0.4, h: 0.26, d: 0.02, color: [0x2f9e5a, 0xf2c14a, 0x2f6fd6][(x * 7 + y) % 3] });
+    } else if (r < 0.16) {
+      out.cyl.push({ x: cx, y: h + 0.3, z: cz, w: 0.6, h: 0.6, d: 0.6, color: 0x2f7f9a }); // caixa d'água
+    }
+  }
+
   function portoRoof(T) { // manta asfáltica em faixas, com remendos e cascalho
     const { c, ctx } = wallCanvas('#c6c6c6');
     for (let b = 0; b < 4; b++) {
@@ -1541,8 +1835,412 @@ var MapArt = (function () {
     },
   };
 
+  THEMES.praia = {
+    floor: {
+      '.': PAINT.calcada(),
+      ',': PAINT.asphalt([70, 72, 76]),
+      '=': PAINT.planks([150, 108, 66]),
+      '~': PAINT.beach([226, 196, 140]),
+      w: PAINT.sea(),
+    },
+    siteFloor: { A: '~', B: '~', T: '~', D: '=' },
+    solidUnder: '~',
+    foam: true,
+    solidFloor: '#2a2520',
+    siteLetter: 'rgba(255,255,255,0.4)',
+    arrow: 'rgba(255,255,255,0.6)',
+    lampPool: 'rgba(255,220,160,0.16)',
+    lampColor: 0xfff0c8,
+    lampGlow: 0xffd890,
+    buildingColors: [0xf2d6a2, 0x9fd3c7, 0xf4a6a6, 0xa7c7e7, 0xf7e1a0, 0xc9e4ca, 0xf6f2e6],
+    facade: praiaWall,
+    roofTex: praiaRoof,
+    coping: 0xc8a46a,
+    crate: (T) => TEX.crate(T, '#c99a5c', '#8a6034'),
+    barrel: TEX.woodBarrel,
+    barrelColors: [0x2f9ed9, 0xe0533c, 0x3cb371, 0xf2c14a],
+    barrelLid: 0x8a6a44,
+    containerColors: [0x2f9ed9, 0xe0533c, 0xf2c14a],
+    roof: roofPraia,
+    exterior: exteriorPraia,
+    smoke: { color: 0xf2f2f2, opacity: 0.3 },
+    birds: { n: 9, color: 0xf6f6f4, scale: 1.25, h: 4.2, speed: 0.85, gull: true },
+    dust: { n: 120, color: 0xfff6d8, opacity: 0.3 },
+    ambience: {
+      background: 0x16394a, sky: 0xfff6e2, ground: 0x9a8a6a, hemi: 1.7,
+      sun: 0xfff3d6, sunIntensity: 1.55, sunPosition: [-5, 13, 7], fog: [0.04, 0.07, 0.09],
+    },
+  };
+
   function themeFor(world) {
     return (world.map && THEMES[world.map.id]) || THEMES.porto;
+  }
+
+  // ── Praia: gaivota, coqueiros, pedras, barcos e balsas ────────────
+  /** Gaivota: corpo branco, asa cinza de duas partes com ponta preta, bico amarelo. */
+  function gullModel(T, standing) {
+    const white = new T.MeshLambertMaterial({ color: 0xf8f8f6 });
+    const gray = new T.MeshLambertMaterial({ color: 0xa9b2bc });
+    const black = new T.MeshLambertMaterial({ color: 0x1c1f24 });
+    const beakMat = new T.MeshLambertMaterial({ color: 0xf2b233 });
+    const g = new T.Group();
+    const body = new T.Mesh(new T.SphereGeometry(0.1, 10, 8), white);
+    body.scale.set(1, 0.85, 2.1);
+    const head = new T.Mesh(new T.SphereGeometry(0.07, 10, 8), white);
+    head.position.set(0, 0.05, 0.2);
+    const beak = new T.Mesh(new T.ConeGeometry(0.022, 0.1, 6), beakMat);
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 0.04, 0.3);
+    const eyeGeo = new T.SphereGeometry(0.012, 6, 4);
+    const eyeL = new T.Mesh(eyeGeo, black);
+    eyeL.position.set(0.045, 0.07, 0.24);
+    const eyeR = eyeL.clone();
+    eyeR.position.x = -0.045;
+    const tail = new T.Mesh(new T.BoxGeometry(0.12, 0.02, 0.12), white);
+    tail.position.set(0, 0.0, -0.22);
+    g.add(body, head, beak, eyeL, eyeR, tail);
+    const wing = (side) => {
+      const inner = new T.Group();
+      const a = new T.Mesh(new T.BoxGeometry(0.3, 0.015, 0.16), gray);
+      a.position.x = 0.15 * side;
+      inner.add(a);
+      const tip = new T.Group();
+      tip.position.x = 0.3 * side;
+      const b = new T.Mesh(new T.BoxGeometry(0.22, 0.012, 0.12), gray);
+      b.position.set(0.11 * side, 0, -0.02);
+      const c = new T.Mesh(new T.BoxGeometry(0.08, 0.013, 0.1), black);
+      c.position.set(0.24 * side, 0, -0.03);
+      tip.add(b, c);
+      inner.add(tip);
+      inner.userData.tip = tip;
+      inner.position.set(0.05 * side, 0.03, 0.02);
+      return inner;
+    };
+    const l = wing(1);
+    const r = wing(-1);
+    if (standing) {
+      // Parada: asas fechadas junto ao corpo e perninhas laranja.
+      for (const w of [l, r]) { w.rotation.z = w === l ? -1.35 : 1.35; w.scale.setScalar(0.55); w.position.y = 0.02; }
+      const legMat = new T.MeshLambertMaterial({ color: 0xe8924a });
+      for (const sx of [-0.03, 0.03]) {
+        const leg = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.12, 4), legMat);
+        leg.position.set(sx, -0.12, 0);
+        g.add(leg);
+      }
+    }
+    g.add(l, r);
+    return { g, l, r, head };
+  }
+
+  /** Coqueiro: tronco curvo em gomos, cocos e folhas em arco (instanciados). */
+  function palmParts(list, trunks, leaves, nuts) {
+    for (const p of list) {
+      const s = p.s || 1;
+      const lean = (hash(p.i, 1, 152) - 0.5) * 0.6;
+      const dir = hash(p.i, 2, 152) * Math.PI * 2;
+      let x = p.x;
+      let z = p.z;
+      let y = 0;
+      const segs = 6;
+      const segH = 0.42 * s;
+      for (let k = 0; k < segs; k++) {
+        const bend = lean * (k / segs) * (k / segs) * 2.2;
+        const nx = p.x + Math.cos(dir) * bend;
+        const nz = p.z + Math.sin(dir) * bend;
+        trunks.push({ x: (x + nx) / 2, y: y + segH / 2, z: (z + nz) / 2, w: (0.24 - k * 0.018) * s, h: segH * 1.04, d: (0.24 - k * 0.018) * s,
+          rx: Math.sin(dir) * lean * 0.35, rz: -Math.cos(dir) * lean * 0.35, color: k % 2 ? 0x8a6a46 : 0x7a5c3c });
+        x = nx; z = nz; y += segH;
+      }
+      for (let k = 0; k < 3; k++) {
+        const a = k * 2.1 + dir;
+        nuts.push({ x: x + Math.cos(a) * 0.1 * s, y: y - 0.08 * s, z: z + Math.sin(a) * 0.1 * s, w: 0.14 * s, h: 0.14 * s, d: 0.14 * s, color: 0x5a3d22 });
+      }
+      const n = 8;
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + hash(p.i, 3, 152);
+        const len = (0.75 + hash(p.i, 10 + k, 152) * 0.25) * s;
+        const green = [0x3f8f3a, 0x4fa043, 0x5aa84a, 0x3a7d34][k % 4];
+        // Folha em dois pedaços: sobe um pouco e cai em arco.
+        for (let part = 0; part < 2; part++) {
+          const r0 = part ? len * 0.55 : 0;
+          const r1 = part ? len * 1.1 : len * 0.6;
+          const drop = part ? -0.32 * s : 0.06 * s;
+          const cxp = x + Math.cos(a) * (r0 + r1) / 2;
+          const czp = z + Math.sin(a) * (r0 + r1) / 2;
+          leaves.push({ x: cxp, y: y + (part ? -0.08 * s : 0.04 * s), z: czp, w: r1 - r0, h: 0.025, d: (part ? 0.2 : 0.26) * s,
+            ry: -a, rz: part ? -0.55 : 0.12, color: green });
+          void drop;
+        }
+      }
+    }
+  }
+
+  function buildBeach(T, scene, world, kit, charAt, theme) {
+    const W = world.width;
+    const H = world.height;
+    const updaters = [];
+    // Coqueiros ('c') e os de fora do mapa.
+    const palmList = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (charAt(x, y) === 'c') palmList.push({ x: x + 0.5, z: y + 0.5, s: 0.9 + hash(x, y, 153) * 0.3, i: x * 64 + y });
+    palmList.push(...kit.palms);
+    const trunks = [];
+    const leaves = [];
+    const nuts = [];
+    palmParts(palmList, trunks, leaves, nuts);
+    if (trunks.length) {
+      kit.cyl(trunks, 8);
+      const leafMesh = instanced(T, new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial(), leaves);
+      scene.add(leafMesh);
+      scene.add(instanced(T, new T.SphereGeometry(0.5, 8, 6), new T.MeshLambertMaterial(), nuts));
+      // Base de areia/raiz em volta do tronco.
+      kit.boxes(palmList.filter((p) => p.x > 0 && p.x < W && p.z > 0 && p.z < H)
+        .map((p) => ({ x: p.x, y: 0.03, z: p.z, w: 0.5, h: 0.06, d: 0.5, ry: 0.7, color: 0x9a7a4a })));
+      updaters.push((dt, t) => { leafMesh.rotation.y = 0; leafMesh.position.y = Math.sin(t * 1.4) * 0.008; });
+    }
+    // Pedras ('r'): 2–3 blocos irregulares por tile, cinza com musgo.
+    const rocks = [];
+    const moss = [];
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (charAt(x, y) !== 'r') continue;
+        const n = 2 + Math.floor(hash(x, y, 154) * 2);
+        for (let k = 0; k < n; k++) {
+          const sz = 0.45 + hash(x, y, 155 + k) * 0.4;
+          const ox = (hash(x, y, 160 + k) - 0.5) * 0.45;
+          const oz = (hash(x, y, 165 + k) - 0.5) * 0.45;
+          const g = 0x60 + Math.floor(hash(x, y, 170 + k) * 0x30);
+          rocks.push({ x: x + 0.5 + ox, y: sz * 0.42, z: y + 0.5 + oz, w: sz, h: sz * (0.8 + hash(x, y, 175 + k) * 0.5), d: sz,
+            ry: hash(x, y, 180 + k) * 6, rx: hash(x, y, 185 + k) * 0.5, color: (g << 16) | ((g + 6) << 8) | (g + 4) });
+          if (hash(x, y, 190 + k) < 0.4) moss.push({ x: x + 0.5 + ox, y: sz * 0.78, z: y + 0.5 + oz, w: sz * 0.55, h: 0.06, d: sz * 0.5, ry: hash(x, y, 191) * 3, color: 0x5d7a3a });
+        }
+      }
+    }
+    if (rocks.length) {
+      scene.add(instanced(T, new T.DodecahedronGeometry(0.6, 0), new T.MeshLambertMaterial({ flatShading: true }), rocks));
+      kit.boxes(moss);
+    }
+    // Barcos na areia ('b', pares): casco de madeira emborcado de lado, bancos e remo.
+    const boatParts = [];
+    const seen = new Set();
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (charAt(x, y) !== 'b' || seen.has(x + ',' + y)) continue;
+        const alongX = charAt(x + 1, y) === 'b';
+        seen.add(x + ',' + y);
+        seen.add(alongX ? x + 1 + ',' + y : x + ',' + (y + 1));
+        const cx = alongX ? x + 1 : x + 0.5;
+        const cz = alongX ? y + 0.5 : y + 1;
+        const ry = alongX ? 0 : Math.PI / 2;
+        const color = [0x2f6fd6, 0xe0533c, 0x2f9e5a, 0xf2c14a][(x + y) % 4];
+        // Canoa: casco afinando nas pontas (grade u × v), por fora colorido e
+        // por dentro madeira; borda branca em tubo.
+        const NU = 16;
+        const NV = 8;
+        const verts = [];
+        const idx = [];
+        const rad = (u) => 0.42 * Math.max(0.04, 1 - Math.abs(u) ** 2.6);
+        for (let a = 0; a <= NU; a++) {
+          const u = -1 + (2 * a) / NU;
+          for (let k = 0; k <= NV; k++) {
+            const v = Math.PI + (Math.PI * k) / NV;
+            const r = rad(u);
+            verts.push(u * 0.9, 0.42 + Math.sin(v) * r * 0.95 + Math.abs(u) ** 3 * 0.12, Math.cos(v) * r * 0.85);
+          }
+        }
+        for (let a = 0; a < NU; a++) {
+          for (let k = 0; k < NV; k++) {
+            const p0 = a * (NV + 1) + k;
+            const p1 = p0 + NV + 1;
+            idx.push(p0, p1, p0 + 1, p1, p1 + 1, p0 + 1);
+          }
+        }
+        const hullGeo = new T.BufferGeometry();
+        hullGeo.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
+        hullGeo.setIndex(idx);
+        hullGeo.computeVertexNormals();
+        const outside = new T.Mesh(hullGeo, new T.MeshLambertMaterial({ color, side: T.FrontSide }));
+        const inside = new T.Mesh(hullGeo, new T.MeshLambertMaterial({ color: 0xa47c4c, side: T.BackSide }));
+        const g = new T.Group();
+        g.add(outside, inside);
+        for (const sgn of [-1, 1]) {
+          const pts = [];
+          for (let a = 0; a <= NU; a++) {
+            const u = -1 + (2 * a) / NU;
+            pts.push(new T.Vector3(u * 0.9, 0.42 + Math.abs(u) ** 3 * 0.12, sgn * rad(u) * 0.85));
+          }
+          g.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, 0.025, 5, false), new T.MeshLambertMaterial({ color: 0xf6f2e6 })));
+        }
+        for (const sx of [-0.32, 0.3]) {
+          const seat = new T.Mesh(new T.BoxGeometry(0.12, 0.04, 0.66), new T.MeshLambertMaterial({ color: 0x7a5530 }));
+          seat.position.set(sx, 0.34, 0);
+          g.add(seat);
+        }
+        const oar = new T.Mesh(new T.BoxGeometry(1.5, 0.03, 0.08), new T.MeshLambertMaterial({ color: 0xc9a46a }));
+        oar.position.set(0.1, 0.5, 0.3);
+        oar.rotation.y = 0.35;
+        g.add(oar);
+        g.position.set(cx, 0, cz);
+        g.rotation.set(0, ry, alongX ? 0.06 : 0);
+        scene.add(g);
+        boatParts.push(g);
+      }
+    }
+    if (!world.water) return updaters.length ? (dt, t) => { for (const u of updaters) u(dt, t); } : null;
+
+    // Água viva: quadrados transparentes animados por cima de cada tile 'w'.
+    const pos = [];
+    const uv = [];
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (charAt(x, y) !== 'w') continue;
+        const q = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y], [x + 1, y + 1], [x, y + 1]];
+        for (const [qx, qz] of q) { pos.push(qx, 0.012, qz); uv.push(qx / 3, qz / 3); }
+      }
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    const wtex = waterTexture(T, '#2aa0b8');
+    const water = new T.Mesh(geo, new T.MeshLambertMaterial({ map: wtex, transparent: true, opacity: 0.55, depthWrite: false }));
+    water.renderOrder = 1;
+    scene.add(water);
+    updaters.push((dt, t) => wtex.offset.set((t * 0.02) % 1, (t * 0.045) % 1));
+    // Brilhos do sol na água.
+    const glints = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (charAt(x, y) === 'w' && hash(x, y, 195) < 0.35) glints.push({ x: x + hash(x, y, 196), y: 0.03, z: y + hash(x, y, 197), p: hash(x, y, 198) * 6 });
+    if (glints.length) {
+      const g = kit.points(glints, 0xffffff, 6);
+      updaters.push((dt, t) => {
+        const c = g.geometry.attributes.color;
+        glints.forEach((p, i) => { const k = Math.max(0, Math.sin(t * 2.2 + p.p)) ** 6; c.setXYZ(i, k, k, k); });
+        c.needsUpdate = true;
+      });
+    }
+    // Madeira sobre a água: estacas nas quinas que dão para a água e corrimão
+    // de corda nas pontes (só na lateral; as pontas ficam livres).
+    const posts = [];
+    const rails = [];
+    const wet = (x, y) => charAt(x, y) === 'w';
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (charAt(x, y) !== '=' && charAt(x, y) !== 'D') continue;
+        for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          if (!wet(x + ox, y + oy)) continue;
+          const ex = ox ? x + (ox > 0 ? 1 : 0) : x + 0.5;
+          const ez = oy ? y + (oy > 0 ? 1 : 0) : y + 0.5;
+          posts.push({ x: ox ? ex : x + 0.1, y: 0.05, z: oy ? ez : y + 0.1, w: 0.14, h: 0.4, d: 0.14, color: 0x5a3d22 });
+          // Ponte = madeira com água dos dois lados de x (riacho corre em x).
+          const bridge = wet(x - 1, y) || wet(x + 1, y) ? (charAt(x, y - 1) === 'w' || charAt(x, y + 1) === 'w' ? false : true) : false;
+          if (bridge && ox) {
+            rails.push({ x: ex, y: 0.36, z: y + 0.5, w: 0.05, h: 0.05, d: 1, color: 0xd9c08a });
+            posts.push({ x: ex, y: 0.2, z: y + 0.05, w: 0.1, h: 0.4, d: 0.1, color: 0x6a4a2a });
+          }
+        }
+      }
+    }
+    kit.boxes(posts);
+    kit.boxes(rails);
+    // Gaivotas pousadas nas pedras e nas estacas (balançam a cabeça).
+    const perched = [];
+    const spots = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (charAt(x, y) === 'r' && hash(x, y, 199) < 0.12) spots.push({ x: x + 0.5, y: 0.78, z: y + 0.5 });
+    for (const sp of spots.slice(0, 8)) {
+      const m = gullModel(T, true);
+      m.g.position.set(sp.x, sp.y, sp.z);
+      m.g.rotation.y = hash(sp.x, sp.z, 200) * 6;
+      m.g.scale.setScalar(1.3);
+      scene.add(m.g);
+      perched.push(m);
+    }
+    updaters.push((dt, t) => perched.forEach((m, i) => { m.head.rotation.y = Math.sin(t * 0.8 + i * 2) > 0.6 ? 0.6 : 0; }));
+    // Balsas: casco azul com faixa branca, convés de tábuas, guarda-corpo
+    // amarelo nas laterais (as pontas ficam livres para embarcar), pneus e a
+    // cabine do barqueiro pendurada para fora (ao norte/oeste).
+    const ferryMeshes = (world.ferries || []).map((f, i) => {
+      const g = new T.Group();
+      const alongX = f.x0 !== f.x1;
+      const w = f.w - 0.04;
+      const h = f.h - 0.04;
+      const hull = new T.Mesh(new T.BoxGeometry(w, 0.36, h), new T.MeshLambertMaterial({ color: 0x2f6fd6 }));
+      hull.position.y = -0.15;
+      const stripe = new T.Mesh(new T.BoxGeometry(w + 0.02, 0.05, h + 0.02), new T.MeshLambertMaterial({ color: 0xf6f6f6 }));
+      stripe.position.y = -0.02;
+      const deckTex = (() => {
+        const c = canvas(64, 64);
+        const ctx = c.getContext('2d');
+        for (let k = 0; k < 8; k++) {
+          ctx.fillStyle = rgb([156, 112, 70], (hash(k, i, 201) - 0.5) * 30);
+          ctx.fillRect(0, k * 8, 64, 8);
+          ctx.fillStyle = 'rgba(40,24,10,0.6)';
+          ctx.fillRect(0, k * 8 + 7, 64, 1);
+        }
+        const tx = texture(T, c, true);
+        tx.repeat.set(alongX ? w : h, alongX ? h : w);
+        return tx;
+      })();
+      const deck = new T.Mesh(new T.PlaneGeometry(w - 0.1, h - 0.1), new T.MeshLambertMaterial({ map: deckTex }));
+      deck.rotation.x = -Math.PI / 2;
+      if (!alongX) deck.rotation.z = Math.PI / 2;
+      deck.position.y = 0.035;
+      g.add(hull, stripe, deck);
+      // Guarda-corpo e pneus nas laterais compridas (paralelas ao trajeto).
+      const railMat = new T.MeshLambertMaterial({ color: 0xf2c14a });
+      const tireMat = new T.MeshLambertMaterial({ color: 0x1c1f24 });
+      const len = alongX ? w : h;
+      for (const sgn of [-1, 1]) {
+        const off = (alongX ? h : w) / 2 - 0.04;
+        const bar = new T.Mesh(new T.BoxGeometry(alongX ? len : 0.05, 0.05, alongX ? 0.05 : len), railMat);
+        bar.position.set(alongX ? 0 : sgn * off, 0.36, alongX ? sgn * off : 0);
+        g.add(bar);
+        for (let k = 0; k <= 3; k++) {
+          const along = -len / 2 + 0.05 + (k / 3) * (len - 0.1);
+          const post = new T.Mesh(new T.BoxGeometry(0.05, 0.34, 0.05), railMat);
+          post.position.set(alongX ? along : sgn * off, 0.2, alongX ? sgn * off : along);
+          g.add(post);
+          if (k === 1 || k === 2) {
+            const tire = new T.Mesh(new T.TorusGeometry(0.12, 0.05, 6, 12), tireMat);
+            tire.position.set(alongX ? along : sgn * (off + 0.08), -0.08, alongX ? sgn * (off + 0.08) : along);
+            tire.rotation.y = alongX ? 0 : Math.PI / 2;
+            g.add(tire);
+          }
+        }
+      }
+      // Cabine pendurada para fora, do lado norte (trajeto em x) ou oeste (em y).
+      const cab = new T.Group();
+      const cabin = new T.Mesh(new T.BoxGeometry(0.55, 0.7, 0.8), new T.MeshLambertMaterial({ color: 0xf6f6f6 }));
+      cabin.position.y = 0.25;
+      const roof = new T.Mesh(new T.BoxGeometry(0.7, 0.08, 0.95), new T.MeshLambertMaterial({ color: 0x2f6fd6 }));
+      roof.position.y = 0.64;
+      const glass = new T.Mesh(new T.BoxGeometry(0.57, 0.18, 0.6), new T.MeshLambertMaterial({ color: 0x1b2a38 }));
+      glass.position.y = 0.4;
+      const hull2 = new T.Mesh(new T.BoxGeometry(0.62, 0.36, 0.95), new T.MeshLambertMaterial({ color: 0x2f6fd6 }));
+      hull2.position.y = -0.15;
+      const pole = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.6, 5), new T.MeshLambertMaterial({ color: 0xdddddd }));
+      pole.position.set(0, 0.95, 0.3);
+      const flag = new T.Mesh(new T.BoxGeometry(0.01, 0.16, 0.26), new T.MeshLambertMaterial({ color: 0x2f9e5a }));
+      flag.position.set(0, 1.15, 0.45);
+      cab.add(hull2, cabin, glass, roof, pole, flag);
+      if (alongX) { cab.rotation.y = Math.PI / 2; cab.position.set(0, 0, -h / 2 - 0.3); } else cab.position.set(-w / 2 - 0.3, 0, 0);
+      g.add(cab);
+      scene.add(g);
+      return { f, g, flag, i };
+    });
+    if (ferryMeshes.length) {
+      // Esteira de espuma atrás da balsa andando.
+      updaters.push((dt, t) => {
+        const ft = world.ferryT || 0;
+        for (const m of ferryMeshes) {
+          const r = (typeof ferryRect === 'function') ? ferryRect(m.f, ft) : { x: m.f.x0, y: m.f.y0, w: m.f.w, h: m.f.h };
+          m.g.position.set(r.x + r.w / 2, Math.sin(t * 1.3 + m.i) * 0.02, r.y + r.h / 2);
+          m.g.rotation.z = Math.sin(t * 1.1 + m.i * 2) * 0.012;
+          m.g.rotation.x = Math.sin(t * 0.9 + m.i) * 0.012;
+          m.flag.rotation.y = Math.sin(t * 6 + m.i) * 0.3;
+        }
+      });
+    }
+    void boatParts;
+    return (dt, t) => { for (const u of updaters) u(dt, t); };
   }
 
   // ── Montagem ───────────────────────────────────────────────────────
@@ -1596,8 +2294,9 @@ var MapArt = (function () {
       });
     };
     const kit = {
-      T, scene, W, H, points, smoke,
+      T, scene, W, H, points, smoke, world, charAt,
       beacons: [],
+      palms: [], // coqueiros de fora do mapa (o exterior da Praia põe aqui)
       boxes(list, mat) {
         const m = instanced(T, new T.BoxGeometry(1, 1, 1), mat || new T.MeshLambertMaterial(), list);
         if (m) scene.add(m);
@@ -1786,6 +2485,11 @@ var MapArt = (function () {
     const exteriorUpdate = theme.exterior(kit);
     if (exteriorUpdate) updaters.push(exteriorUpdate);
 
+    // Praia: água viva por cima do chão pintado, balsas, pontes, coqueiros,
+    // pedras e barcos na areia (tudo que bloqueia continua vindo da grade).
+    const beach = buildBeach(T, scene, world, kit, charAt, theme);
+    if (beach) updaters.push(beach);
+
     // Ventoinhas (giram), luminárias e antenas (brilho aditivo, sem luzes reais).
     const m4 = new T.Matrix4();
     const q = new T.Quaternion();
@@ -1860,12 +2564,19 @@ var MapArt = (function () {
     const birdMat = new T.MeshLambertMaterial({ color: birds.color });
     const birdList = [];
     for (let i = 0; i < birds.n; i++) {
-      const g = new T.Group();
-      const body = new T.Mesh(new T.BoxGeometry(0.1, 0.08, 0.32), birdMat);
-      const l = new T.Mesh(wingGeo, birdMat);
-      const r = new T.Mesh(wingGeo, birdMat);
-      r.rotation.y = Math.PI;
-      g.add(body, l, r);
+      let g;
+      let l;
+      let r;
+      if (birds.gull) {
+        ({ g, l, r } = gullModel(T, false));
+      } else {
+        g = new T.Group();
+        const body = new T.Mesh(new T.BoxGeometry(0.1, 0.08, 0.32), birdMat);
+        l = new T.Mesh(wingGeo, birdMat);
+        r = new T.Mesh(wingGeo, birdMat);
+        r.rotation.y = Math.PI;
+        g.add(body, l, r);
+      }
       g.scale.setScalar(birds.scale);
       g.userData = {
         cx: 8 + hash(i, 1, 30) * (W - 16), cz: 4 + hash(i, 2, 30) * (H - 8),
@@ -1882,10 +2593,13 @@ var MapArt = (function () {
         u.a += u.sp * dt;
         b.position.set(u.cx + Math.cos(u.a) * u.rad, u.h + Math.sin(t * 0.7 + u.cz) * 0.3, u.cz + Math.sin(u.a) * u.rad);
         b.rotation.y = -u.a + (u.sp > 0 ? 0 : Math.PI);
-        // Urubus planam (asa quase parada); os outros batem asa.
-        const flap = Math.sin(t * 9 * birds.speed + u.cx) * (birds.speed < 1 ? 0.12 : 0.55);
+        // Urubus planam (asa quase parada); os outros batem asa. Gaivota
+        // alterna: bate asa um pouco e plana.
+        let flap = Math.sin(t * 9 * birds.speed + u.cx) * (birds.speed < 1 ? 0.12 : 0.55);
+        if (birds.gull) flap = Math.sin(t * 7 + u.cx) * (Math.sin(t * 0.6 + u.cz) > 0.2 ? 0.6 : 0.06) + 0.08;
         u.l.rotation.z = flap;
         u.r.rotation.z = -flap;
+        if (u.l.userData.tip) { u.l.userData.tip.rotation.z = flap * 0.8; u.r.userData.tip.rotation.z = -flap * 0.8; }
       }
     });
 
