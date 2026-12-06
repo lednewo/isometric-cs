@@ -1011,8 +1011,10 @@ const AgentModels = (() => {
     // Placas e linhas de circuito (o que faz parecer robô).
     const aura = look === 'aura';
     if (!aura) {
-      decal(box(1.4, 22, 41), C.edge, 0, 10, 0, torso);
-      decal(box(33, 1.4, 41), C.edge, 0, 16, 0, torso);
+      // Linhas coladas nas faces retas (sem passar do chanfro do corpo, senão
+      // aparece uma placa verde saindo das costas).
+      decal(box(1.4, 16, 40.6), C.edge, 0, 9, 0, torso);
+      [-1, 1].forEach((k) => decal(box(0.6, 1.4, 24), C.edge, k * 15.95, 11, 0, torso));
     }
     const core = new THREE.Mesh(new THREE.SphereGeometry(5, 10, 8), C.hot);
     core.position.set(0, 12, 0);
