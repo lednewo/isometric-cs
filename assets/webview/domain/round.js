@@ -209,7 +209,7 @@ function applyDamage(round, shooter, target, amount) {
   dmg -= absorbed;
   target.hp -= dmg;
   if (!target.hitBy.includes(shooter.id)) target.hitBy.push(shooter.id);
-  if (target.bot && target.bot.targetId == null) {
+  if (target.bot && target.bot.targetId == null && target.bot.bearId == null) { // brigando com a Ursa Menor: não vira
     target.angle = Math.atan2(shooter.y - target.y, shooter.x - target.x);
     target.bot.think = 0;
   }
@@ -220,11 +220,12 @@ function applyDamage(round, shooter, target, amount) {
 
 /** Morte de um agente. `killerId` null = morto pela explosão da bomba. */
 function killAgent(round, target, killerId) {
-  // Ultimate: cada abate conta um ponto (até 5).
+  // Ultimate: cada abate conta um ponto, e morrer também conta um (até 5).
   if (killerId != null) {
     const killer = round.agents[killerId];
     if (killer && killer.team !== target.team) killer.ult = Math.min(CONFIG.ultKills, killer.ult + 1);
   }
+  if (!target.dummy) target.ult = Math.min(CONFIG.ultKills, (target.ult || 0) + 1);
   target.deathX = target.x;
   target.deathAt = round.elapsed;
   target.deathY = target.y;

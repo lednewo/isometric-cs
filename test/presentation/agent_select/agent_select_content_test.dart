@@ -57,7 +57,7 @@ void main() {
       expect(find.text('NÉVOA'), findsOneWidget);
       expect(find.text('CAMPEÃO 03 · ESPECIALISTA'), findsOneWidget);
       expect(find.text('ASSINATURA · 3 CARGAS'), findsOneWidget);
-      expect(find.text('ULT · 5 ABATES'), findsOneWidget);
+      expect(find.text('ULT · 5 PONTOS'), findsOneWidget);
       expect(find.textContaining('Prepare e toque'), findsOneWidget);
       await tester.tap(find.byKey(const Key('ability-x')));
       await tester.pump();

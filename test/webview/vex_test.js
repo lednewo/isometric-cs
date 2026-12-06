@@ -141,16 +141,16 @@ test('Pássaro Inibidor: voa na mira, o segundo toque explode e tranca as habili
   assert.equal(g.canUseAbility(round, foe, 'q'), true, 'destrancou');
 });
 
-test('Ursa Menor: 800 de vida, 1,15× a velocidade, caça o mais perto e arranha 25/s; morre a tiro e ao Trabuco', () => {
+test('Ursa Menor: 680 de vida, velocidade do jogador, caça o mais perto e arranha 25/s; morre a tiro e ao Trabuco', () => {
   const { round, me, foe } = vexRound();
   foe.x = 26.5; foe.armor = 0; foe.hp = 100; foe.blindUntil = 1e9;
   assert.equal(g.useAbility(world, round, me, 'c', seeded(1)), true);
   const bear = round.devices.find((d) => d.kind === 'bear');
-  assert.equal(bear.hp, 800);
+  assert.equal(bear.hp, 680);
   const x0 = bear.x;
   step(round, 0.5);
   const speed = (bear.x - x0) / 0.5;
-  assert.ok(Math.abs(speed - g.CONFIG.playerSpeed * 1.15) < 0.4, 'velocidade ' + speed.toFixed(2));
+  assert.ok(Math.abs(speed - g.CONFIG.playerSpeed) < 0.4, 'velocidade ' + speed.toFixed(2));
   step(round, 3);
   assert.ok(foe.hp < 100 && foe.hp > 0, 'arranhou: ' + foe.hp.toFixed(1));
   const hp = foe.hp;
@@ -161,7 +161,7 @@ test('Ursa Menor: 800 de vida, 1,15× a velocidade, caça o mais perto e arranha
   const shot = g.traceShot(world, round, foe, Math.atan2(bear.y - foe.y, bear.x - foe.x));
   assert.equal(shot.device, bear);
   assert.ok(Math.abs(bear.until - bear.born - 10) < 1e-9, 'fica 10 s');
-  g.damageDevice(world, round, bear, 799);
+  g.damageDevice(world, round, bear, 679);
   assert.ok(round.devices.includes(bear));
   g.damageDevice(world, round, bear, 1);
   assert.equal(round.devices.includes(bear), false, 'morreu');
@@ -173,7 +173,7 @@ test('Ursa Menor: 800 de vida, 1,15× a velocidade, caça o mais perto e arranha
   round.devices.push({ id: 999, kind: 'turret', team: foe.team, ownerId: foe.id, x: bear2.x + 4, y: bear2.y, hp: 100, cd: 0, angle: Math.PI, facing: Math.PI, born: -5 });
   bear2.x = bear2.x; // parada (sem inimigo vivo para caçar)
   for (let i = 0; i < 40; i++) g.stepRound(world, round, 0.05, {}, () => 0.1);
-  assert.ok(bear2.hp < 800, 'o Trabuco acertou a ursa: ' + bear2.hp);
+  assert.ok(bear2.hp < 680, 'o Trabuco acertou a ursa: ' + bear2.hp);
 });
 
 test('Ursa Maior: colete de 800, 80% de velocidade e cadência, rastro de fogo 15/s, desliga no botão', () => {
@@ -223,4 +223,27 @@ test('Ursa Menor: some sozinha depois de 10 s', () => {
   assert.ok(round.devices.includes(bear), 'ainda em campo aos 9,5 s');
   step(round, 0.7);
   assert.equal(round.devices.includes(bear), false, 'sumiu aos 10 s');
+});
+
+test('bots atiram na Ursa Menor inimiga até ela morrer: colada vem antes do inimigo à vista, mesmo pelas costas', () => {
+  const { round, me, foe } = vexRound();
+  // Um bot inimigo de verdade no lugar do alvo parado, de costas para a ursa, com fuzil.
+  const bot = round.agents.find((a) => a.team === foe.team && a !== foe && a.bot);
+  foe.alive = false;
+  Object.assign(bot, { alive: true, x: foe.x, y: foe.y, weapon: 'tempest', ammo: 30, reserve: 300, hp: 1e6, armor: 0, angle: 0 });
+  bot.bot.think = 0;
+  bot.bot.path = null;
+  const foeX = foe.x;
+  const foeY = foe.y;
+  g.useAbility(world, round, me, 'c', seeded(1));
+  const bear = round.devices.find((d) => d.kind === 'bear');
+  bear.x = foeX - 3; bear.y = foeY; // atrás do bot, a 3 m
+  // O Vex à vista, na frente do bot: mesmo assim a ursa colada vem primeiro.
+  me.x = foeX + 7; me.y = foeY; me.hp = 1e6;
+  let alive = 0;
+  for (let t = 0; t < 9.5 && round.devices.includes(bear); t += 0.05) {
+    g.stepRound(world, round, 0.05, {}, seeded(7));
+    alive += 0.05;
+  }
+  assert.equal(round.devices.includes(bear), false, 'a ursa morreu a tiro antes dos 10 s (durou ' + alive.toFixed(1) + ' s)');
 });

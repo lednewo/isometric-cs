@@ -156,6 +156,22 @@ function updateBot(world, round, a, dt, rng) {
   const target = b.targetId != null && round.phase === 'live' ? round.agents[b.targetId] : null;
   a.wantsAction = false;
   botArm(a);
+  // Ursa Menor inimiga: começou a atirar, atira até ela morrer (segue com a
+  // mira mesmo quando ela sai do campo de visão). Colada (até 6 m), vem antes
+  // do inimigo à vista — é ela que está arranhando.
+  const bear = botBearTarget(world, round, a);
+  if (bear && (!target || !target.alive || Math.hypot(bear.x - a.x, bear.y - a.y) < VEX.bearThreat)) {
+    a.moving = false;
+    const desired = Math.atan2(bear.y - a.y, bear.x - a.x);
+    const dist = Math.hypot(bear.x - a.x, bear.y - a.y);
+    a.angle = rotateToward(a.angle, desired, CONFIG.botTurnRate * 1.4 * dt);
+    const tol = Math.max(0.12, Math.atan2(VEX.bearR * 0.8, Math.max(dist, 0.1)));
+    if (dist <= weaponOf(a).range && Math.abs(angleDiff(a.angle, desired)) < tol) {
+      if (a.beam && a.voltUntil > round.elapsed) fireBeam(world, round, a, dt);
+      else tryFire(world, round, a, rng, CONFIG.botSpread);
+    }
+    return;
+  }
   if (target && target.alive) {
     b.reaction -= dt;
     a.moving = false;
@@ -253,6 +269,33 @@ function botFlyDrone(world, round, a, dv, dt) {
   const dy = dest.y - dv.y;
   const d = Math.hypot(dx, dy);
   steerDrone(world, round, a, dv, d > 1 ? { x: dx / d, y: dy / d } : null, d > 1 ? Math.atan2(dy, dx) : dv.angle + dt, false, dt);
+}
+
+/**
+ * Ursa Menor inimiga que o bot está combatendo: mantém o alvo enquanto ela
+ * viver e houver linha de visão (sem exigir que esteja no campo de visão);
+ * pega uma nova se vir uma no alcance ou se uma chegar perto (6 m).
+ */
+function botBearTarget(world, round, a) {
+  const b = a.bot;
+  const now = round.elapsed;
+  if (round.phase !== 'live' || a.detainedUntil > now || a.blindUntil > now) { b.bearId = null; return null; }
+  const sees = (dv) => clearSight(world, round, a.x, a.y, dv.x, dv.y, a);
+  let cur = b.bearId != null ? round.devices.find((d) => d.id === b.bearId && d.kind === 'bear') : null;
+  if (cur && !sees(cur)) cur = null;
+  if (!cur) {
+    const range = Math.min(weaponOf(a).range, CONFIG.viewRange);
+    let bestD = Infinity;
+    for (const dv of round.devices) {
+      if (dv.kind !== 'bear' || dv.team === a.team) continue;
+      const d = Math.hypot(dv.x - a.x, dv.y - a.y);
+      if (d >= bestD) continue;
+      const near = d < VEX.bearThreat && sees(dv);
+      if (near || (d < range && canSee(world, round, a, dv.x, dv.y, CONFIG.botFov))) { cur = dv; bestD = d; }
+    }
+  }
+  b.bearId = cur ? cur.id : null;
+  return cur;
 }
 
 /** Objeto inimigo à vista para o bot atirar (o mais perto, no alcance da arma). */

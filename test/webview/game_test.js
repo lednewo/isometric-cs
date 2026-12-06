@@ -908,6 +908,21 @@ test('ultimate: carrega com 5 abates e zera depois de usar', () => {
   assert.ok(me.voltUntil > round.elapsed, 'Curto Circuito ligado');
 });
 
+test('ultimate: morrer também conta um ponto (o abate conta para quem matou)', () => {
+  const { round, me } = abilityRound('faisca');
+  const foe = round.agents.find((a) => a.team !== me.team);
+  me.ult = 2; foe.ult = 0;
+  g.applyDamage(round, foe, me, 300);
+  assert.equal(me.alive, false);
+  assert.equal(me.ult, 3, 'morreu: +1');
+  assert.equal(foe.ult, 1, 'matou: +1');
+  // Morte pela bomba (sem quem matou) também conta; nunca passa de 5.
+  const mate = round.agents.find((a) => a.team === me.team && a.alive);
+  mate.ult = 5;
+  g.killAgent(round, mate, null);
+  assert.equal(mate.ult, 5);
+});
+
 test('Faísca: Investida anda 8 m e deixa círculos de choque 50% maiores', () => {
   const { round, me } = abilityRound('faisca');
   me.x = 4.5; me.y = 15.5; me.angle = 0;

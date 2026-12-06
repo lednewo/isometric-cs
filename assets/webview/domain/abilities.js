@@ -82,7 +82,8 @@ const VEX = Object.freeze({
   // Pássaro: mesma velocidade do Relâmpago; explode no segundo toque.
   birdSpeed: 7.2, birdRange: 22, birdLife: 6, inhibitR: 5.2, inhibitTime: 15,
   // Ursa Menor: holograma de urso robô que caça o inimigo mais perto.
-  bearHp: 800, bearDps: 25, bearSpeed: 1.15, bearReach: 1.05, bearR: 0.7, bearTime: 10, // fica 10 s em campo
+  // Ursa Menor: 680 de vida (−15%), na velocidade do jogador; bot atira nela a até 6 m (bearThreat).
+  bearHp: 680, bearDps: 25, bearSpeed: 1, bearThreat: 6, bearReach: 1.05, bearR: 0.7, bearTime: 10, // fica 10 s em campo
   // Ursa Maior: colete de 800, mais lento, e rastro de fogo verde.
   bigArmor: 800, bigSpeed: 0.8, bigFire: 0.8, bigTime: 8, fireDps: 15, fireTime: 3, fireR: 0.9, fireGap: 0.7,
 });
