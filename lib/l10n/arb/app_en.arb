@@ -1080,7 +1080,7 @@
     "@agentAbilityVexX": {
         "description": "Isometric CS agent select text"
     },
-    "agentBioRebites": "A concrete monster with lava running inside: there are no barriers! His body of slabs and rebar is split by cracks that glow like embers and drip lava, and every stomp cracks the ground.",
+    "agentBioRebites": "A concrete monster with lava running inside: there are no barriers! Hulking, with basalt horns and a mouth full of teeth, his body is split by cracks that glow like embers and drip lava; every stomp cracks the ground.",
     "@agentBioRebites": {
         "description": "Isometric CS agent select text"
     },
