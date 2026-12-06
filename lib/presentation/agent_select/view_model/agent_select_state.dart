@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/game_map.dart';
+import 'package:isometric_cs/domain/entities/team_side.dart';
 
 /// Estado da prévia 3D (`assets/webview/preview.html`) na WebView.
 enum AgentSelectWebStatus { loading, ready, failure }
@@ -29,6 +30,7 @@ class AgentSelectState {
     this.phase = AgentSelectPhase.picking,
     this.secondsLeft = agentPickSeconds,
     this.chosenMap,
+    this.chosenSide,
     this.mapConfirmed = false,
     this.lockedAgent,
     this.lockedMap,
@@ -49,6 +51,10 @@ class AgentSelectState {
   /// Mapa marcado na tela de mapas; `null` até escolher.
   final GameMap? chosenMap;
 
+  /// Lado em que a partida começa (ataque ou defesa), escolhido depois do
+  /// mapa; `null` até o jogador escolher.
+  final TeamSide? chosenSide;
+
   /// JOGAR apertado: carregando a partida.
   final bool mapConfirmed;
 
@@ -66,6 +72,7 @@ class AgentSelectState {
     AgentSelectPhase? phase,
     int? secondsLeft,
     GameMap? chosenMap,
+    TeamSide? chosenSide,
     bool? mapConfirmed,
     AgentKind? lockedAgent,
     GameMap? lockedMap,
@@ -76,6 +83,7 @@ class AgentSelectState {
     phase: phase ?? this.phase,
     secondsLeft: secondsLeft ?? this.secondsLeft,
     chosenMap: chosenMap ?? this.chosenMap,
+    chosenSide: chosenSide ?? this.chosenSide,
     mapConfirmed: mapConfirmed ?? this.mapConfirmed,
     lockedAgent: lockedAgent ?? this.lockedAgent,
     lockedMap: lockedMap ?? this.lockedMap,
@@ -90,6 +98,7 @@ class AgentSelectState {
       other.phase == phase &&
       other.secondsLeft == secondsLeft &&
       other.chosenMap == chosenMap &&
+      other.chosenSide == chosenSide &&
       other.mapConfirmed == mapConfirmed &&
       other.lockedAgent == lockedAgent &&
       other.lockedMap == lockedMap;
@@ -102,6 +111,7 @@ class AgentSelectState {
     phase,
     secondsLeft,
     chosenMap,
+    chosenSide,
     mapConfirmed,
     lockedAgent,
     lockedMap,
@@ -111,6 +121,7 @@ class AgentSelectState {
   String toString() =>
       'AgentSelectState(web: ${webStatus.name}, current: ${current.name}, '
       'ability: $abilityIndex, phase: ${phase.name}, left: $secondsLeft, '
-      'map: ${chosenMap?.name}, confirmed: $mapConfirmed, '
+      'map: ${chosenMap?.name}, side: ${chosenSide?.name}, '
+      'confirmed: $mapConfirmed, '
       'locked: ${lockedAgent?.name}, lockedMap: ${lockedMap?.name})';
 }

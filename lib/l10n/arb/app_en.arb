@@ -884,6 +884,18 @@
     "@agentMapLoading": {
         "description": "Isometric CS agent select text"
     },
+    "agentSideAttack": "START ON ATTACK",
+    "@agentSideAttack": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentSideDefense": "START ON DEFENSE",
+    "@agentSideDefense": {
+        "description": "Isometric CS agent select text"
+    },
+    "agentSidePrompt": "PICK A SIDE",
+    "@agentSidePrompt": {
+        "description": "Isometric CS agent select text"
+    },
     "agentMapPorto": "Two bomb sites, A and B, with side routes of dirt and sheet metal.",
     "@agentMapPorto": {
         "description": "Isometric CS agent select text"

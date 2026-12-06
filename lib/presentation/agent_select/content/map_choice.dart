@@ -1,29 +1,43 @@
 import 'package:isometric_cs/common/styles/game_colors.dart';
 import 'package:isometric_cs/domain/entities/game_map.dart';
+import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:isometric_cs/presentation/agent_select/content/agent_select_texts.dart';
 import 'package:isometric_cs/presentation/agent_select/content/agent_select_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Escolha do mapa: três miniaturas, a descrição do marcado e JOGAR.
+/// Escolha do mapa: as miniaturas, a descrição do marcado, o lado em que a
+/// partida começa (aparece depois do mapa) e JOGAR.
 class MapChoice extends StatelessWidget {
   const MapChoice({
     required this.chosen,
+    required this.side,
     required this.confirmed,
     required this.onPick,
+    required this.onPickSide,
     required this.onPlay,
     super.key,
   });
 
   final GameMap? chosen;
+  final TeamSide? side;
   final bool confirmed;
   final ValueChanged<GameMap> onPick;
+  final ValueChanged<TeamSide> onPickSide;
   final VoidCallback onPlay;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final map = chosen;
+    final String playLabel;
+    if (confirmed) {
+      playLabel = l10n.agentMapLoading;
+    } else if (map != null && side == null) {
+      playLabel = l10n.agentSidePrompt;
+    } else {
+      playLabel = l10n.agentMapPlay;
+    }
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -70,11 +84,37 @@ class MapChoice extends StatelessWidget {
             ),
           ),
         ),
+        // Lado do começo: aparece depois de marcar o mapa.
+        Visibility(
+          visible: map != null,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final s in TeamSide.values)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: _SideButton(
+                      side: s,
+                      selected: s == side,
+                      onTap: confirmed || map == null
+                          ? null
+                          : () => onPickSide(s),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
         SizedBox(
           width: 220,
           child: SelectActionButton(
-            label: confirmed ? l10n.agentMapLoading : l10n.agentMapPlay,
-            enabled: map != null && !confirmed,
+            label: playLabel,
+            enabled: map != null && side != null && !confirmed,
             onTap: onPlay,
           ),
         ),
@@ -158,4 +198,58 @@ class _MapCard extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Botão de lado (COMEÇAR NO ATAQUE / NA DEFESA), na cor do lado.
+class _SideButton extends StatelessWidget {
+  const _SideButton({
+    required this.side,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final TeamSide side;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final attack = side == TeamSide.attack;
+    final color = attack ? GameColors.attack : GameColors.defense;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        key: Key('side-${side.wireName}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          width: 190,
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected
+                ? color.withValues(alpha: 0.18)
+                : GameColors.panel,
+            border: Border.all(
+              color: selected ? color : GameColors.line,
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: Text(
+            attack ? l10n.agentSideAttack : l10n.agentSideDefense,
+            style: TextStyle(
+              fontFamily: GameColors.font,
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+              letterSpacing: 1.4,
+              color: selected ? color : GameColors.text,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

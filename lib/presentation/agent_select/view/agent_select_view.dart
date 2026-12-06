@@ -134,12 +134,13 @@ class _AgentSelectViewState extends State<AgentSelectView> {
   void _openMatch(AgentKind agent, GameMap? map) {
     _openingMatch = true;
     final training = widget.mode == GameMode.trainingRange;
+    final side = _cubit.state.chosenSide ?? widget.startingSide;
     // pushReplacement não devolve Future nesta versão do go_router.
     context.pushReplacement(
       Uri(
         path: training ? AppRoutes.training : AppRoutes.match,
         queryParameters: {
-          if (!training) 'side': widget.startingSide.wireName,
+          if (!training) 'side': side.wireName,
           'agent': agent.wireName,
           if (!training && map != null) 'map': map.wireName,
         },
@@ -298,8 +299,10 @@ class _AgentSelectViewState extends State<AgentSelectView> {
                       minimum: const EdgeInsets.all(16),
                       child: MapChoice(
                         chosen: state.chosenMap,
+                        side: state.chosenSide,
                         confirmed: state.mapConfirmed,
                         onPick: _cubit.pickMap,
+                        onPickSide: _cubit.pickSide,
                         onPlay: _cubit.confirmMap,
                       ),
                     ),

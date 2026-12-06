@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/game_mode.dart';
+import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_cubit.dart';
 import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_state.dart';
 
@@ -55,13 +56,23 @@ void main() {
     // JOGAR sem mapa marcado não faz nada.
     cubit.confirmMap();
     expect(cubit.state.mapConfirmed, isFalse);
+    // Lado só depois do mapa.
+    cubit.pickSide(TeamSide.defense);
+    expect(cubit.state.chosenSide, isNull, reason: 'falta o mapa');
     cubit
       ..pickMap(GameMap.canal)
       ..pickMap(GameMap.refinaria)
       ..confirmMap();
+    expect(cubit.state.mapConfirmed, isFalse, reason: 'falta o lado');
+    cubit
+      ..pickSide(TeamSide.defense)
+      ..confirmMap();
     expect(cubit.state.mapConfirmed, isTrue);
-    cubit.pickMap(GameMap.porto);
+    cubit
+      ..pickMap(GameMap.porto)
+      ..pickSide(TeamSide.attack);
     expect(cubit.state.chosenMap, GameMap.refinaria, reason: 'já confirmado');
+    expect(cubit.state.chosenSide, TeamSide.defense);
     await Future<void>.delayed(AgentSelectCubit.playDelay);
     expect(cubit.state.lockedAgent, AgentKind.arpao);
     expect(cubit.state.lockedMap, GameMap.refinaria);

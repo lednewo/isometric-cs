@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/game_mode.dart';
+import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_state.dart';
 
 /// Seleção de agentes: escolha, cronômetro de 30 s, travar, time e mapa.
@@ -96,12 +97,23 @@ class AgentSelectCubit extends Cubit<AgentSelectState> {
     emit(state.copyWith(chosenMap: map));
   }
 
-  /// JOGAR: abre a partida com o mapa marcado.
+  /// Marca o lado do começo (depois do mapa, antes de JOGAR).
+  void pickSide(TeamSide side) {
+    if (state.phase != AgentSelectPhase.choosingMap ||
+        state.mapConfirmed ||
+        state.chosenMap == null) {
+      return;
+    }
+    emit(state.copyWith(chosenSide: side));
+  }
+
+  /// JOGAR: abre a partida com o mapa e o lado marcados.
   void confirmMap() {
     final map = state.chosenMap;
     if (state.phase != AgentSelectPhase.choosingMap ||
         state.mapConfirmed ||
-        map == null) {
+        map == null ||
+        state.chosenSide == null) {
       return;
     }
     emit(state.copyWith(mapConfirmed: true));

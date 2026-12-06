@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:isometric_cs/domain/entities/agent_kind.dart';
 import 'package:isometric_cs/domain/entities/agent_profile.dart';
 import 'package:isometric_cs/domain/entities/game_map.dart';
+import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:isometric_cs/presentation/agent_select/content/agent_select_texts.dart';
 import 'package:isometric_cs/presentation/agent_select/content/agent_select_widgets.dart';
@@ -118,17 +119,22 @@ void main() {
     expect(find.byKey(const Key('team-me')), findsOneWidget);
   });
 
-  testWidgets('mapas: marcar, ver a descrição e JOGAR', (tester) async {
+  testWidgets('mapas: marcar, ver a descrição, escolher o lado e JOGAR', (
+    tester,
+  ) async {
     await size(tester, const Size(640, 360));
     GameMap? chosen;
+    TeamSide? side;
     var played = 0;
     await tester.pumpWidget(
       host(
         StatefulBuilder(
           builder: (context, set) => MapChoice(
             chosen: chosen,
+            side: side,
             confirmed: false,
             onPick: (m) => set(() => chosen = m),
+            onPickSide: (s) => set(() => side = s),
             onPlay: () => played++,
           ),
         ),
@@ -142,6 +148,15 @@ void main() {
     await tester.pump();
     expect(chosen, GameMap.canal);
     expect(find.textContaining('portal'), findsOneWidget);
+    // Depois do mapa: escolher o lado do começo (sem lado não joga).
+    expect(find.text('ESCOLHA O LADO'), findsOneWidget);
+    await tester.tap(find.text('ESCOLHA O LADO'), warnIfMissed: false);
+    expect(played, 0, reason: 'sem lado não joga');
+    await tester.tap(find.byKey(const Key('side-defense')));
+    await tester.pump();
+    expect(side, TeamSide.defense);
+    expect(find.text('COMEÇAR NA DEFESA'), findsOneWidget);
+    expect(find.text('COMEÇAR NO ATAQUE'), findsOneWidget);
     await tester.tap(find.text('JOGAR'));
     expect(played, 1);
     expect(tester.takeException(), isNull);
