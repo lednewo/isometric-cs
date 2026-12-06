@@ -1095,11 +1095,11 @@ const AgentModels = (() => {
     return root;
   }
 
-  // ── Rebites (Especialista, engenheiro civil) ─────────────────────
-  // Capacete de obra amarelo estilizado (crista e aba), protetor auricular
-  // vermelho sobre o capacete, óculos de EPI azulados, colete laranja com
-  // faixas refletivas, cinto de ferramentas, braços fortes e botas de
-  // trabalho robustas (a pisada do Martelete racha o chão).
+  // ── Rebites (Especialista, engenheira civil) ────────────────────
+  // Capacete de obra amarelo (crista e aba) com os óculos de EPI levantados,
+  // cabelo longo e cacheado descendo pelas costas, regata ajustada e colete
+  // laranja aberto com faixas refletivas, cinto de ferramentas, brincos de
+  // argola e botas de trabalho robustas (a pisada do Martelete racha o chão).
   function rebites() {
     const C = {
       shirt: toon(0x3d5a73), vest: toon(0xf26a21), stripe: glow(0xe8f0f4), pants: toon(0x5b5040), pants2: toon(0x463e32),
@@ -1130,18 +1130,18 @@ const AgentModels = (() => {
     });
 
     const torso = pivot(body, 0, 30, 0);
-    solid(chamferBox(33, 26, 22), C.shirt, 0, 13, 0, [33, 26, 22], torso);
-    // Colete laranja com faixas refletivas.
-    solid(chamferBox(34, 20, 23), C.vest, 0, 15, 0, [34, 20, 23], torso);
-    decal(box(34.6, 2.2, 23.6), C.stripe, 0, 10, 0, torso);
-    decal(box(34.6, 2.2, 23.6), C.stripe, 0, 17, 0, torso);
-    decal(box(2.2, 12, 1), C.stripe, -9, 20, 11.8, torso);
-    decal(box(2.2, 12, 1), C.stripe, 9, 20, 11.8, torso);
-    // Bolso com caneta e trena na frente.
-    solid(box(7, 6, 2), C.vest, -8, 22, 12, [7, 6, 2], torso);
-    decal(box(1.2, 4, 1), C.gear, -6.5, 25.5, 12.6, torso);
+    // Regata ajustada (cintura fina, ombros estreitos) e colete laranja aberto.
+    solid(chamferBox(24, 9, 18), C.shirt, 0, 4.5, 0, [24, 9, 18], torso);
+    solid(chamferBox(28, 17, 20, 0.2), C.shirt, 0, 17, 0, [28, 17, 20], torso);
+    [-1, 1].forEach((k) => {
+      solid(chamferBox(8, 22, 21), C.vest, k * 11, 14, 0, [8, 22, 21], torso);
+      decal(box(8.6, 2, 21.6), C.stripe, k * 11, 9, 0, torso);
+      decal(box(8.6, 2, 21.6), C.stripe, k * 11, 15, 0, torso);
+      decal(box(2, 10, 1), C.stripe, k * 10, 21, 10.8, torso);
+    });
+    decal(box(3, 4, 1), toon(0xf4f4f0), 11, 19, 10.9, torso); // crachá
     // Cinto de ferramentas: martelo e trena.
-    solid(box(35, 5, 24), C.belt, 0, 2, 0, [35, 5, 24], torso);
+    solid(box(30, 5, 22), C.belt, 0, 1, 0, [30, 5, 22], torso);
     solid(box(6, 7, 4), C.belt, -12, -1, 11, [6, 7, 4], torso);
     solid(box(1.6, 10, 1.6), C.gear, -12, -3, 13.5, [1.6, 10, 1.6], torso);
     solid(box(6, 2.4, 2.4), C.steel, -12, 2, 13.5, [6, 2.4, 2.4], torso);
@@ -1153,14 +1153,14 @@ const AgentModels = (() => {
     pack.visible = false;
 
     function sleeve(side) {
-      const a = pivot(torso, side * 19.5, 22, 0);
+      const a = pivot(torso, side * 17.5, 22, 0);
       a.rotation.z = -side * 0.1;
-      // Braço forte: manga arregaçada, bíceps e antebraço grossos, luva.
-      solid(chamferBox(12, 8, 12), C.shirt, 0, -3.5, 0, [12, 8, 12], a);
-      solid(chamferBox(12.5, 9, 12.5, 0.25), C.skin, 0, -11, 0, [12.5, 9, 12.5], a);
-      solid(chamferBox(11.5, 9, 11.5, 0.25), C.skin, 0, -19, 0.3, [11.5, 9, 11.5], a);
-      decal(box(12, 1.6, 12), C.orange, 0, -23.4, 0.3, a); // munhequeira
-      solid(chamferBox(10.5, 7, 10.5), C.glove, 0, -26.5, 0.5, [10.5, 7, 10.5], a);
+      // Braço definido (regata): ombro, braço e antebraço de pele, munhequeira e luva.
+      solid(chamferBox(10, 8, 10, 0.25), C.skin, 0, -3.5, 0, [10, 8, 10], a);
+      solid(chamferBox(9.5, 9, 9.5, 0.25), C.skin, 0, -11, 0, [9.5, 9.5, 9.5], a);
+      solid(chamferBox(9, 9, 9, 0.25), C.skin, 0, -19, 0.3, [9, 9, 9], a);
+      decal(box(9.6, 1.6, 9.6), C.orange, 0, -23.4, 0.3, a); // munhequeira
+      solid(chamferBox(8.5, 7, 8.5), C.glove, 0, -26.5, 0.5, [8.5, 7, 8.5], a);
       return a;
     }
     const gunArm = sleeve(-1);
@@ -1169,14 +1169,34 @@ const AgentModels = (() => {
     gunArm.rotation.x = -1.35;
     const freeArm = sleeve(1);
 
-    // Cabeça: barba curta, óculos de EPI e o capacete com abafador.
+    // Cabeça: rosto, lábios, óculos de EPI levantados e cabelo longo cacheado.
     const head = pivot(torso, 0, 30, 0);
-    solid(chamferBox(25, 24, 23), C.skin, 0, 12, 1, [25, 24, 23], head);
-    solid(chamferBox(25.5, 8, 23.5), C.beard, 0, 3.5, 1.2, [25.5, 8, 23.5], head);
-    decal(box(10, 2, 1), toon(0x8a5a3c), 0, 7.5, 12.9, head);
-    // Óculos de EPI: lente única azulada com armação.
-    solid(box(27, 7.5, 3), C.lensRim, 0, 15, 12, [27, 7.5, 3], head);
-    decal(box(24, 5, 1.2), C.lens, 0, 15, 13.8, head);
+    solid(chamferBox(22, 23, 21, 0.25), C.skin, 0, 12, 1, [22, 23, 21], head);
+    decal(box(7, 1.8, 1), toon(0xb4524a), 0, 5.5, 11.8, head); // lábios
+    [-1, 1].forEach((k) => decal(box(4, 2.6, 1), toon(0x2a1a10), k * 5, 13, 11.8, head)); // olhos
+    // Cabelo: volume atrás da cabeça descendo até o meio das costas, em cachos.
+    const hairMat = toon(0x3b2316);
+    const hairL = toon(0x5a3420);
+    const curlGeo = new THREE.SphereGeometry(1, 8, 6);
+    const curl = (x, y, z, r, m = hairMat) => {
+      const c = new THREE.Mesh(curlGeo, m);
+      c.position.set(x, y, z);
+      c.scale.setScalar(r);
+      head.add(c);
+    };
+    for (let row = 0; row < 6; row++) {
+      for (let k = -2; k <= 2; k++) {
+        const y = 20 - row * 6.2;
+        const spread = 9 + row * 1.6;
+        curl(k * spread * 0.55, y, -10.5 - row * 0.6, 5.2 - row * 0.25, (row + k) % 2 ? hairMat : hairL);
+      }
+    }
+    [-1, 1].forEach((k) => {
+      for (let row = 0; row < 5; row++) curl(k * (12 + row * 0.6), 18 - row * 6, -2 + row * 0.8, 4.6 - row * 0.3, row % 2 ? hairL : hairMat);
+    });
+    // Óculos de EPI levantados na frente do capacete.
+    solid(box(22, 5, 3), C.lensRim, 0, 25.5, 11.5, [22, 5, 3], head);
+    decal(box(19, 3.2, 1.2), C.lens, 0, 25.5, 13.2, head);
     // Capacete: casco arredondado, crista no meio e aba larga.
     const helmet = pivot(head, 0, 20, 0);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(16.5, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), C.helmet);
@@ -1188,19 +1208,12 @@ const AgentModels = (() => {
     brim.position.set(0, 0.6, 2);
     helmet.add(brim);
     decal(box(9, 4, 1), C.orange, 0, 6, 17.6, helmet); // emblema
-    // Protetor auricular: arco por cima do capacete e as conchas vermelhas.
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(16, 1.4, 6, 18, Math.PI), C.band);
-    arc.position.y = -6;
-    helmet.add(arc);
+    // Brincos de argola.
     [-1, 1].forEach((k) => {
-      const cup = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 4.5, 12), C.muff);
-      cup.rotation.z = Math.PI / 2;
-      cup.position.set(k * 14.5, 13, 0);
-      head.add(cup);
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 1, 10), C.band);
-      pad.rotation.z = Math.PI / 2;
-      pad.position.set(k * 17, 13, 0);
-      head.add(pad);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.5, 5, 12), toon(0xe8c15a));
+      ring.position.set(k * 11.6, 6, 1);
+      ring.rotation.y = Math.PI / 2;
+      head.add(ring);
     });
 
     let phase = 0;
