@@ -18,8 +18,8 @@ function resetMinimap() {
 
 /**
  * O mapa inteiro visto de cima, uma letra por tile: `#` parede e `x` caixa
- * (só a casca; o miolo é ` `, vazio), `s` bomb site, `p` zona roxa, `d` terra,
- * `w` água e `.` chão.
+ * (só a casca; o miolo é ` `, vazio), `s` bomb site, `p` zona roxa, `d` terra
+ * e `.` chão.
  */
 function minimapRows() {
   const solid = (x, y) => isSolidTile(world, x, y);
@@ -38,7 +38,7 @@ function minimapRows() {
         }
         line += !edge ? ' ' : ch === '#' ? '#' : 'x';
       } else {
-        line += SITE_TILES.includes(ch) ? 's' : ch === 'P' ? 'p' : ch === '~' ? 'd' : ch === 'w' ? 'w' : '.';
+        line += SITE_TILES.includes(ch) ? 's' : ch === 'P' ? 'p' : ch === '~' ? 'd' : '.';
       }
     }
     rows.push(line);

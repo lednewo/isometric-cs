@@ -13,7 +13,7 @@ vm.runInContext(
   'this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
-    ' ICE, canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, placeDrop, pickupWeapon, nearestDrop, primaryOf, sidearmOf, equipGun, swapGun, toggleKnife, KNIFE, gunEmpty, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES, WATER_TILES, isDeepWater, isWaterTile, ferryRect, ferryAt, updateFerries,' +
+    ' ICE, canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, placeDrop, pickupWeapon, nearestDrop, primaryOf, sidearmOf, equipGun, swapGun, toggleKnife, KNIFE, gunEmpty, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
     ' ensureStats, recordKill, rankSquad, killAgent,' +
     ' awardRound, startRoundEconomy,' +
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
@@ -1439,13 +1439,13 @@ test('Estande de Treino: bonecos parados, dano mostrado, voltam depois de cair; 
 
 // ── Mapas: Porto (meio), Canal (sem meio, portal), Refinaria (3 sites) ──
 
-for (const id of ['porto', 'canal', 'refinaria', 'praia']) {
+for (const id of ['porto', 'canal', 'refinaria']) {
   test(`mapa ${id}: grade válida, tudo alcançável, papéis e campo de força no chão`, () => {
     const def = g.MAPS[id];
     const w = g.createWorld(def.rows(), def);
     assert.equal(w.width, g.MAP_W);
     assert.equal(w.height, g.MAP_H);
-    for (const row of w.rows) for (const c of row) assert.ok(g.SOLID_TILES.includes(c) || g.FLOOR_TILES.includes(c) || g.WATER_TILES.includes(c), `tile '${c}'`);
+    for (const row of w.rows) for (const c of row) assert.ok(g.SOLID_TILES.includes(c) || g.FLOOR_TILES.includes(c), `tile '${c}'`);
     assert.ok(w.spawns.attack.length >= 6 && w.spawns.defense.length >= 5);
     for (const site of w.siteNames) assert.ok(w.sites[site].length > 10, site);
     // Todo chão alcançável a partir do ataque, sem portal.
@@ -1458,12 +1458,11 @@ for (const id of ['porto', 'canal', 'refinaria', 'praia']) {
         const nx = x + dx;
         const ny = y + dy;
         const k = ny * w.width + nx;
-        // Água funda (fora do caminho das balsas) não se anda.
-        if (!g.isSolidTile(w, nx, ny) && !g.isDeepWater(w, nx, ny) && !seen.has(k)) { seen.add(k); queue.push({ x: nx, y: ny }); }
+        if (!g.isSolidTile(w, nx, ny) && !seen.has(k)) { seen.add(k); queue.push({ x: nx, y: ny }); }
       }
     }
     for (let y = 0; y < w.height; y++) {
-      for (let x = 0; x < w.width; x++) if (!g.isSolidTile(w, x, y) && !g.isDeepWater(w, x, y)) assert.ok(seen.has(y * w.width + x), `${id}: ${x},${y} isolado`);
+      for (let x = 0; x < w.width; x++) if (!g.isSolidTile(w, x, y)) assert.ok(seen.has(y * w.width + x), `${id}: ${x},${y} isolado`);
     }
     for (const site of w.siteNames) {
       const t = w.sites[site][0];
@@ -1480,7 +1479,7 @@ for (const id of ['porto', 'canal', 'refinaria', 'praia']) {
     // defesa não chega ao do ataque.
     w.barrierOn = true;
     const d = w.spawns.defense[0];
-    const blocked = (tx, ty) => g.isSolidTile(w, tx, ty) || g.isDeepWater(w, tx, ty) || w.barrier[ty * w.width + tx] === 1;
+    const blocked = (tx, ty) => g.isSolidTile(w, tx, ty) || w.barrier[ty * w.width + tx] === 1;
     const reach = new Set([d.y * w.width + d.x]);
     const q2 = [d];
     while (q2.length) {

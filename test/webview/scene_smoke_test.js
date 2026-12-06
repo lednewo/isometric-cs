@@ -373,13 +373,13 @@ test('arte do mapa monta e anima sem erro', () => {
 
 test('cada mapa tem o seu tema (céu, luz e enfeites) e o Estande volta ao padrão', () => {
   const s = loadScene();
-  assert.equal(s.run('[...MapArt.themes].sort().join()'), 'canal,porto,praia,refinaria');
+  assert.equal(s.run('[...MapArt.themes].sort().join()'), 'canal,porto,refinaria');
   const look = () => s.run(`({
     bg: scene.background.getHex(), sun: sunLight.color.getHex(), sky: hemiLight.color.getHex(),
     fog: fog.mesh.material.uniforms.uColor.value.getHex(), parts: mapGroup.children.length,
   })`);
   const seen = {};
-  ['porto', 'canal', 'refinaria', 'praia'].forEach((map, i) => {
+  ['porto', 'canal', 'refinaria'].forEach((map, i) => {
     s.App.startRound({ roundId: 20 + i, playerSide: 'attack', matchRound: 1, map });
     assert.equal(s.run('world.map.id'), map);
     // Anima bastante: fumaça, chama, patos, barcos e pássaros dão a volta.
@@ -390,8 +390,8 @@ test('cada mapa tem o seu tema (céu, luz e enfeites) e o Estande volta ao padr�
   });
   const bgs = new Set(Object.values(seen).map((v) => v.bg));
   const suns = new Set(Object.values(seen).map((v) => v.sun));
-  assert.equal(bgs.size, 4, 'cada mapa com o seu céu');
-  assert.equal(suns.size, 4, 'cada mapa com a sua luz');
+  assert.equal(bgs.size, 3, 'cada mapa com o seu céu');
+  assert.equal(suns.size, 3, 'cada mapa com a sua luz');
   // Depois da Refinaria, o Estande usa o céu e a luz padrão (os do Porto).
   s.App.startTraining({ playerAgent: 'faisca' });
   s.pump(20);
@@ -998,13 +998,13 @@ test('mapa sorteado na partida nova e mantido até o fim dela', () => {
   assert.equal(s.run('world.map.id'), 'refinaria');
   assert.deepEqual(lastHud(s).objective, { kind: 'defense', sites: ['A', 'B', 'C'] });
   assert.deepEqual(hudEvents(s, 'banner').pop(), { kind: 'banner', banner: 'map', map: 'refinaria', ms: 2200 });
-  // Sorteio: partidas novas sem mapa pedido caem nos quatro.
+  // Sorteio: partidas novas sem mapa pedido caem nos três.
   const seen = new Set();
   for (let i = 0; i < 40; i++) {
     s.App.startRound({ roundId: 10 + i, playerSide: 'attack', matchRound: 1, map: 'inexistente' });
     seen.add(s.run('world.map.id'));
   }
-  assert.deepEqual([...seen].sort(), ['canal', 'porto', 'praia', 'refinaria']);
+  assert.deepEqual([...seen].sort(), ['canal', 'porto', 'refinaria']);
   s.pump(200);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

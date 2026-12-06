@@ -286,7 +286,6 @@
     "agentMapPorto": "Dois bomb sites, A e B, com rotas laterais de terra e de chapa.",
     "agentMapCanal": "Um portal leva o ataque de um lado para o outro do canal.",
     "agentMapRefinaria": "Três bomb sites: A, B e C. A defesa se divide mais.",
-    "agentMapPraia": "Um rio separa os bombs: a defesa atravessa de balsa e o ataque cruza o riacho pelas pontes.",
     "agentTagSignature": "ASSINATURA",
     "agentTagSignatureCooldown": "ASSINATURA · {seconds} s",
     "agentTagSignatureCharges": "ASSINATURA · {count} CARGAS",

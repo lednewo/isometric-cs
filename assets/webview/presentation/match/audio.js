@@ -578,11 +578,7 @@ function playWorldSound(name, x, y, listener, range, volume, falloff = 1.6, maxV
 function playStep(ev, source) {
   const listener = focusAgent();
   if (!listener || !source) return;
-  const ch = floorAt(world, ev.x, ev.y);
-  // Praia: madeira (píer, pontes, balsa) soa oca, como piso duro; areia, como terra.
-  const surface = world.map && world.map.id === 'praia'
-    ? (ch === '=' || ch === 'D' || ch === 'w' ? 'concrete' : ch === '.' ? 'concrete' : 'dirt')
-    : STEP_SURFACE[ch] || 'concrete';
+  const surface = STEP_SURFACE[floorAt(world, ev.x, ev.y)] || 'concrete';
   const name = 'step-' + surface + '-' + Math.floor(Math.random() * AUDIO.stepVariants);
   const volume = source === listener ? AUDIO.ownStepVolume
     : source.team === listener.team ? AUDIO.allyStepVolume : AUDIO.stepVolume;

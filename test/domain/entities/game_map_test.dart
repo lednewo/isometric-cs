@@ -8,7 +8,7 @@ void main() {
     }
     expect(
       GameMap.values.map((m) => m.wireName),
-      ['porto', 'canal', 'refinaria', 'praia'],
+      ['porto', 'canal', 'refinaria'],
     );
     expect(GameMap.fromWire('lua'), isNull);
     expect(GameMap.fromWire(null), isNull);

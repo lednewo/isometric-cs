@@ -98,7 +98,6 @@ class MinimapPainter extends CustomPainter {
     's' => const Color(0xFF8A5236),
     'p' => const Color(0xFF6A4C9C),
     'd' => const Color(0xFF5C5546),
-    'w' => const Color(0xFF1D6F86),
     _ => const Color(0xFF58616E),
   };
 

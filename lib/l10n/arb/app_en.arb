@@ -908,10 +908,6 @@
     "@agentMapRefinaria": {
         "description": "Isometric CS agent select text"
     },
-    "agentMapPraia": "A river splits the bomb sites: the defense crosses by ferry and the attack crosses the creek over the bridges.",
-    "@agentMapPraia": {
-        "description": "Isometric CS agent select text"
-    },
     "agentTagSignature": "SIGNATURE",
     "@agentTagSignature": {
         "description": "Isometric CS agent select text"

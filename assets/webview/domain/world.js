@@ -27,12 +27,10 @@ function createWorld(rows, map = MAPS.porto) {
     for (let x = seg.x1; x <= seg.x2; x++) barrier[seg.y * width + x] = 1;
   }
   // barrierOn: o campo de força bloqueia o movimento (só na fase de compra).
-  const world = {
+  return {
     rows, width, height, solid, sites, siteNames: Object.keys(sites).sort(), spawns, portals,
     map, barrier, barrierOn: false,
   };
-  buildWater(world); // água e balsas (Praia)
-  return world;
 }
 
 function isBarrierTile(world, tx, ty) {

@@ -15,8 +15,7 @@ function collides(world, x, y, r) {
       if ((x - nx) ** 2 + (y - ny) ** 2 < r * r) return true;
     }
   }
-  // Água: ninguém fica com o centro nela, a não ser em cima de uma balsa.
-  return blockedByWater(world, x, y);
+  return false;
 }
 
 function moveAgent(world, a, dx, dy) {

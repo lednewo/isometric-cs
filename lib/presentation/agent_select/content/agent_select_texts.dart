@@ -94,5 +94,4 @@ String gameMapText(AppLocalizations l, GameMap map) => switch (map) {
   GameMap.porto => l.agentMapPorto,
   GameMap.canal => l.agentMapCanal,
   GameMap.refinaria => l.agentMapRefinaria,
-  GameMap.praia => l.agentMapPraia,
 };

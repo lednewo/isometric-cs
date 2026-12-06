@@ -10,7 +10,7 @@ function findPath(world, sx, sy, gx, gy, portals) {
   const w = world.width;
   const start = sy * w + sx;
   const goal = gy * w + gx;
-  if (isSolidTile(world, gx, gy) || isSolidTile(world, sx, sy) || isDeepWater(world, gx, gy)) return null;
+  if (isSolidTile(world, gx, gy) || isSolidTile(world, sx, sy)) return null;
   if (start === goal) return [];
   const g = new Float32Array(w * world.height).fill(Infinity);
   const came = new Int32Array(w * world.height).fill(-1);
@@ -73,9 +73,8 @@ function findPath(world, sx, sy, gx, gy, portals) {
         if (!ox && !oy) continue;
         const nx = cx + ox;
         const ny = cy + oy;
-        if (isSolidTile(world, nx, ny) || isDeepWater(world, nx, ny)) continue;
-        if (ox && oy && (isSolidTile(world, cx + ox, cy) || isSolidTile(world, cx, cy + oy)
-          || isDeepWater(world, cx + ox, cy) || isDeepWater(world, cx, cy + oy))) continue;
+        if (isSolidTile(world, nx, ny)) continue;
+        if (ox && oy && (isSolidTile(world, cx + ox, cy) || isSolidTile(world, cx, cy + oy))) continue;
         const ni = ny * w + nx;
         const cost = g[cur] + (ox && oy ? Math.SQRT2 : 1);
         if (cost < g[ni]) {
