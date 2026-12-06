@@ -137,8 +137,13 @@ function syncScene(dt) {
       ring.material = ring.userData.mats[a.team];
       ring.position.set(a.x, 0.04, a.y);
     }
+    // Sumidouro: quem ficou parado na lava afunda até a cintura (desce suave;
+    // conta mesmo fora da vista, para não pular quando aparece).
+    const sinkTo = a.alive && a.rootedUntil > round.elapsed ? -0.5 : 0;
+    const sunk = m.userData.sinkY || 0;
+    m.userData.sinkY = sunk + (sinkTo - sunk) * Math.min(1, dt * (sinkTo < sunk ? 3 : 8));
     if (!visible) return;
-    m.position.set(a.x, a.alive ? 0 : 0.15, a.y);
+    m.position.set(a.x, a.alive ? m.userData.sinkY : 0.15, a.y);
     m.rotation.set(a.alive ? 0 : Math.PI / 2, Math.PI / 2 - a.angle, 0, 'YXZ');
     if (m.userData.bodyMat) m.userData.bodyMat.color.setHex(a.alive ? COLORS[a.team] : 0x4a4a4a);
     if (m.userData.pack) m.userData.pack.visible = a.alive && a.hasBomb;

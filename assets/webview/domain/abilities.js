@@ -20,7 +20,7 @@ const ABILITY_NAMES = Object.freeze({
   turret: 'Trabuco', wall: 'Calafetar', mine: 'Mina Tectônica', peacekeeper: 'Pacificador',
   surge: 'Ressaca', waterbomb: 'Hidrocanhão', dive: 'Mergulho', clone: 'Clone de Água',
   dragonfly: 'Drone Libélula', inhibitor: 'Pássaro Inibidor', bear: 'Ursa Menor', bigbear: 'Ursa Maior',
-  tunnel: 'Buraco de Minhoca', quake: 'Martelete', cement: 'Caixão de Cimento', sinkhole: 'Sumidouro',
+  tunnel: 'Buraco de Minhoca', quake: 'Martelete', cement: 'Prisão Infernal', sinkhole: 'Sumidouro',
 });
 
 /**
@@ -1297,7 +1297,7 @@ function botAbilities(world, round, a, target, rng) {
   }
   if (a.kind === 'rebites') {
     if (target) {
-      // Ultimate no inimigo (Sumidouro), Caixão de Cimento e Martelete nele.
+      // Ultimate no inimigo (Sumidouro), Prisão Infernal e Martelete nele.
       if (a.ult >= CONFIG.ultKills) {
         a.placeAt = { x: target.x, y: target.y };
         const used = useAbility(world, round, a, 'x', rng);

@@ -79,7 +79,7 @@ const CONFIG = Object.freeze({
   // IMP: imprecisão por movimentação (0 a 1). Andando, o desvio ganha
   // IMP × moveSpreadMax × multiplicador da arma (WEAPONS.moveSpread).
   moveInaccuracy: 0.8,
-  moveSpreadMax: 0.12, // rad (~6,9°) com IMP 1 e multiplicador 1
+  moveSpreadMax: 0.144, // rad (~8,3°) com IMP 1 e multiplicador 1 (+20% em 06/12/2026)
   intelTtl: 8,
   // Pontos de combate (placar de abates).
   killScore: 100,

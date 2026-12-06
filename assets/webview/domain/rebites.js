@@ -1,18 +1,22 @@
 'use strict';
 // Rebites (especialista, monstro de concreto e lava): Buraco de Minhoca, Martelete,
-// Caixão de Cimento e Sumidouro. Ordem de carga: index.html (depois de abilities.js).
+// Prisão Infernal e Sumidouro. Ordem de carga: index.html (depois de abilities.js).
 
 const REBITES = Object.freeze({
   // Buraco de Minhoca: túnel reto na mira até o primeiro obstáculo.
   // Largura: cabem 3 campeões lado a lado (diâmetro 0,6 m cada) com folga.
   tunnelW: 2.8, tunnelMax: 32, tunnelTime: 8, tunnelCd: 40, tunnelGap: 0.7,
-  tunnelSlowTime: 1.5, tunnelSlow: 0.6, // entrar ou sair: 1,5 s mais lento (aliado ou inimigo)
+  tunnelSlowTime: 1.5, tunnelSlow: 0.6, // inimigo que entra ou sai: 1,5 s mais lento (aliados não)
   // Martelete: abalo sísmico em cone que atravessa paredes (como sonar).
   quakeRange: 18, quakeSpeed: 14, quakeCone: 0.42, quakeTime: 5, quakeSpread: 0.08,
-  // Caixão de Cimento: granada na velocidade do Relâmpago, 1 ricochete.
+  // Prisão Infernal: rocha vulcânica na velocidade do Relâmpago, 1 ricochete;
+  // prende o inimigo numa rocha (300 de vida) que queima 10 por segundo.
+  // (Os nomes internos cement/coffin ficaram da versão de cimento.)
   cementSpeed: 7.2, cementLife: 14, coffinDirect: 5, coffinBounce: 8, coffinHp: 300,
-  // Sumidouro: círculo do tamanho da Nevasca; parado = preso + 25/s.
-  sinkR: 4.48, sinkTime: 8, sinkDps: 25, sinkSlow: 0.9, sinkStill: 0.6,
+  prisonDps: 10,
+  // Sumidouro: o chão vira lava num círculo do tamanho da Nevasca; dentro,
+  // 10% mais lento; parado = afunda até a cintura, preso + 15/s até acabar.
+  sinkR: 4.48, sinkTime: 8, sinkDps: 15, sinkSlow: 0.9, sinkStill: 0.6,
 });
 
 // ── Buraco de Minhoca ─────────────────────────────────────────────
@@ -73,9 +77,9 @@ function quaked(round, a) {
   return a.quakeUntil > round.elapsed;
 }
 
-// ── Caixão de Cimento ─────────────────────────────────────────────
+// ── Prisão Infernal ───────────────────────────────────────────────
 
-/** A granada de cimento anda, ricocheteia uma vez e prende o primeiro inimigo. */
+/** A rocha vulcânica anda, ricocheteia uma vez e prende o primeiro inimigo. */
 function updateCement(world, round, p, dt) {
   if (round.elapsed - p.born >= p.life) { crumbleCement(round, p); return; }
   let left = p.speed * dt;
@@ -109,17 +113,17 @@ function updateCement(world, round, p, dt) {
   }
 }
 
-/** A bola de cimento se desfaz (bateu no segundo obstáculo ou acabou o tempo). */
+/** A rocha se despedaça (bateu no segundo obstáculo ou acabou o tempo). */
 function crumbleCement(round, p) {
   round.projectiles = round.projectiles.filter((q) => q !== p);
-  fx(round, { fx: 'crumble', color: 0xb9b2a4, x: p.x, y: p.y, r: 0.8 });
+  fx(round, { fx: 'crumble', color: 0x2e2a27, x: p.x, y: p.y, r: 0.8 });
   round.events.push({ type: 'cementCrumble', x: p.x, y: p.y });
 }
 
 /**
- * Prende o inimigo num caixão de cimento: paralisado (sem andar, atirar ou
- * usar habilidade). O time do Rebites mata ele atirando nele; os aliados
- * dele atiram no caixão (300 de vida) para soltar.
+ * Prende o inimigo numa prisão de rocha vulcânica: paralisado (sem andar,
+ * atirar ou usar habilidade) e queimando 10 por segundo. O time do Rebites
+ * mata ele atirando nele; os aliados dele atiram na rocha (300 de vida) para soltar.
  */
 function encase(world, round, p, e, time) {
   const until = round.elapsed + time;
@@ -135,7 +139,7 @@ function encase(world, round, p, e, time) {
   round.events.push({ type: 'encase', x: e.x, y: e.y, targetId: e.id, time, bounced: !!p.bounced });
 }
 
-/** Solta quem estava no caixão (tempo acabou, caixão quebrado ou a pessoa morreu). */
+/** Solta quem estava na prisão (tempo acabou, rocha quebrada ou a pessoa morreu). */
 function releaseCoffin(world, round, dv, broken) {
   round.devices = round.devices.filter((d) => d !== dv);
   const e = round.agents[dv.targetId];
@@ -143,7 +147,7 @@ function releaseCoffin(world, round, dv, broken) {
     e.encasedBy = null;
     if (e.detainedUntil > round.elapsed) e.detainedUntil = round.elapsed;
   }
-  fx(round, { fx: 'crumble', color: 0xb9b2a4, x: dv.x, y: dv.y, r: 1.4 });
+  fx(round, { fx: 'crumble', color: 0x2e2a27, x: dv.x, y: dv.y, r: 1.4 });
   round.events.push({ type: 'coffinBreak', x: dv.x, y: dv.y, broken });
 }
 
@@ -157,7 +161,7 @@ function sinkholeAt(round, a) {
   return null;
 }
 
-/** Preso no cimento: não anda (mas atira). */
+/** Afundado na lava do Sumidouro: não anda (mas atira). */
 function rooted(round, a) {
   return a.rootedUntil > round.elapsed;
 }
@@ -192,14 +196,14 @@ Object.assign(ABILITY_FX, {
     round.events.push({ type: 'stomp', x: a.x, y: a.y, angle: a.angle });
     return true;
   },
-  // Caixão de Cimento: granada que ricocheteia uma vez; prende 5 s (direto)
-  // ou 8 s (depois do ricochete).
+  // Prisão Infernal: rocha vulcânica que ricocheteia uma vez; prende 5 s
+  // (direto) ou 8 s (depois do ricochete), queimando 10/s.
   cement(world, round, a) {
     launch(round, a, { kind: 'cement', speed: REBITES.cementSpeed, maxDist: Infinity, life: REBITES.cementLife, slot: 'c', bounced: false });
     round.events.push({ type: 'cementOut', x: a.x, y: a.y });
     return true;
   },
-  // Sumidouro (ultimate): cimento mole no ponto escolhido no mapa por 8 s.
+  // Sumidouro (ultimate): o chão derrete e vira lava no ponto escolhido no mapa por 8 s.
   sinkhole(world, round, a) {
     const p = a.placeAt || aimPoint(world, a, 10);
     const x = Math.max(0.5, Math.min(world.width - 0.5, p.x));
@@ -252,20 +256,25 @@ function sinkholeControl(world, round, a, input, rng) {
   return true;
 }
 
-/** Por passo: lentidão do túnel, Sumidouro (preso + dano), caixões. */
+/** Por passo: lentidão do túnel, Sumidouro (afunda + dano), prisões de rocha. */
 function updateRebites(world, round, dt) {
   const now = round.elapsed;
   const hasTunnel = round.zones.some((z) => z.kind === 'tunnel');
   for (const a of round.agents) {
     if (!a.alive) { a.inTunnel = false; a.sinkStill = 0; continue; }
-    // Túnel: entrar ou sair deixa lento por 1,5 s (aliado ou inimigo).
-    const inside = hasTunnel && !!tunnelAt(round, a.x, a.y);
+    // Túnel: só o inimigo que entra ou sai fica lento por 1,5 s (o Rebites e
+    // os aliados dele passam livres).
+    const zt = hasTunnel ? tunnelAt(round, a.x, a.y) : null;
+    const inside = !!zt;
     if (a.inTunnel != null && inside !== a.inTunnel) {
-      slow(round, a, REBITES.tunnelSlow, REBITES.tunnelSlowTime);
+      const team = inside ? zt.team : a.tunnelTeam;
+      if (team != null && team !== a.team) slow(round, a, REBITES.tunnelSlow, REBITES.tunnelSlowTime);
       round.events.push({ type: 'tunnelStep', x: a.x, y: a.y, id: a.id });
     }
     a.inTunnel = inside;
-    // Sumidouro: parado = preso até o fim e 25/s; andando, só 10% mais lento.
+    if (zt) a.tunnelTeam = zt.team;
+    // Sumidouro: parado = afunda na lava, preso até o fim e 15/s; andando,
+    // só 10% mais lento.
     const z = sinkholeAt(round, a);
     if (!z) { a.sinkStill = 0; continue; }
     if (a.rootedUntil > now) {
@@ -279,11 +288,14 @@ function updateRebites(world, round, dt) {
       round.events.push({ type: 'sunk', x: a.x, y: a.y, id: a.id });
     }
   }
-  // Caixões: seguem o preso; somem no fim do tempo ou se ele morrer.
+  // Prisões de rocha: seguem o preso e queimam 10/s; somem no fim do tempo
+  // ou se ele morrer.
   for (const dv of round.devices.slice()) {
     if (dv.kind !== 'coffin') continue;
     const e = round.agents[dv.targetId];
     if (!e || !e.alive || now >= dv.until) { releaseCoffin(world, round, dv, false); continue; }
+    applyDamage(round, round.agents[dv.ownerId], e, REBITES.prisonDps * dt);
+    if (!e.alive) { releaseCoffin(world, round, dv, false); continue; }
     dv.x = e.x;
     dv.y = e.y;
   }

@@ -1323,12 +1323,12 @@ test('Vex na cena: drone (câmera segue, visão do time), pássaro, ursa com gar
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
-test('Rebites na cena: túnel com teto, abalo com rachaduras, caixão de cimento e Sumidouro com o mapa aberto', () => {
+test('Rebites na cena: túnel com teto, abalo com rachaduras, prisão de rocha e Sumidouro de lava com o mapa aberto', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'rebites' });
   s.run('round.freeze = 0.001');
   s.pump(3);
-  assert.deepEqual(lastHud(s).abilities.slots.map((x) => x.name), ['Buraco de Minhoca', 'Martelete', 'Caixão de Cimento', 'Sumidouro']);
+  assert.deepEqual(lastHud(s).abilities.slots.map((x) => x.name), ['Buraco de Minhoca', 'Martelete', 'Prisão Infernal', 'Sumidouro']);
   assert.ok(s.run("agentModels.has('attack:rebites')"), 'modelo 3D do Rebites');
   s.run("{ const r = round.agents[0]; r.x = 18.5; r.y = 15.5; r.angle = 0; r.ab.q = 1; r.ab.e = 1; r.ab.c = 1; r.ult = 5;"
     + " for (const a of round.agents) if (a.bot) { a.bot.think = 1e9; a.bot.path = null; } }");
@@ -1336,7 +1336,7 @@ test('Rebites na cena: túnel com teto, abalo com rachaduras, caixão de cimento
   s.pump(3);
   assert.equal(s.run("round.zones.some((z) => z.kind === 'tunnel')"), true);
   assert.equal(s.run("[...zoneMeshes.values()].some((m) => m.userData.rebites === 'tunnel')"), true, 'malha do túnel');
-  // Martelete e Caixão pela simulação: a cena desenha sem erro.
+  // Martelete e Prisão Infernal pela simulação: a cena desenha sem erro.
   s.run("useAbility(world, round, round.agents[0], 'e', Math.random); useAbility(world, round, round.agents[0], 'c', Math.random)");
   s.pump(6);
   assert.ok(s.run('rebCracks.length') > 0, 'rachaduras da pisada');
@@ -1363,6 +1363,10 @@ test('Rebites na cena: túnel com teto, abalo com rachaduras, caixão de cimento
   s.pump(3);
   assert.equal(s.run("round.zones.some((z) => z.kind === 'sinkhole')"), true);
   assert.equal(s.run("[...zoneMeshes.values()].some((m) => m.userData.rebites === 'sinkhole')"), true, 'malha do Sumidouro');
+  // Quem fica preso na lava afunda até a cintura.
+  s.run("{ const e = round.agents.find((a) => a.team === 'defense' && a.alive); e.x = 22.5; e.y = 15.5; e.rootedUntil = round.elapsed + 5; globalThis._sunk = e; }");
+  s.pump(20);
+  assert.ok(s.run("agentModels.get(_sunk.team + ':' + _sunk.kind).userData.sinkY") < -0.3, 'afundado na lava');
   s.pump(40);
   assert.ok(s.run('rebZoom') > 0.95, 'câmera volta');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);

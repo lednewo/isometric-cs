@@ -407,7 +407,7 @@ function synthRoar(sampleRate) {
   return out;
 }
 
-/** Martelete / caixão: pancada grave no chão com estalo de concreto. */
+/** Martelete / Prisão Infernal: pancada grave no chão com estalo de pedra. */
 function synthThud(sampleRate) {
   const len = Math.floor(sampleRate * 0.7);
   const out = new Float32Array(len);
@@ -452,7 +452,7 @@ function synthRumble(sampleRate) {
   return out;
 }
 
-/** Cimento mole: bolhas estourando ("glub"). */
+/** Lava do Sumidouro e da Prisão Infernal: bolhas estourando ("glub"). */
 function synthGloop(sampleRate) {
   const len = Math.floor(sampleRate * 0.9);
   const out = new Float32Array(len);

@@ -19,7 +19,7 @@ enum AgentKind {
   /// Suporte inventor de animais robôs.
   vex('vex', 'Vex'),
 
-  /// Especialista engenheiro civil (túneis e cimento).
+  /// Especialista, monstro de concreto e lava (túnel, abalo, prisão de rocha e lava).
   rebites('rebites', 'Rebites');
 
   AgentKind(this.wireName, this.title);

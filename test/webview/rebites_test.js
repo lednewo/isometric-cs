@@ -50,7 +50,7 @@ const zoneOf = (round, kind) => round.zones.find((z) => z.kind === kind);
 test('Rebites: kit e nomes', () => {
   assert.deepEqual(Object.assign({}, g.KITS.rebites), { q: 'tunnel', e: 'quake', c: 'cement', x: 'sinkhole' });
   assert.deepEqual(['tunnel', 'quake', 'cement', 'sinkhole'].map((k) => g.ABILITY_NAMES[k]),
-    ['Buraco de Minhoca', 'Martelete', 'Caixão de Cimento', 'Sumidouro']);
+    ['Buraco de Minhoca', 'Martelete', 'Prisão Infernal', 'Sumidouro']);
 });
 
 test('Buraco de Minhoca: reto na mira até a parede, cabe 3 lado a lado, dura 8 s e volta em 40 s', () => {
@@ -82,23 +82,30 @@ test('Buraco de Minhoca: quem está dentro não vê fora e vice-versa; não se v
   assert.equal(g.tunnelBlocks(round, 24.5, 13.1, 24.5, 17.9), true, 'atravessando o túnel: não vê');
 });
 
-test('Buraco de Minhoca: entrar e sair deixa lento por 1,5 s (aliado e inimigo)', () => {
-  const { round, me, foe } = rebitesRound();
+test('Buraco de Minhoca: só o inimigo fica lento 1,5 s ao entrar e ao sair; aliados passam livres', () => {
+  const { round, me, foe, mate } = rebitesRound();
   foe.x = 24.5; foe.y = 13.4; // logo ao lado do túnel
+  mate.x = 26.5; mate.y = 13.4; mate.alive = true; mate.bot = null;
   g.useAbility(world, round, me, 'q', seeded(1));
   step(round, 0.1);
   assert.equal(foe.slowUntil > round.elapsed, false);
   foe.y = 15.5; // entra
+  mate.y = 15.5; // o aliado também entra
   step(round, 0.1);
   assert.ok(foe.slowUntil > round.elapsed + 1.3 && foe.slowUntil <= round.elapsed + 1.5);
   assert.ok(g.speedMul(round, foe) < 1);
+  assert.equal(g.speedMul(round, mate), 1, 'aliado entra sem ficar lento');
   step(round, 1.6);
   assert.equal(g.speedMul(round, foe), 1, 'passou o 1,5 s');
   foe.y = 13.4; // sai
+  mate.y = 13.4;
   step(round, 0.1);
   assert.ok(foe.slowUntil > round.elapsed + 1.3, 'sair também deixa lento');
-  // O próprio Rebites (aliado) também: ele começa fora e entra.
-  assert.ok(round.events !== undefined);
+  assert.equal(g.speedMul(round, mate), 1, 'aliado sai sem ficar lento');
+  // O próprio Rebites também passa livre.
+  me.x = 24.5; me.y = 15.5;
+  step(round, 0.1);
+  assert.equal(g.speedMul(round, me), 1);
 });
 
 test('Martelete: atravessa parede, abala por 5 s, mira invertida e precisão pela metade', () => {
@@ -129,23 +136,29 @@ test('Martelete: só pega quem está no cone da frente, até 18 m', () => {
   assert.equal(foeMate.quakeUntil > round.elapsed, false);
 });
 
-test('Caixão de Cimento: direto prende 5 s; 300 de vida; sem dano', () => {
+test('Prisão Infernal: direto prende 5 s; 300 de vida; queima 10/s', () => {
   const { round, me, foe } = rebitesRound();
   assert.equal(g.useAbility(world, round, me, 'c', seeded(1)), true);
   step(round, 1.0); // 5 m a 7,2 m/s
   const coffin = round.devices.find((d) => d.kind === 'coffin');
-  assert.ok(coffin, 'caixão formado');
+  assert.ok(coffin, 'prisão de rocha formada');
   assert.equal(coffin.hp, 300);
-  assert.equal(foe.hp, 100);
+  assert.ok(foe.hp >= 93 && foe.hp <= 100, `acabou de ser preso (${foe.hp})`);
   assert.ok(foe.detainedUntil > round.elapsed + 3.9 && foe.detainedUntil <= round.elapsed + 5);
   assert.equal(g.speedMul(round, foe), 0, 'paralisado');
   assert.equal(g.canUseAbility(round, foe, 'q'), false);
-  step(round, 5);
+  const hp = foe.hp;
+  step(round, 2);
+  assert.ok(Math.abs(hp - foe.hp - 20) < 1.2, `10/s preso (${hp - foe.hp})`);
+  step(round, 3);
   assert.equal(round.devices.some((d) => d.kind === 'coffin'), false, 'se desfaz nos 5 s');
   assert.equal(foe.encasedBy, null);
+  const after = foe.hp;
+  step(round, 1);
+  assert.equal(foe.hp, after, 'solto: para de queimar');
 });
 
-test('Caixão de Cimento: depois do ricochete prende 8 s; no segundo obstáculo se desfaz', () => {
+test('Prisão Infernal: depois do ricochete prende 8 s; no segundo obstáculo se desfaz', () => {
   const { round, me, foe } = rebitesRound();
   me.angle = Math.PI; // parede a 1,5 m a oeste: volta para o leste e pega o inimigo atrás dele
   g.useAbility(world, round, me, 'c', seeded(1));
@@ -163,7 +176,7 @@ test('Caixão de Cimento: depois do ricochete prende 8 s; no segundo obstáculo 
   assert.equal(r2.round.devices.some((d) => d.kind === 'coffin'), false);
 });
 
-test('Caixão de Cimento: aliados do preso quebram o caixão; o time do Rebites acerta o preso', () => {
+test('Prisão Infernal: aliados do preso quebram a rocha; o time do Rebites acerta o preso', () => {
   const { round, me, foe, mate, foeMate } = rebitesRound();
   g.useAbility(world, round, me, 'c', seeded(1));
   step(round, 1.0);
@@ -213,7 +226,7 @@ test('Sumidouro: X mira (parado), toque escolhe e muda, X solta; X sem ponto can
   assert.equal(me.sinkAim, null);
 });
 
-test('Sumidouro: andando 10% mais lento; parado fica preso até o fim e leva 25/s', () => {
+test('Sumidouro: andando 10% mais lento; parado afunda, fica preso até o fim e leva 15/s', () => {
   const { round, me, foe } = rebitesRound();
   me.ult = g.CONFIG.ultKills;
   me.placeAt = { x: 23.5, y: 15.5 };
@@ -229,5 +242,5 @@ test('Sumidouro: andando 10% mais lento; parado fica preso até o fim e leva 25/
   assert.equal(foe.rootedUntil, z.until, 'preso até o fim');
   const hp = foe.hp;
   step(round, 2);
-  assert.ok(Math.abs(hp - foe.hp - 50) < 2.5, `25/s (${hp - foe.hp})`);
+  assert.ok(Math.abs(hp - foe.hp - 30) < 2.5, `15/s (${hp - foe.hp})`);
 });
