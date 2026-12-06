@@ -96,6 +96,7 @@ void main() {
                 onAbility: (slot) => calls.add('ability:${slot.wireName}'),
                 onSwap: () => calls.add('swap'),
                 onKnife: () => calls.add('knife'),
+                onSpectateNext: () => calls.add('spectate'),
               ),
             ],
           ),
@@ -237,5 +238,28 @@ void main() {
     cubit.onHudState(wire(alive: false));
     await tester.pump();
     expect(find.byKey(const Key('btn-reload')), findsNothing);
+  });
+
+  testWidgets('morto assistindo aliado: habilidades dele e PRÓXIMO', (
+    tester,
+  ) async {
+    final cubit = await pump(tester, const Size(800, 360));
+    cubit.onHudState({
+      ...wire(alive: false),
+      'viewed': {'alive': true, 'hp': 80, 'weapon': 'warden'},
+      'canSpectateNext': true,
+    });
+    await tester.pump();
+    expect(find.byKey(const Key('btn-reload')), findsNothing);
+    expect(find.text('Cortina Gélida'), findsOneWidget);
+    expect(find.text('PRÓXIMO ›'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn-spectate-next')));
+    expect(calls, ['spectate']);
+    cubit.onHudState({
+      ...wire(alive: false),
+      'viewed': {'alive': true, 'hp': 80, 'weapon': 'warden'},
+    });
+    await tester.pump();
+    expect(find.byKey(const Key('btn-spectate-next')), findsNothing);
   });
 }

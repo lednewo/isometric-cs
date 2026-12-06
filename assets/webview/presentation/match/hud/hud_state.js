@@ -41,6 +41,27 @@ function hudStatuses(player) {
   return out;
 }
 
+/** Vida, colete, arma e munição de um agente (o jogador ou o aliado assistido). */
+function playerHud(a) {
+  const w = weaponOf(a);
+  return {
+    alive: !!a.alive,
+    agent: a.kind,
+    hp: Math.max(0, Math.ceil(a.hp)),
+    armor: Math.max(0, Math.ceil(a.armor)),
+    // Com a faca na mão: `weapon` = 'knife' (sem munição).
+    weapon: a.knifeOut ? 'knife' : a.weapon,
+    weaponName: w.name,
+    ammo: a.knifeOut ? 0 : a.ammo,
+    reserve: a.knifeOut ? 0 : a.reserve,
+    // A outra arma (guardada), para o botão TROCAR; null = só a pistola.
+    spareWeapon: a.spare ? WEAPONS[a.spare.weapon].name : null,
+    knife: !!a.knifeOut,
+    reloading: a.reload > 0,
+    hasBomb: !!a.hasBomb,
+  };
+}
+
 /** O retrato do HUD agora (só dados; `null` sem round). */
 function hudStateOf() {
   if (!round) return null;
@@ -59,16 +80,17 @@ function hudStateOf() {
   }
 
   let spectating = null;
+  let viewed = null;
   if (player && !player.alive && round.phase !== 'ended') {
     const f = focusAgent();
     if (f && f.alive && f !== player) spectating = f.name;
+    if (f && f.alive && f !== player && f.team === player.team) viewed = f;
   }
 
   const near = alive && live ? nearestDrop(round, player) : null;
   const stats = player ? matchStats[statKey(player)] : null;
   const action = player ? actionFor(world, round, player) : null;
   const t = round.elapsed;
-  const w = player ? weaponOf(player) : null;
 
   return {
     mode: training ? 'training' : 'match',
@@ -80,22 +102,10 @@ function hudStateOf() {
     aliveAttack: aliveCount(round, 'attack'),
     aliveDefense: aliveCount(round, 'defense'),
     objective: hudObjective(player),
-    player: player ? {
-      alive,
-      agent: player.kind,
-      hp: Math.max(0, Math.ceil(player.hp)),
-      armor: Math.max(0, Math.ceil(player.armor)),
-      // Com a faca na mão: `weapon` = 'knife' (sem munição).
-      weapon: player.knifeOut ? 'knife' : player.weapon,
-      weaponName: w.name,
-      ammo: player.knifeOut ? 0 : player.ammo,
-      reserve: player.knifeOut ? 0 : player.reserve,
-      // A outra arma (guardada), para o botão TROCAR; null = só a pistola.
-      spareWeapon: player.spare ? WEAPONS[player.spare.weapon].name : null,
-      knife: !!player.knifeOut,
-      reloading: player.reload > 0,
-      hasBomb: !!player.hasBomb,
-    } : null,
+    player: player ? playerHud(player) : null,
+    // Morto assistindo um aliado: a vida, a munição e as habilidades dele.
+    viewed: viewed ? playerHud(viewed) : null,
+    canSpectateNext: !!viewed && spectateList().length > 1,
     credits: stats ? stats.credits : 0,
     // Na fase de compra: quanto entrou no round anterior.
     creditsGain: stats && round.phase === 'freeze' && stats.shownGain > 0 ? stats.shownGain : 0,
@@ -105,7 +115,7 @@ function hudStateOf() {
     progress,
     canDropBomb: alive && !!player.hasBomb && live,
     walking: !!input.walkToggle,
-    abilities: abilityBarOf(player),
+    abilities: abilityBarOf(viewed || player),
     pickupWeapon: near ? WEAPONS[near.weapon].name : null,
     canShop: (round.phase === 'freeze' || training) && alive,
     statuses: hudStatuses(player),

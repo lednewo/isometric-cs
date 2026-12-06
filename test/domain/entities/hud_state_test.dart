@@ -184,4 +184,20 @@ void main() {
     expect(hud.training, isTrue);
     expect(hud.objective.kind, HudObjectiveKind.training);
   });
+
+  test('morto assistindo um aliado: lê o aliado e mostra os dados dele', () {
+    final hud = HudState.fromWire({
+      ...wire(),
+      'player': {'alive': false, 'hp': 0},
+      'viewed': {'alive': true, 'hp': 73, 'armor': 25, 'ammo': 12},
+      'canSpectateNext': true,
+    })!;
+    expect(hud.viewed?.hp, 73);
+    expect(hud.canSpectateNext, isTrue);
+    expect(hud.shownPlayer?.hp, 73);
+    expect(hud.shownPlayer?.ammo, 12);
+    final alive = HudState.fromWire(wire())!;
+    expect(alive.shownPlayer, alive.player);
+    expect(alive.canSpectateNext, isFalse);
+  });
 }

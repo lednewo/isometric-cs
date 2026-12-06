@@ -128,7 +128,10 @@ enum HudButton {
   swap('swap'),
 
   /// Puxa (ou guarda) a faca.
-  knife('knife');
+  knife('knife'),
+
+  /// Morto: passa a câmera para o próximo aliado vivo.
+  spectate('spectate');
 
   HudButton(this.wireName);
 

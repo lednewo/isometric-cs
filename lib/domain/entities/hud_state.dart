@@ -440,6 +440,8 @@ class HudState {
     this.statuses = const [],
     this.equippedAbility,
     this.spectating,
+    this.viewed,
+    this.canSpectateNext = false,
     this.effects = const HudEffects(),
   });
 
@@ -483,6 +485,8 @@ class HudState {
       ],
       equippedAbility: _string(json['equippedAbility']),
       spectating: _string(json['spectating']),
+      viewed: _player(json['viewed']),
+      canSpectateNext: json['canSpectateNext'] == true,
       effects: effects is Map
           ? HudEffects(
               blind: _unit(effects['blind']),
@@ -537,7 +541,19 @@ class HudState {
 
   /// Nome de quem a câmera segue com o jogador morto.
   final String? spectating;
+
+  /// Morto assistindo um aliado: a vida, a arma e a munição dele (`null`
+  /// vivo ou sem aliado vivo).
+  final HudPlayer? viewed;
+
+  /// Morto com mais de um aliado vivo: mostra o botão PRÓXIMO.
+  final bool canSpectateNext;
   final HudEffects effects;
+
+  /// De quem mostrar vida, colete e munição: o jogador vivo ou, morto, o
+  /// aliado que ele está assistindo.
+  HudPlayer? get shownPlayer =>
+      (player?.alive ?? false) ? player : (viewed ?? player);
 
   static HudObjective? _objective(Object? json) {
     if (json is! Map) return null;
@@ -615,6 +631,8 @@ class HudState {
       listEquals(other.statuses, statuses) &&
       other.equippedAbility == equippedAbility &&
       other.spectating == spectating &&
+      other.viewed == viewed &&
+      other.canSpectateNext == canSpectateNext &&
       other.effects == effects;
 
   @override
@@ -642,6 +660,8 @@ class HudState {
     Object.hashAll(statuses),
     equippedAbility,
     spectating,
+    viewed,
+    canSpectateNext,
     effects,
   ]);
 }

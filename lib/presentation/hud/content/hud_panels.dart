@@ -296,7 +296,7 @@ class HudVitals extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final player = hud.player;
+    final player = hud.shownPlayer;
     final size = compact ? 16.0 : 18.0;
     final boxPadding = EdgeInsets.symmetric(horizontal: compact ? 8 : 10);
     Widget box(Widget child) => HudBox(
@@ -365,7 +365,7 @@ class HudAmmo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final player = hud.player;
+    final player = hud.shownPlayer;
     if (player == null || !player.alive) return const SizedBox.shrink();
     return Text(
       player.knife

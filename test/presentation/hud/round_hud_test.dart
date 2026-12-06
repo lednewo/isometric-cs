@@ -127,6 +127,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('morto assistindo aliado: vida e munição do aliado', (
+    tester,
+  ) async {
+    final cubit = await pumpHud(tester, const Size(640, 360));
+    cubit.onHudState({
+      ...wire(),
+      'player': {'alive': false, 'hp': 0},
+      'viewed': {
+        'alive': true,
+        'hp': 41,
+        'armor': 0,
+        'weapon': 'warden',
+        'weaponName': 'Warden',
+        'ammo': 9,
+        'reserve': 24,
+      },
+      'spectating': 'Bot Ana',
+    });
+    await tester.pump();
+    expect(find.text('✚ 41'), findsOneWidget);
+    expect(find.text('9 / 24'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('bomba plantada: sem contagem', (tester) async {
     final cubit = await pumpHud(tester, const Size(800, 360));
     cubit.onHudState(wire(timer: null));

@@ -674,6 +674,14 @@
     },
     "hudWalk": "WALK",
     "hudPickupWeapon": "PICK UP",
+    "hudSpectateNext": "NEXT",
+    "@hudSpectateNext": {
+        "description": "Botão do HUD, com o jogador morto, que passa a câmera para o próximo aliado vivo"
+    },
+    "hudSpectateNextLabel": "Watch the next living ally",
+    "@hudSpectateNextLabel": {
+        "description": "Rótulo de acessibilidade do botão PRÓXIMO (espectador)"
+    },
     "hudReloadLabel": "Reload (R)",
     "@hudReloadLabel": {
         "description": "Rótulo de acessibilidade do botão R do HUD"
@@ -1072,7 +1080,7 @@
     "@agentAbilityVexE": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityVexC": "Throws a ball on the ground and out comes the Little Bear, a robot bear hologram that hunts the nearest enemy and attacks with its claws (25 per second). Has 680 health, moves at the same speed as a champion and stays for 10 s.",
+    "agentAbilityVexC": "Throws a ball on the ground and out comes the Little Bear, a robot bear hologram that hunts the nearest enemy and attacks with its claws (25 per second). Has 340 health, moves at the same speed as a champion and stays for 10 s.",
     "@agentAbilityVexC": {
         "description": "Isometric CS agent select text"
     },

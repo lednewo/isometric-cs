@@ -160,7 +160,7 @@ const AgentModels = (() => {
     decal(box(5.4, 6, 1), C.orange, 0, -31, 4.2, stock);
 
     // Cabeça / capuz
-    const head = pivot(torso, 0, 32, 0);
+    const head = pivot(torso, 0, 32, 0); head.userData.isHead = true;
     head.rotation.x = -0.06;
     solid(chamferBox(46, 27, 42), C.hood, 0, 14.5, -1, [46, 27, 42], head);
     solid(chamferBox(46, 11, 42, 0.32), C.hood, 0, 33.5, -1, [46, 11, 42], head);
@@ -296,7 +296,7 @@ const AgentModels = (() => {
 
     // Cabeça: rosto, cabelo ruivo liso e tiara (sem óculos, fone e antena:
     // o drone que eles comandavam ficou guardado em drone_suporte.js).
-    const head = pivot(torso, 0, 31, 0);
+    const head = pivot(torso, 0, 31, 0); head.userData.isHead = true;
     solid(chamferBox(26, 26, 24), C.skin, 0, 13, 1, [26, 26, 24], head);
     // Cabelo: casca em volta da cabeça (só o rosto fica de fora) + caimento até os ombros.
     solid(chamferBox(31, 26, 26), C.hair, 0, 14, -3.5, [31, 26, 26], head);
@@ -411,7 +411,7 @@ const AgentModels = (() => {
     });
 
     // Capuz pontudo + coroa de gelo + rosto pálido com olhos gélidos.
-    const head = pivot(torso, 0, 19, 0);
+    const head = pivot(torso, 0, 19, 0); head.userData.isHead = true;
     solid(chamferBox(36, 28, 34), C.robe, 0, 12, -1, [36, 28, 34], head);
     const peak = new THREE.Mesh(new THREE.ConeGeometry(17, 26, 8), C.robe);
     peak.position.set(0, 36, -5);
@@ -580,7 +580,7 @@ const AgentModels = (() => {
     solid(box(3, 9, 3.5), C.metal, 0, -45, -4, [3, 9, 3.5], clawArm);
 
     // Cabeça: metade humana e metade robótica com olho teal.
-    const head = pivot(torso, 0, 33, 0);
+    const head = pivot(torso, 0, 33, 0); head.userData.isHead = true;
     solid(chamferBox(26, 10, 24), C.skin, 0, 4, 0, [26, 10, 24], head);
     solid(box(13, 26, 24), C.skin, -6.5, 17, 0, [13, 26, 24], head);
     solid(box(13, 26, 24), C.metal, 6.5, 17, 0, [13, 26, 24], head);
@@ -783,7 +783,7 @@ const AgentModels = (() => {
     decal(box(5.4, 6, 1), C.orange, 0, -37, 4.2, stock);
 
     // Cabeça: cabelo escuro penteado para trás, barba curta, olhos teal.
-    const head = pivot(torso, 0, 38, 0);
+    const head = pivot(torso, 0, 38, 0); head.userData.isHead = true;
     head.rotation.x = -0.05;
     solid(chamferBox(23, 25, 22), C.skin, 0, 12.5, 0, [23, 25, 22], head);
     solid(chamferBox(24.5, 8, 23.5, 0.22), C.hair, 0, 26.5, -0.8, [24.5, 8, 23.5], head);
@@ -911,7 +911,7 @@ const AgentModels = (() => {
     decal(box(6, 2.6, 1), C.greenHot, 0, -19, 5.4, freeArm);
 
     // Cabeça: cabelo cacheado (cachos redondos) e viseira verde de nerd.
-    const head = pivot(torso, 0, 30, 0);
+    const head = pivot(torso, 0, 30, 0); head.userData.isHead = true;
     solid(chamferBox(25, 25, 23), C.skin, 0, 13, 1, [25, 25, 23], head);
     solid(chamferBox(26, 8, 24, 0.2), C.hair, 0, 25, -1, [26, 8, 24], head);
     const curls = [];
@@ -1177,7 +1177,7 @@ const AgentModels = (() => {
 
     // Cabeça baixa entre os trapézios: testa franzida, olhos de brasa, boca
     // aberta com dentes e lava por dentro, e dois chifres de basalto.
-    const head = pivot(torso, 0, 36, 0);
+    const head = pivot(torso, 0, 36, 0); head.userData.isHead = true;
     solid(chamferBox(23, 22, 21, 0.15), C.con, 0, 11, 1, [23, 22, 21], head);
     decal(box(23.6, 1, 21.6), C.seam, 0, 7, 1, head);
     solid(box(24, 3.6, 5), C.conL, 0, 15.5, 10, [24, 3.6, 5], head); // testa
@@ -1686,7 +1686,29 @@ const AgentModels = (() => {
     return root;
   }
 
-  return Object.freeze({ faisca, aurora, nevoa, ferrolho, trabuco, arpao, vex, rebites, bearBot, rocketBird, dummy, equip, droppedGun, floatingGun, weaponIds: Object.keys(GUN_BUILD),
+  // Todos os agentes com a mesma altura: cada modelo é escalado para o
+  // pescoço (o pivô da cabeça, marcado com `isHead`) ficar em NECK_Y metros.
+  // Assim o corpo tem o mesmo tamanho na partida e na apresentação; cabelo,
+  // chapéu e chifres continuam por cima. (A hitbox já é igual para todos:
+  // CONFIG.hitRadius e CONFIG.agentRadius.)
+  const NECK_Y = 0.75;
+  function sameHeight(build) {
+    return function () {
+      const m = build.apply(null, arguments);
+      m.updateMatrixWorld(true);
+      let head = null;
+      m.traverse((o) => { if (!head && o.userData && o.userData.isHead) head = o; });
+      if (head) {
+        const p = new THREE.Vector3();
+        head.getWorldPosition(p);
+        if (p.y > 0.1) m.scale.multiplyScalar(NECK_Y / p.y);
+      }
+      return m;
+    };
+  }
+
+  return Object.freeze({ faisca: sameHeight(faisca), aurora: sameHeight(aurora), nevoa: sameHeight(nevoa), ferrolho: sameHeight(ferrolho),
+    trabuco, arpao: sameHeight(arpao), vex: sameHeight(vex), rebites: sameHeight(rebites), bearBot, rocketBird, dummy, equip, droppedGun, floatingGun, weaponIds: Object.keys(GUN_BUILD),
     // Peças para montar modelos fora deste arquivo (p. ex. drone_suporte.js).
     parts: Object.freeze({ UNIT, toon, glow, ghost, box, chamferBox, solid, decal, pivot }) });
 })();

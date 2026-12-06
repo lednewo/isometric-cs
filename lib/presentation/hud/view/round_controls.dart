@@ -27,6 +27,7 @@ class RoundControls extends StatelessWidget {
     required this.onAbility,
     this.onSwap,
     this.onKnife,
+    this.onSpectateNext,
     super.key,
   });
 
@@ -50,6 +51,10 @@ class RoundControls extends StatelessWidget {
   /// FACA: puxa (ou guarda) a faca.
   final VoidCallback? onKnife;
 
+  /// Morto: PRÓXIMO passa a câmera para o próximo aliado vivo (sem ele, o
+  /// botão não aparece — no treino não há aliados).
+  final VoidCallback? onSpectateNext;
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<HudCubit, HudViewState>(
@@ -58,13 +63,47 @@ class RoundControls extends StatelessWidget {
       builder: (context, view) {
         final hud = view.hud;
         final player = hud?.player;
-        if (hud == null || player == null || !player.alive) {
-          return const SizedBox.shrink();
-        }
+        if (hud == null || player == null) return const SizedBox.shrink();
         final l10n = context.l10n;
         final pad = MediaQuery.paddingOf(context);
         final right = math.max<double>(20, pad.right);
         final bottom = math.max<double>(12, pad.bottom);
+        if (!player.alive) {
+          // Morto assistindo um aliado: as habilidades dele (só para ver) e
+          // o PRÓXIMO para trocar de aliado.
+          if (hud.viewed == null) return const SizedBox.shrink();
+          final abilities = hud.abilities;
+          return Stack(
+            children: [
+              if (abilities != null)
+                Positioned(
+                  right: math.max<double>(14, pad.right),
+                  bottom: bottom + 156,
+                  child: IgnorePointer(
+                    child: HudAbilityBar(abilities: abilities, onTap: (_) {}),
+                  ),
+                ),
+              if (hud.canSpectateNext && onSpectateNext != null)
+                Positioned(
+                  right: right,
+                  bottom: bottom + 60,
+                  child: _TapButton(
+                    key: const Key('btn-spectate-next'),
+                    label: l10n.hudSpectateNextLabel,
+                    onTap: onSpectateNext!,
+                    child: _Pill(
+                      color: const Color(0x33FFFFFF),
+                      border: const Color(0x88FFFFFF),
+                      child: Text(
+                        '${l10n.hudSpectateNext} ›',
+                        style: hudTextStyle(13).copyWith(letterSpacing: 1.3),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        }
         final action = hud.action;
         final pickup = hud.pickupWeapon;
         final abilities = hud.abilities;
@@ -250,6 +289,8 @@ class RoundControls extends StatelessWidget {
       ? null
       : (
           hud.player?.alive,
+          hud.viewed != null,
+          hud.canSpectateNext,
           hud.player?.spareWeapon,
           hud.player?.knife,
           hud.action,

@@ -1399,3 +1399,47 @@ test('Drone Libélula no mouse: a mira sai do drone (não do Vex) e não gira qu
   assert.ok(aimErr() < 0.15, 'continua olhando para o mouse depois de andar');
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
+
+test('morto: assiste um aliado vivo, vê a vida, a munição e as habilidades dele e troca no PRÓXIMO', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 2, playerSide: 'attack' });
+  s.pump(3);
+  s.run("round.phase = 'live'; const me = round.agents.find((a) => a.isPlayer); me.alive = false; me.hp = 0;");
+  s.run('resetHudState()');
+  s.pump(3);
+  let hud = s.run('hudStateOf()');
+  assert.equal(hud.player.alive, false);
+  assert.ok(hud.viewed && hud.viewed.alive, 'aliado assistido no HUD');
+  assert.equal(hud.canSpectateNext, true, 'há mais de um aliado vivo');
+  assert.equal(hud.abilities.slots.length, 4, 'habilidades do aliado');
+  const first = s.run('focusAgent().id');
+  assert.equal(s.run('focusAgent().team'), 'attack');
+  s.App.input({ button: 'spectate' });
+  const second = s.run('focusAgent().id');
+  assert.notEqual(second, first, 'PRÓXIMO troca de aliado');
+  hud = s.run('hudStateOf()');
+  assert.equal(hud.spectating, s.run('focusAgent().name'));
+  assert.equal(hud.viewed.hp, s.run('Math.ceil(focusAgent().hp)'));
+  // Aliado assistido morreu: passa para outro vivo sozinho.
+  s.run('focusAgent().alive = false');
+  assert.equal(s.run('focusAgent().alive'), true);
+  // Vivo: sem aliado assistido.
+  s.run('round.agents.find((a) => a.isPlayer).alive = true');
+  hud = s.run('hudStateOf()');
+  assert.equal(hud.viewed, null);
+  assert.equal(hud.canSpectateNext, false);
+});
+
+test('todos os agentes com a mesma altura (pescoço na mesma linha)', () => {
+  const s = loadScene();
+  const ys = s.run(`['faisca', 'aurora', 'nevoa', 'ferrolho', 'arpao', 'vex', 'rebites'].map((k) => {
+    const m = AgentModels[k]();
+    m.updateMatrixWorld(true);
+    let head = null;
+    m.traverse((o) => { if (!head && o.userData.isHead) head = o; });
+    const p = new THREE.Vector3();
+    head.getWorldPosition(p);
+    return p.y;
+  })`);
+  for (const y of ys) assert.ok(Math.abs(y - 0.75) < 1e-6, 'pescoço em ' + y);
+});

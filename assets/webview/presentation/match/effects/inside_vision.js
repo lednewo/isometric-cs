@@ -66,11 +66,31 @@ function flashBanner(banner, data, ms) {
   hudEvent({ kind: 'banner', banner, ...data, ms });
 }
 
+// Morto: o jogador assiste um aliado vivo e troca com o botão PRÓXIMO
+// (`spectateNext`, comando `input {button: 'spectate'}`).
+let spectateId = null;
+
+/** Aliados vivos que o jogador morto pode assistir (na ordem do time). */
+function spectateList() {
+  if (!round) return [];
+  return round.agents.filter((a) => a.alive && a.team === round.playerSide && !a.isPlayer && !a.dummy);
+}
+
+/** Passa para o próximo aliado vivo (volta ao primeiro no fim da lista). */
+function spectateNext() {
+  const list = spectateList();
+  if (!list.length) return;
+  const i = list.indexOf(focusAgent());
+  spectateId = list[(i + 1) % list.length].id;
+}
+
 function focusAgent() {
   if (!round) return null;
   const player = round.agents.find((a) => a.isPlayer);
   if (player && player.alive) return player;
-  return round.agents.find((a) => a.alive && a.team === round.playerSide) ||
+  const chosen = spectateId != null && round.agents.find((a) => a.id === spectateId);
+  if (chosen && chosen.alive && chosen.team === round.playerSide && !chosen.isPlayer) return chosen;
+  return round.agents.find((a) => a.alive && a.team === round.playerSide && !a.isPlayer) ||
     round.agents.find((a) => a.alive) || player;
 }
 

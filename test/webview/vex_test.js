@@ -141,12 +141,12 @@ test('Pássaro Inibidor: voa na mira, o segundo toque explode e tranca as habili
   assert.equal(g.canUseAbility(round, foe, 'q'), true, 'destrancou');
 });
 
-test('Ursa Menor: 680 de vida, velocidade do jogador, caça o mais perto e arranha 25/s; morre a tiro e ao Trabuco', () => {
+test('Ursa Menor: 340 de vida, velocidade do jogador, caça o mais perto e arranha 25/s; morre a tiro e ao Trabuco', () => {
   const { round, me, foe } = vexRound();
   foe.x = 26.5; foe.armor = 0; foe.hp = 100; foe.blindUntil = 1e9;
   assert.equal(g.useAbility(world, round, me, 'c', seeded(1)), true);
   const bear = round.devices.find((d) => d.kind === 'bear');
-  assert.equal(bear.hp, 680);
+  assert.equal(bear.hp, 340);
   const x0 = bear.x;
   step(round, 0.5);
   const speed = (bear.x - x0) / 0.5;
@@ -161,7 +161,7 @@ test('Ursa Menor: 680 de vida, velocidade do jogador, caça o mais perto e arran
   const shot = g.traceShot(world, round, foe, Math.atan2(bear.y - foe.y, bear.x - foe.x));
   assert.equal(shot.device, bear);
   assert.ok(Math.abs(bear.until - bear.born - 10) < 1e-9, 'fica 10 s');
-  g.damageDevice(world, round, bear, 679);
+  g.damageDevice(world, round, bear, 339);
   assert.ok(round.devices.includes(bear));
   g.damageDevice(world, round, bear, 1);
   assert.equal(round.devices.includes(bear), false, 'morreu');
@@ -173,7 +173,7 @@ test('Ursa Menor: 680 de vida, velocidade do jogador, caça o mais perto e arran
   round.devices.push({ id: 999, kind: 'turret', team: foe.team, ownerId: foe.id, x: bear2.x + 4, y: bear2.y, hp: 100, cd: 0, angle: Math.PI, facing: Math.PI, born: -5 });
   bear2.x = bear2.x; // parada (sem inimigo vivo para caçar)
   for (let i = 0; i < 40; i++) g.stepRound(world, round, 0.05, {}, () => 0.1);
-  assert.ok(bear2.hp < 680, 'o Trabuco acertou a ursa: ' + bear2.hp);
+  assert.ok(bear2.hp < 340, 'o Trabuco acertou a ursa: ' + bear2.hp);
 });
 
 test('Ursa Maior: colete de 800, 80% de velocidade e cadência, rastro de fogo 15/s, desliga no botão', () => {

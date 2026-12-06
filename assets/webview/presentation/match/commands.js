@@ -130,7 +130,8 @@ function buy(payload) {
  * plantar/desarmar; `reload`, `drop`, `pickup`, `swap` (troca principal ↔
  * pistola) e `knife` (puxa/guarda a faca) são um toque; `{button:
  * 'walk', on}` liga/desliga o andar sem som; `{button: 'ability', slot}`
- * toca na habilidade (q, e, c, x). O resto é ignorado.
+ * toca na habilidade (q, e, c, x); `spectate` (morto) passa para o próximo
+ * aliado vivo. O resto é ignorado.
  */
 function playerInput(payload) {
   if (!payload || typeof payload !== 'object' || paused) return;
@@ -144,6 +145,9 @@ function playerInput(payload) {
     case 'swap':
     case 'knife':
       input[payload.button] = true;
+      break;
+    case 'spectate':
+      spectateNext();
       break;
     case 'walk':
       if (typeof payload.on === 'boolean') input.walkToggle = payload.on;

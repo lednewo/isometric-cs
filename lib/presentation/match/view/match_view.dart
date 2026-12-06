@@ -261,6 +261,9 @@ class _MatchViewState extends State<MatchView> {
                     ),
                     onAbility: (slot) =>
                         unawaited(_guard(_gateway.useAbility(slot))),
+                    onSpectateNext: () => unawaited(
+                      _guard(_gateway.pressButton(HudButton.spectate)),
+                    ),
                   ),
                 SafeArea(
                   child: Stack(
