@@ -1080,7 +1080,7 @@
     "@agentAbilityVexX": {
         "description": "Isometric CS agent select text"
     },
-    "agentBioRebites": "A concrete monster who builds walls and bridges: there are no barriers! A body of concrete slabs with exposed rebar, glowing eyes and chest, and a hard hat that is too small; his stomp cracks the ground.",
+    "agentBioRebites": "A concrete monster with lava running inside: there are no barriers! His body of slabs and rebar is split by cracks that glow like embers and drip lava, and every stomp cracks the ground.",
     "@agentBioRebites": {
         "description": "Isometric CS agent select text"
     },

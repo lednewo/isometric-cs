@@ -1095,18 +1095,16 @@ const AgentModels = (() => {
     return root;
   }
 
-  // ── Rebites (Especialista, monstro de concreto) ─────────────────
-  // Corpo humano de proporção padrão feito de blocos de concreto com juntas
-  // escuras, vergalhões enferrujados saindo dos ombros, do braço, da cabeça e
-  // dos pés, olhos e rachadura do peito brilhando em amarelo, faixa refletiva
-  // laranja atravessada, tábuas de fôrma no quadril e nas canelas, sapatas de
-  // concreto como pés (a pisada do Martelete racha o chão) e um capacete de
-  // obra pequeno demais para a cabeça.
+  // ── Rebites (Especialista, monstro de concreto e lava) ──────────
+  // Corpo humano de proporção padrão (como o Arpão) feito de blocos de
+  // concreto; as juntas e as rachaduras do peito, braços, pernas e rosto
+  // brilham com a lava de dentro. Vergalhões enferrujados saem dos ombros, do
+  // braço, da cabeça e dos pés; os pés são sapatas de concreto (a pisada do
+  // Martelete racha o chão).
   function rebites() {
     const C = {
-      con: toon(0x9a978f), conD: toon(0x77746d), conL: toon(0xbab7af), seam: toon(0x29241e),
-      rust: toon(0x8e4a26), hot: glow(0xffc93d), wood: toon(0xb08850), woodD: toon(0x866437), wire: toon(0xb3bcc7),
-      helmet: toon(0xf2b233), helmet2: toon(0xd4952a), orange: toon(0xf26a21), stripe: glow(0xe8f0f4),
+      con: toon(0x88847d), conD: toon(0x625e58), conL: toon(0xaaa69e), seam: glow(0xff5a1f),
+      rust: toon(0x8e4a26), hot: glow(0xffb23d), orange: toon(0xf26a21),
       steel: toon(0x8792a0), dsteel: toon(0x4a525e), gear: toon(0x1e2229), pack: toon(0xc0392b),
     };
     const root = new THREE.Group();
@@ -1134,8 +1132,9 @@ const AgentModels = (() => {
       decal(box(15.6, 1, 15.6), C.seam, 0, -10.4, 0, leg);
       solid(chamferBox(14, 4, 8), C.conL, 0, -12.5, 3.4, [14, 4, 8], leg); // joelho
       solid(chamferBox(12, 9, 12), C.conD, 0, -17, 0, [12, 9, 12], leg);
-      decal(box(3, 7.5, 1), C.wood, side * 3, -17, 6.4, leg); // tábua de fôrma
-      [-14.5, -19.5].forEach((y) => decal(box(12.6, 0.8, 12.6), C.wire, 0, y, 0, leg));
+      decal(box(1.2, 5, 1), C.hot, side * 2, -16, 6.3, leg, 0.4); // rachaduras de lava
+      decal(box(1.2, 4.5, 1), C.hot, side * 2.6, -5, 7.8, leg, -0.35);
+      decal(box(12.6, 0.8, 12.6), C.seam, 0, -21, 0, leg);
       solid(chamferBox(16, 6, 20, 0.15), C.con, 0, -25.5, 2.5, [16, 6, 20], leg); // sapata
       decal(box(16.6, 1, 20.6), C.seam, 0, -24.5, 2.5, leg);
       rebar(leg, side * 8.2, -26, 6, 5, 0.3, -side * 1.1);
@@ -1155,13 +1154,15 @@ const AgentModels = (() => {
     decal(box(1.3, 5, 1), C.hot, -0.6, 28.5, 11.8, torso, 0.35);
     decal(box(1.3, 5, 1), C.hot, 0.7, 24, 11.8, torso, -0.4);
     decal(box(1.3, 4.5, 1), C.hot, -0.5, 19.8, 11.8, torso, 0.3);
-    // Faixa refletiva laranja do ombro ao quadril, com duas listras.
-    decal(box(6, 36, 1), C.orange, 1, 18, 12.1, torso, 0.62);
-    decal(box(6.2, 1.8, 1), C.stripe, 6, 25, 12.4, torso, 0.62);
-    decal(box(6.2, 1.8, 1), C.stripe, -3.5, 11, 12.4, torso, 0.62);
-    solid(box(31, 7, 21), C.wood, 0, 2, 0, [31, 7, 21], torso);
-    [-10, -3.5, 3.5, 10].forEach((x) => decal(box(0.7, 7.2, 21.6), C.woodD, x, 2, 0, torso));
-    decal(box(31.6, 0.8, 21.6), C.wire, 0, 4, 0, torso);
+    // Galhos da rachadura do peito e rachaduras no abdômen e nas costas.
+    decal(box(1, 6, 1), C.hot, 4.5, 25.5, 11.8, torso, 1.2);
+    decal(box(1, 6, 1), C.hot, -4.5, 22, 11.8, torso, -1.1);
+    decal(box(1.1, 6, 1), C.hot, -6, 11, 9.8, torso, 0.3);
+    decal(box(1.2, 10, 1), C.hot, 3, 22, -11.8, torso, 0.4);
+    // Quadril em blocos de concreto com junta de lava.
+    solid(chamferBox(31, 7, 21), C.conD, 0, 2, 0, [31, 7, 21], torso);
+    decal(box(1, 7.2, 21.6), C.seam, 0, 2, 0, torso);
+    decal(box(31.6, 0.8, 21.6), C.seam, 0, 5.4, 0, torso);
     rebar(torso, -14, 30, -3, 7, -0.25, 0.55);
     rebar(torso, 15, 30, 2, 6, 0.2, -0.7);
     const pack = solid(box(20, 20, 6), C.pack, 0, 15, -13.5, [20, 20, 6], torso);
@@ -1179,6 +1180,8 @@ const AgentModels = (() => {
       solid(chamferBox(11.5, 8, 11.5), C.conL, 0, -31, 0.5, [11.5, 8, 11.5], a);
       decal(box(0.8, 3, 1), C.hot, -2.6, -32, 6.4, a);
       decal(box(0.8, 3, 1), C.hot, 2.6, -32, 6.4, a);
+      decal(box(1.1, 6, 1), C.hot, side * 1.5, -11, 6.1, a, 0.35);
+      decal(box(1.1, 5, 1), C.hot, -side * 1.5, -21.5, 5.9, a, -0.4);
       rebar(a, side * 5.6, -21, 0, 4.5, 0, -side * 1.3);
       return a;
     }
@@ -1194,22 +1197,15 @@ const AgentModels = (() => {
     solid(chamferBox(23, 22, 21, 0.15), C.con, 0, 11, 1, [23, 22, 21], head);
     decal(box(23.6, 1, 21.6), C.seam, 0, 6, 1, head);
     solid(box(24, 3.6, 5), C.conL, 0, 15.5, 10, [24, 3.6, 5], head); // testa
-    [-1, 1].forEach((k) => decal(box(5, 1.8, 1), C.hot, k * 5.2, 12.4, 11.9, head));
+    [-1, 1].forEach((k) => decal(box(5, 1.8, 1), C.hot, k * 5.2, 12.4, 12.6, head));
     solid(box(4, 5, 3), C.conL, 0, 9.5, 12, [4, 5, 3], head); // nariz
     decal(box(10, 1.2, 1), C.seam, 0, 4.2, 11.8, head);
-    rebar(head, 10, 17, -1, 5, 0, -0.9);
-    // Capacete pequeno demais para o cabeção: casco, crista e aba.
-    const helmet = pivot(head, 0, 21, 0);
-    helmet.scale.setScalar(0.82);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(16.5, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), C.helmet);
-    dome.scale.set(1, 0.85, 1.08);
-    helmet.add(dome);
-    solid(box(4.5, 4, 33), C.helmet2, 0, 12.5, 0, [4.5, 4, 33], helmet);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 2, 22), C.helmet);
-    brim.scale.set(1, 1, 1.1);
-    brim.position.set(0, 0.6, 2);
-    helmet.add(brim);
-    decal(box(9, 4, 1), C.orange, 0, 6, 17.6, helmet); // emblema
+    rebar(head, 8, 24, -1, 6, 0, -0.7);
+    // Topo da cabeça em bloco lascado, rachado pela lava.
+    solid(chamferBox(20, 5, 18, 0.2), C.conL, 0, 24.5, 1, [20, 5, 18], head);
+    decal(box(1.2, 6, 1), C.hot, 1, 21, 11.9, head, 0.3);
+    decal(box(1.2, 5, 1), C.hot, -7.5, 8.5, 11.9, head, -0.3); // lava escorrendo do olho
+    decal(box(18, 1, 1.2), C.hot, 0, 27.1, 1, head, 0.15);
 
     let phase = 0;
     let t = 0;

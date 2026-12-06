@@ -1,5 +1,5 @@
 'use strict';
-// Rebites (especialista, monstro de concreto): Buraco de Minhoca, Martelete,
+// Rebites (especialista, monstro de concreto e lava): Buraco de Minhoca, Martelete,
 // Caixão de Cimento e Sumidouro. Ordem de carga: index.html (depois de abilities.js).
 
 const REBITES = Object.freeze({
