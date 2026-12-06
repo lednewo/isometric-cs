@@ -31,6 +31,11 @@ function applyPlayer(world, round, a, input, dt, rng) {
     // já usou o toque
   } else if (input.ability && abilityInfo(KITS[a.kind] && KITS[a.kind][input.ability]).instant) {
     if (canUseAbility(round, a, input.ability)) useAbility(world, round, a, input.ability, rng);
+  } else if (input.ability && a.equipped === input.ability
+    && abilityInfo(KITS[a.kind] && KITS[a.kind][input.ability]).armed) {
+    // Equipada no primeiro toque; o segundo toque no mesmo botão ativa.
+    if (canUseAbility(round, a, input.ability)) useAbility(world, round, a, input.ability, rng);
+    a.equipped = null;
   } else if (input.ability) toggleEquip(round, a, input.ability);
   if (a.equipped && !canUseAbility(round, a, a.equipped)) a.equipped = null;
   // Drone Libélula no ar: o Vex fica parado e o controle vai para o drone.
@@ -56,6 +61,8 @@ function applyPlayer(world, round, a, input, dt, rng) {
   const held = a.detainedUntil > round.elapsed; // Pacificador: sem arma na mão
   if (held) {
     // paralisado: não atira nem usa habilidade
+  } else if (input.fire && a.equipped && abilityInfo(KITS[a.kind] && KITS[a.kind][a.equipped]).armed) {
+    // Equipada para ativar no botão (Buraco de Minhoca): o tiro não ativa nem atira.
   } else if (input.fire && a.equipped && !a.fireLock && round.phase === 'live') {
     // Atirar com a habilidade preparada: usa a habilidade (não gasta munição).
     // As de posicionar (Cortina Gélida) vão no ponto tocado/clicado.

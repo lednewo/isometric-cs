@@ -82,6 +82,20 @@ test('Buraco de Minhoca: quem está dentro não vê fora e vice-versa; não se v
   assert.equal(g.tunnelBlocks(round, 24.5, 13.1, 24.5, 17.9), true, 'atravessando o túnel: não vê');
 });
 
+test('Buraco de Minhoca: Q equipa, Q de novo cava; o tiro não ativa', () => {
+  const { round, me } = rebitesRound();
+  me.isPlayer = true; me.bot = null;
+  g.applyPlayer(world, round, me, { ability: 'q' }, 0.05, seeded(1));
+  assert.equal(me.equipped, 'q');
+  assert.equal(zoneOf(round, 'tunnel'), undefined, 'só equipou');
+  g.applyPlayer(world, round, me, { fire: true }, 0.05, seeded(1));
+  assert.equal(zoneOf(round, 'tunnel'), undefined, 'o tiro não ativa');
+  assert.equal(me.equipped, 'q', 'continua equipado');
+  g.applyPlayer(world, round, me, { ability: 'q' }, 0.05, seeded(1));
+  assert.ok(zoneOf(round, 'tunnel'), 'o segundo toque cava');
+  assert.equal(me.equipped, null);
+});
+
 test('Buraco de Minhoca: só o inimigo fica lento 1,5 s ao entrar e ao sair; aliados passam livres', () => {
   const { round, me, foe, mate } = rebitesRound();
   foe.x = 24.5; foe.y = 13.4; // logo ao lado do túnel

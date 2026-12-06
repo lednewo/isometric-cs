@@ -1334,7 +1334,11 @@ test('Rebites na cena: túnel com teto, abalo com rachaduras, prisão de rocha e
     + " for (const a of round.agents) if (a.bot) { a.bot.think = 1e9; a.bot.path = null; } }");
   s.App.input({ button: 'ability', slot: 'q' });
   s.pump(3);
-  assert.equal(s.run("round.zones.some((z) => z.kind === 'tunnel')"), true);
+  assert.equal(s.run("round.zones.some((z) => z.kind === 'tunnel')"), false, 'o primeiro toque só equipa');
+  assert.equal(s.run('round.agents[0].equipped'), 'q');
+  s.App.input({ button: 'ability', slot: 'q' });
+  s.pump(3);
+  assert.equal(s.run("round.zones.some((z) => z.kind === 'tunnel')"), true, 'o segundo toque cava');
   assert.equal(s.run("[...zoneMeshes.values()].some((m) => m.userData.rebites === 'tunnel')"), true, 'malha do túnel');
   // Martelete e Prisão Infernal pela simulação: a cena desenha sem erro.
   s.run("useAbility(world, round, round.agents[0], 'e', Math.random); useAbility(world, round, round.agents[0], 'c', Math.random)");

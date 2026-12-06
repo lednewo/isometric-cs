@@ -1084,19 +1084,19 @@
     "@agentBioRebites": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityRebitesQ": "Digs a straight tunnel where you aim until it hits an obstacle (3 fit side by side). Those inside can't see out and those outside can't see in; from outside it's a tube with a round roof. Going in or out slows for 1.5 s (ally or enemy). Lasts 8 s; returns in 40 s.",
+    "agentAbilityRebitesQ": "Tap once to equip and again to dig a straight tunnel where you aim until it hits an obstacle (3 fit side by side). Those inside can't see out and those outside can't see in; from outside it's a round-roofed tube cracked with lava. Enemies going in or out are slowed for 1.5 s; Bedrock and his allies pass freely. Lasts 8 s; returns in 40 s.",
     "@agentAbilityRebitesQ": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityRebitesE": "Stomps with the jackhammer and sends a seismic shock where he faces, through walls, cracking the ground. Anyone hit gets 5 s of nausea, half accuracy and inverted aim. Deals no damage.",
+    "agentAbilityRebitesE": "Stomps hard and sends a seismic shock where he faces, through walls, opening thick lava cracks in the ground. Anyone hit gets 5 s of nausea, half accuracy and inverted aim. Deals no damage.",
     "@agentAbilityRebitesE": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityRebitesC": "Throws a cement grenade where you aim (Relâmpago speed) that bounces once; on the second obstacle it crumbles. Whoever it hits is locked in a cement coffin (300 health): 5 s direct or 8 s after the bounce. Rebites' team kills the prisoner by shooting them; the prisoner's allies shoot the coffin to free them. Deals no damage.",
+    "agentAbilityRebitesC": "Throws a volcanic rock where you aim (Relâmpago speed) that bounces once; on the second obstacle it shatters. Whoever it hits is locked in a lava rock (300 health) and burns for 10 per second: 5 s direct or 8 s after the bounce. Bedrock's team kills the prisoner by shooting them; the prisoner's allies shoot the rock to free them.",
     "@agentAbilityRebitesC": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityRebitesX": "X opens the whole map (enemies stay hidden) and Rebites stands still aiming: tap the map to pick the spot (tap again to change) and X again to release; X with no spot cancels. Makes soft cement for 8 s: inside, enemies move 10% slower; anyone who stops is stuck until the end and takes 25 per second.",
+    "agentAbilityRebitesX": "X opens the whole map (enemies stay hidden) and Bedrock stands still aiming: tap the map to pick the spot (tap again to change) and X again to release; X with no spot cancels. The ground melts into bubbling lava for 8 s: inside, enemies move 10% slower and must run out; anyone who stops sinks to the waist, is stuck until the end and takes 15 per second.",
     "@agentAbilityRebitesX": {
         "description": "Isometric CS agent select text"
     },

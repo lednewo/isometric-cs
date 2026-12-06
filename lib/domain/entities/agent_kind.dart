@@ -19,8 +19,9 @@ enum AgentKind {
   /// Suporte inventor de animais robôs.
   vex('vex', 'Vex'),
 
-  /// Especialista, monstro de concreto e lava (túnel, abalo, prisão de rocha e lava).
-  rebites('rebites', 'Rebites');
+  /// Especialista Bedrock, monstro de concreto e lava (túnel, abalo, prisão
+  /// de rocha e lava). O id `rebites` ficou do nome antigo.
+  rebites('rebites', 'Bedrock');
 
   AgentKind(this.wireName, this.title);
 

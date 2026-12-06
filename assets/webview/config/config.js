@@ -116,4 +116,4 @@ const SQUAD_NAMES = {
   ally: ['Raposa', 'Lobo', 'Corvo', 'Tigre', 'Falcão'],
   enemy: ['Urso', 'Cobra', 'Gavião', 'Pantera', 'Touro'],
 };
-const AGENT_NAMES = { faisca: 'Faísca', arpao: 'Arpão', aurora: 'Aurora', nevoa: 'Névoa', ferrolho: 'Ferrolho', vex: 'Vex', rebites: 'Rebites' };
+const AGENT_NAMES = { faisca: 'Faísca', arpao: 'Arpão', aurora: 'Aurora', nevoa: 'Névoa', ferrolho: 'Ferrolho', vex: 'Vex', rebites: 'Bedrock' };

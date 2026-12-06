@@ -27,8 +27,9 @@ const ABILITY_NAMES = Object.freeze({
  * Regras de cada habilidade além do padrão (1 carga; a assinatura recarrega
  * em `signatureCooldown`). `charges`: cargas por round/compra; `recharge`:
  * segundos para a assinatura voltar (null = não volta no round);
- * `instant`: usa ao tocar, sem precisar atirar; `place`: usa no ponto que o
- * jogador toca/clica na tela.
+ * `instant`: usa ao tocar, sem precisar atirar; `armed`: o primeiro toque
+ * equipa e só o segundo toque no mesmo botão ativa (o tiro não ativa);
+ * `place`: usa no ponto que o jogador toca/clica na tela.
  */
 const ABILITY_INFO = Object.freeze({
   voltage: { instant: true },
@@ -38,7 +39,7 @@ const ABILITY_INFO = Object.freeze({
   dive: { place: true }, // toca/clica onde vai sair (dentro do alcance)
   dragonfly: { instant: true, recharge: 30 }, // destruído: volta em 50 s (VEX.droneBack)
   bigbear: { instant: true },
-  tunnel: { instant: true, recharge: 40 }, // túnel na mira na hora; volta em 40 s
+  tunnel: { armed: true, recharge: 40 }, // Q equipa, Q de novo cava na mira; volta em 40 s
   sinkhole: { place: true }, // X mira no mapa; toque escolhe; X de novo solta (sinkholeControl)
 });
 
