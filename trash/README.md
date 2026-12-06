@@ -25,3 +25,4 @@ Uma pasta por ideia, com:
 | [Mapa Praia](mapa-praia/README.md) | 05/12/2026 | Rio com balsas no lado da defesa, riacho com pontes no lado do ataque, coqueiros e gaivotas. |
 | [Arte do Rebites v1](rebites-arte-v1/README.md) | 06/12/2026 | Primeira arte da seleção: proporção de caricatura (cabeça grande), mãos simples. |
 | [Rebites masculino (v2)](rebites-arte-v2/README.md) | 06/12/2026 | Rebites como engenheiro: barba curta, braços fortes, abafador vermelho. Virou a engenheira de cabelo cacheado. |
+| [Rebites engenheira (v3)](rebites-arte-v3/README.md) | 06/12/2026 | Engenheira de cabelo longo e cacheado, regata e colete aberto. Virou o monstro de concreto. |

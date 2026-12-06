@@ -1080,7 +1080,7 @@
     "@agentAbilityVexX": {
         "description": "Isometric CS agent select text"
     },
-    "agentBioRebites": "A civil engineer who builds walls and bridges: there are no barriers! Hard hat with her safety goggles pushed up, long curly hair and rugged work boots that crack the ground with a stomp.",
+    "agentBioRebites": "A concrete monster who builds walls and bridges: there are no barriers! A body of concrete slabs with exposed rebar, glowing eyes and chest, and a hard hat that is too small; his stomp cracks the ground.",
     "@agentBioRebites": {
         "description": "Isometric CS agent select text"
     },
