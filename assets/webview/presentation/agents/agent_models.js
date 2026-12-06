@@ -1098,8 +1098,8 @@ const AgentModels = (() => {
   // ── Rebites (Especialista, engenheiro civil) ─────────────────────
   // Capacete de obra amarelo estilizado (crista e aba), protetor auricular
   // vermelho sobre o capacete, óculos de EPI azulados, colete laranja com
-  // faixas refletivas, cinto de ferramentas e os sapatos-martelete
-  // (marteletes pneumáticos nos pés que trepidam quando ele anda).
+  // faixas refletivas, cinto de ferramentas, braços fortes e botas de
+  // trabalho robustas (a pisada do Martelete racha o chão).
   function rebites() {
     const C = {
       shirt: toon(0x3d5a73), vest: toon(0xf26a21), stripe: glow(0xe8f0f4), pants: toon(0x5b5040), pants2: toon(0x463e32),
@@ -1113,26 +1113,19 @@ const AgentModels = (() => {
     body.scale.setScalar(UNIT);
     root.add(body);
 
-    // Pernas com joelheira e o martelete no lugar do sapato.
-    const pistons = [];
+    // Pernas com joelheira e botas de trabalho robustas (couro, biqueira e solado grosso).
+    const boot = toon(0x6b4a2e);
+    const bootD = toon(0x3a2716);
+    const sole = toon(0x24272c);
     const legs = [-1, 1].map((side) => {
       const leg = pivot(body, side * 8.5, 30, 0);
-      solid(chamferBox(12, 15, 13), C.pants, 0, -7.5, 0, [12, 15, 13], leg);
+      solid(chamferBox(12, 18, 13), C.pants, 0, -9, 0, [12, 18, 13], leg);
       solid(chamferBox(10, 6, 4), C.dsteel, 0, -10, 6.6, [10, 6, 4], leg);
-      // Carcaça amarela do martelete (o "sapato").
-      solid(chamferBox(15, 12, 17, 0.15), C.hammer, 0, -20, 1.5, [15, 12, 17], leg);
-      decal(box(15.6, 1.6, 17.6), C.gear, 0, -17, 1.5, leg);
-      decal(box(15.6, 1.2, 17.6), C.gear, 0, -23, 1.5, leg);
-      // Alças laterais do martelete.
-      [-1, 1].forEach((k) => solid(box(3, 2.5, 9), C.dsteel, k * 9, -18, 1.5, [3, 2.5, 9], leg));
-      // Pistão + ponteira de aço até o chão.
-      const piston = pivot(leg, 0, -26.5, 2);
-      solid(new THREE.CylinderGeometry(2.4, 2.4, 3, 8), C.steel, 0, 0, 0, [4.8, 3, 4.8], piston);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(2.2, 4, 8), C.dsteel);
-      tip.rotation.x = Math.PI;
-      tip.position.y = -3.2;
-      piston.add(tip);
-      pistons.push(piston);
+      solid(chamferBox(14, 10, 14, 0.12), boot, 0, -22, 0.5, [14, 10, 14], leg); // cano
+      decal(box(14.6, 2.2, 14.6), bootD, 0, -17.5, 0.5, leg); // dobra acolchoada
+      solid(chamferBox(15, 6, 21, 0.2), boot, 0, -27, 3.5, [15, 6, 21], leg); // pé com biqueira
+      solid(box(16.5, 2.6, 22.5), sole, 0, -30.4, 3.5, [16.5, 2.6, 22.5], leg); // solado grosso
+      [0, 1, 2].forEach((k) => decal(box(6, 0.8, 1), toon(0xe8d7b0), 0, -19 - k * 2.4, 7.6, leg)); // cadarço
       return leg;
     });
 
@@ -1162,9 +1155,12 @@ const AgentModels = (() => {
     function sleeve(side) {
       const a = pivot(torso, side * 19.5, 22, 0);
       a.rotation.z = -side * 0.1;
-      solid(chamferBox(10.5, 13, 10.5), C.vest, 0, -5.5, 0, [10.5, 13, 10.5], a);
-      solid(chamferBox(10, 11, 10), C.shirt, 0, -16, 0, [10, 11, 10], a);
-      solid(chamferBox(9.5, 7, 9.5), C.glove, 0, -24, 0.5, [9.5, 7, 9.5], a);
+      // Braço forte: manga arregaçada, bíceps e antebraço grossos, luva.
+      solid(chamferBox(12, 8, 12), C.shirt, 0, -3.5, 0, [12, 8, 12], a);
+      solid(chamferBox(12.5, 9, 12.5, 0.25), C.skin, 0, -11, 0, [12.5, 9, 12.5], a);
+      solid(chamferBox(11.5, 9, 11.5, 0.25), C.skin, 0, -19, 0.3, [11.5, 9, 11.5], a);
+      decal(box(12, 1.6, 12), C.orange, 0, -23.4, 0.3, a); // munhequeira
+      solid(chamferBox(10.5, 7, 10.5), C.glove, 0, -26.5, 0.5, [10.5, 7, 10.5], a);
       return a;
     }
     const gunArm = sleeve(-1);
@@ -1220,8 +1216,6 @@ const AgentModels = (() => {
       torso.position.y = 30 + (walking ? 1.4 * Math.abs(s) : 0.4 * Math.sin(t * 2));
       gunArm.rotation.x = -1.35 + 0.06 * s;
       freeArm.rotation.x = 0.4 * s;
-      // Marteletes trepidando: o pistão bate rápido quando ele anda.
-      pistons.forEach((p, i) => { p.position.y = -26.5 + (walking ? 1.2 * Math.abs(Math.sin(t * 38 + i * 1.7)) : 0); });
       head.rotation.z = 0.02 * Math.sin(t * 1.2);
     }
     root.userData = { kind: 'rebites', pack, legs, animate };

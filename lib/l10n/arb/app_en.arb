@@ -1080,7 +1080,7 @@
     "@agentAbilityVexX": {
         "description": "Isometric CS agent select text"
     },
-    "agentBioRebites": "A civil engineer who builds walls and bridges: there are no barriers! Wears a hard hat with ear muffs and safety goggles, and walks on jackhammers instead of shoes.",
+    "agentBioRebites": "A civil engineer who builds walls and bridges: there are no barriers! Wears a hard hat with ear muffs and safety goggles, has strong arms and rugged work boots that crack the ground with a stomp.",
     "@agentBioRebites": {
         "description": "Isometric CS agent select text"
     },
