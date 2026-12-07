@@ -21,6 +21,10 @@ function abilityBarOf(player) {
         active: volt || bear, beam: (volt && !!player.beam) || bear };
     }
     const charges = player.ab[slot];
+    // Faísca de ultimate ligada: Investida infinita (pronta a cada 0,5 s).
+    if (slot === 'q' && voltDash(round, player, id)) {
+      return { ...base, charges, ready: t >= (player.dashReadyAt || 0), cooldown: null };
+    }
     return { ...base, charges, ready: charges > 0,
       // Assinatura gasta: segundos até voltar (null = não volta).
       cooldown: slot === 'q' && charges <= 0 && player.ab.qCd > 0 ? Math.ceil(player.ab.qCd) : null };

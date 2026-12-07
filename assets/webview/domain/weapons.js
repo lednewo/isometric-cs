@@ -18,7 +18,7 @@ const WEAPONS = Object.freeze({
   hurricane: { name: 'Orchid', cat: 'smg', price: 1600, damage: 18.4, interval: 0.075, range: 10, mag: 25, reserve: 50, reload: 2.2, spread: 0.0314, moveSpread: 1, sound: 14, tier: 4,
     falloff: [2, 10, 0.1] }, // dano cheio até 2 m, cai em linha até 10% aos 10 m; o tiro não passa de 10 m
   warden: { name: 'Hálux', cat: 'rifle', price: 2900, damage: 30.4, interval: 0.0909, range: 20, mag: 30, reserve: 60, reload: 2.2, spread: 0.0314, moveSpread: 1, sound: 16, tier: 5 },
-  tempest: { name: 'Tempest', cat: 'rifle', price: 2000, damage: 32, interval: 0.6, range: 25, mag: 25, reserve: 50, reload: 2.4, spread: 0.0436, moveSpread: 1, sound: 16, tier: 6,
+  tempest: { name: 'Tempest', cat: 'rifle', price: 2000, damage: 50, interval: 0.6, range: 25, mag: 25, reserve: 50, reload: 2.4, spread: 0.0436, moveSpread: 1, sound: 16, tier: 6,
     semi: true }, // semiautomática (tipo FAL): um tiro por aperto do gatilho, no máximo 1 a cada 0,6 s
   mule: { name: 'Scorpion', cat: 'shotgun', price: 900, damage: 13.6, pellets: 12, interval: 0.9091, range: 5, mag: 5, reserve: 10, reload: 2.5, spread: 0.1745, moveSpread: 1, sound: 15, tier: 2 },
   thunder: { name: 'Thunder', cat: 'shotgun', price: 1850, damage: 13.6, pellets: 10, interval: 0.2857, range: 6, mag: 5, reserve: 10, reload: 2.5, spread: 0.1396, moveSpread: 1, sound: 15, tier: 4 },

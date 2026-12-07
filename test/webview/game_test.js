@@ -908,6 +908,25 @@ test('ultimate: carrega com 5 abates e zera depois de usar', () => {
   assert.ok(me.voltUntil > round.elapsed, 'Curto Circuito ligado');
 });
 
+test('Curto Circuito: Investida infinita enquanto a ultimate dura, com 0,5 s entre usos', () => {
+  const { round, me } = abilityRound('faisca');
+  me.ab.q = 0; me.ab.qCd = 20; // assinatura gasta
+  assert.equal(use(round, me, 'q'), false, 'sem ultimate: não tem carga');
+  me.ult = 5;
+  assert.equal(use(round, me, 'x'), true);
+  const dash = () => { me.x = 4.5; me.y = 15.5; me.angle = 0; return use(round, me, 'q'); };
+  assert.equal(dash(), true, 'com ultimate: usa sem carga');
+  assert.equal(me.ab.q, 0, 'não gasta carga');
+  assert.equal(dash(), false, 'antes de 0,5 s: espera');
+  round.elapsed += 0.5;
+  assert.equal(dash(), true);
+  let n = 0;
+  for (let i = 0; i < 16; i++) { round.elapsed += 0.5; if (dash()) n++; }
+  assert.ok(n >= 15, 'segue usando até a ultimate acabar: ' + n);
+  round.elapsed = me.voltUntil + 0.1;
+  assert.equal(dash(), false, 'acabou a ultimate: volta ao normal');
+});
+
 test('ultimate: morrer também conta um ponto (o abate conta para quem matou)', () => {
   const { round, me } = abilityRound('faisca');
   const foe = round.agents.find((a) => a.team !== me.team);
@@ -1715,9 +1734,9 @@ test('Sunrise: 8 m, dano cheio até 2 m e 20% aos 8 m; a rajada abre o espalhame
   assert.ok(Math.abs(me.spray - 0.01) < 1e-9, 'parou 0,5 s: zerou');
 });
 
-test('Tempest: semiautomática (tipo FAL), 1 tiro a cada 0,6 s, 2000 de preço', () => {
+test('Tempest: semiautomática (tipo FAL), 1 tiro a cada 0,6 s, 50 de dano, 2000 de preço', () => {
   const t = g.WEAPONS.tempest;
-  assert.deepEqual([t.price, t.interval, t.semi], [2000, 0.6, true]);
+  assert.deepEqual([t.price, t.interval, t.semi, t.damage], [2000, 0.6, true, 50]);
   const { round, me } = abilityRound('faisca');
   me.weapon = 'tempest'; me.ammo = 25; me.cooldown = 0;
   const shots = () => 25 - me.ammo;

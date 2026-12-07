@@ -988,7 +988,7 @@
     "@agentAbilityFaiscaC": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityFaiscaX": "10 s with +49.5% speed and electric arcs crackling off the body. Tap the ultimate again to swap your weapon for a lightning beam in hand: 96 damage per second while you hold fire.",
+    "agentAbilityFaiscaX": "10 s with +49.5% speed and electric arcs crackling off the body. Tap the ultimate again to swap your weapon for a lightning beam in hand: 96 damage per second while you hold fire. While the ultimate lasts, Dash costs no charge: use it as much as you like, 0.5 s apart.",
     "@agentAbilityFaiscaX": {
         "description": "Isometric CS agent select text"
     },
@@ -1084,7 +1084,7 @@
     "@agentAbilityVexE": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityVexC": "Throws a ball on the ground and out comes the Little Bear, a robot bear hologram that hunts the nearest enemy and attacks with its claws (25 per second). Has 340 health, moves at the same speed as a champion and stays for 10 s.",
+    "agentAbilityVexC": "Throws a ball on the ground and out comes the Little Bear, a robot bear hologram that hunts the nearest enemy and attacks with its claws (25 per second). Has 80 health, moves at the same speed as a champion and stays for 10 s.",
     "@agentAbilityVexC": {
         "description": "Isometric CS agent select text"
     },

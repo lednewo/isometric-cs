@@ -84,7 +84,7 @@ const VEX = Object.freeze({
   birdSpeed: 7.2, birdRange: 22, birdLife: 6, inhibitR: 5.2, inhibitTime: 15,
   // Ursa Menor: holograma de urso robô que caça o inimigo mais perto.
   // Ursa Menor: 340 de vida (metade em 06/12/2026), na velocidade do jogador; bot atira nela a até 6 m (bearThreat).
-  bearHp: 340, bearDps: 25, bearSpeed: 1, bearThreat: 6, bearReach: 1.05, bearR: 0.7, bearTime: 10, // fica 10 s em campo
+  bearHp: 80, bearDps: 25, bearSpeed: 1, bearThreat: 6, bearReach: 1.05, bearR: 0.7, bearTime: 10, // fica 10 s em campo
   // Ursa Maior: colete de 480 (−40% em 07/12/2026), mais lento, e rastro de fogo verde.
   bigArmor: 480, bigSpeed: 0.8, bigFire: 0.8, bigTime: 8, fireDps: 15, fireTime: 3, fireR: 0.9, fireGap: 0.7,
 });
@@ -98,7 +98,13 @@ function chargesOf(kind, slot) {
 
 // Curto Circuito (ultimate da Faísca): 10 s, +30% de velocidade, raio na mão.
 // Curto Circuito: 1,495× de velocidade e 96/s no raio (+15% e +20% em 07/12/2026).
-const VOLTAGE = Object.freeze({ time: 10, speed: 1.495, dps: 96, range: 11 });
+// dashGap: com a ultimate ligada, a Investida não gasta carga; só espera 0,5 s entre um uso e outro.
+const VOLTAGE = Object.freeze({ time: 10, speed: 1.495, dps: 96, range: 11, dashGap: 0.5 });
+
+/** Faísca de ultimate ligada: a assinatura (Investida) é infinita, com 0,5 s entre usos. */
+function voltDash(round, a, id) {
+  return id === 'dash' && a.voltUntil > round.elapsed;
+}
 
 function speedMul(round, a) {
   if (a.detainedUntil > round.elapsed) return 0; // Pacificador: paralisado
@@ -415,6 +421,13 @@ function useAbility(world, round, a, slot, rng) {
   const id = kit && kit[slot];
   if (!id || !a.alive || round.phase !== 'live') return false;
   if (a.silencedUntil > round.elapsed || a.detainedUntil > round.elapsed) return false; // paralisado
+  if (voltDash(round, a, id)) {
+    if (round.elapsed < (a.dashReadyAt || 0)) return false;
+    if (!ABILITY_FX[id](world, round, a, rng || Math.random)) return false;
+    a.dashReadyAt = round.elapsed + VOLTAGE.dashGap; // não gasta carga
+    round.events.push({ type: 'ability', agentId: a.id, id, slot });
+    return true;
+  }
   if (slot === 'x' ? a.ult < CONFIG.ultKills : a.ab[slot] <= 0) return false;
   if (!ABILITY_FX[id](world, round, a, rng || Math.random)) return false;
   if (slot === 'x') a.ult = 0;
