@@ -8,6 +8,7 @@ import 'package:isometric_cs/data/datasources/home_remote_datasource.dart';
 import 'package:isometric_cs/data/repositories/home_repository_impl.dart';
 import 'package:isometric_cs/domain/interfaces/home_repository.dart';
 import 'package:isometric_cs/presentation/agent_select/view_model/agent_select_cubit.dart';
+import 'package:isometric_cs/presentation/friends/view_model/friends_cubit.dart';
 import 'package:isometric_cs/presentation/home/view_model/home_cubit.dart';
 import 'package:isometric_cs/presentation/hud/view_model/hud_cubit.dart';
 import 'package:isometric_cs/presentation/hud/view_model/minimap_cubit.dart';
@@ -16,6 +17,7 @@ import 'package:isometric_cs/presentation/login/view_model/login_cubit.dart';
 import 'package:isometric_cs/presentation/match/view_model/match_cubit.dart';
 import 'package:isometric_cs/presentation/menu/view_model/menu_cubit.dart';
 import 'package:isometric_cs/presentation/paywall/paywall_cubit.dart';
+import 'package:isometric_cs/presentation/room/view_model/room_cubit.dart';
 import 'package:isometric_cs/presentation/splash/view_model/splash_cubit.dart';
 import 'package:isometric_cs/presentation/training/view_model/training_cubit.dart';
 import 'package:dio/dio.dart';
@@ -76,6 +78,8 @@ class AppInjector {
       )
       ..registerFactory<SplashCubit>(SplashCubit.new)
       ..registerFactory<MenuCubit>(MenuCubit.new)
+      ..registerFactory<FriendsCubit>(() => FriendsCubit(inject()))
+      ..registerFactory<RoomCubit>(RoomCubit.new)
       ..registerFactory<AgentSelectCubit>(AgentSelectCubit.new)
       ..registerFactory<MatchCubit>(MatchCubit.new)
       ..registerFactory<TrainingCubit>(TrainingCubit.new)

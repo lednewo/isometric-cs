@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Isometric CS</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap">
+<style>
+  :root { --bg:#0B0D10; --panel:#161A21; --line:#2A303A; --accent:#F26A21; --accentDark:#2A1A12;
+          --teal:#3FD0C9; --text:#EEF1F4; --muted:#9AA3AF; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); overflow:hidden;
+               font-family:'Chakra Petch', system-ui, sans-serif; -webkit-tap-highlight-color:transparent;
+               -webkit-user-select:none; user-select:none; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  button:focus-visible { outline:2px solid var(--teal); outline-offset:3px; }
+
+
+  /* ── Menu (mesmo desenho da MenuView do app): topo com abas ── */
+  #topbar { position:absolute; z-index:5; top:0; left:0; right:0; height:64px; display:flex; align-items:center; gap:12px;
+            padding:0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+            background:linear-gradient(#0B0D10f2, #0B0D1000); }
+  .me { display:flex; align-items:center; gap:10px; min-width:0; width:180px; }
+  .av { width:40px; height:40px; background:var(--panel); border:2px solid var(--accent); display:grid; place-items:start center; flex:none; overflow:hidden; }
+  .av img { width:64px; margin-top:-2px; }
+  .me b { display:block; font-size:15px; letter-spacing:1.5px; white-space:nowrap; }
+  .me small { display:block; font-size:11px; color:var(--muted); letter-spacing:1px; }
+  .tabs { margin:0 auto; display:flex; gap:4px; background:#161A21cc; border:1px solid var(--line); padding:4px; }
+  .tab { position:relative; border:0; background:transparent; padding:9px 16px; font-weight:700; font-size:13px; letter-spacing:2px; color:var(--muted); }
+  .tab[aria-selected="true"] { background:var(--accent); color:var(--bg); }
+  .tab .dot { position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; padding:0 4px; border-radius:9px; background:var(--teal); color:var(--bg); font-size:11px; line-height:18px; display:none; }
+  .topright { width:180px; }
+  @media (max-width:760px) { .me .txt, .topright { display:none; } .me { width:auto; } .tab { padding:9px 10px; font-size:12px; letter-spacing:1px; } }
+
+  #menu { position:absolute; inset:0; overflow:auto; }
+  .band { position:absolute; left:-120px; right:-120px; top:70px; height:120px; background:rgba(242,106,33,.06); transform:rotate(-10.3deg); pointer-events:none; }
+  .line { position:absolute; left:-120px; right:-120px; bottom:40px; height:2px; background:rgba(63,208,201,.25); transform:rotate(-10.3deg); pointer-events:none; }
+  .page { position:relative; min-height:100%; padding:80px 24px 24px; max-width:1100px; margin:0 auto; display:none; }
+  .page.on { display:flex; }
+  .label { font-weight:600; font-size:12px; letter-spacing:3px; color:var(--muted); margin:0 0 8px; }
+  button:active:not(:disabled) { transform:scale(.97); }
+
+  /* Início: o Faísca no meio, modos e PLAY ao lado */
+  #pg-play { align-items:center; gap:24px; }
+  .hero { flex:1; position:relative; height:min(72vh, 600px); min-height:360px; display:flex; align-items:flex-end; justify-content:center; }
+  .hero .glow { position:absolute; bottom:2%; width:60%; height:46px; border-radius:50%; background:radial-gradient(#3FD0C966, #3FD0C900 70%); }
+  .hero .beam { position:absolute; bottom:4%; width:46%; height:96%; background:linear-gradient(#3FD0C900, #3FD0C91c); clip-path:polygon(32% 0,68% 0,100% 100%,0 100%); }
+  .hero img { position:relative; height:100%; max-width:100%; object-fit:contain; animation:idle 3.2s ease-in-out infinite; filter:drop-shadow(0 10px 18px #000a); }
+  @keyframes idle { 0%,100% { transform:translateY(0) } 50% { transform:translateY(-6px) } }
+  .hero .name { position:absolute; left:0; top:4%; }
+  .hero .name small { font-weight:600; font-size:12px; letter-spacing:3px; color:var(--teal); }
+  .hero .name h1 { margin:4px 0 0; font-size:46px; letter-spacing:4px; line-height:1; }
+  .hero .name p { margin:8px 0 0; font-weight:600; font-size:12px; letter-spacing:2px; color:var(--muted); }
+  .opts { width:340px; display:flex; flex-direction:column; }
+  .mode { display:flex; align-items:center; gap:12px; padding:16px; background:var(--panel); border:1px solid var(--line); text-align:left; transition:transform .12s, background .16s, border-color .16s; }
+  .mode .ico { width:44px; height:44px; background:var(--bg); display:grid; place-items:center; flex:none; }
+  .mode b { display:block; font-size:18px; letter-spacing:2px; }
+  .mode small { display:block; margin-top:4px; font-size:12px; font-weight:600; letter-spacing:.5px; color:var(--muted); }
+  .mode .chk { margin-left:auto; opacity:0; flex:none; }
+  .mode[aria-pressed="true"] { background:var(--accentDark); border:2px solid var(--accent); padding:15px; }
+  .mode[aria-pressed="true"] .chk { opacity:1; }
+  .play { height:64px; border:0; background:var(--accent); color:var(--bg); font-weight:700; font-size:24px; letter-spacing:8px;
+          clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px); transition:transform .12s; }
+  .play:disabled { background:var(--panel); color:var(--muted); cursor:default; }
+  .hint { height:18px; margin:8px 0 0; text-align:center; font-weight:600; font-size:12px; letter-spacing:1px; color:var(--muted); }
+  .how { align-self:center; margin-top:4px; background:none; border:0; padding:8px; font-weight:600; font-size:12px; letter-spacing:2px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  @media (max-width:760px) { #pg-play { flex-direction:column; align-items:stretch; } .hero { height:46vh; min-height:280px; } .hero .name h1 { font-size:32px; } .opts { width:auto; } }
+
+  /* Multiplayer */
+  #pg-multi { flex-direction:column; }
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .card { position:relative; min-height:220px; padding:22px; text-align:left; border:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; justify-content:flex-end; gap:6px; overflow:hidden; }
+  .card b { font-size:24px; letter-spacing:3px; }
+  .card small { font-size:13px; font-weight:600; color:var(--muted); letter-spacing:.5px; }
+  .card .big { position:absolute; right:-10px; top:-10px; opacity:.14; }
+  .card.go { border:2px solid var(--accent); background:linear-gradient(135deg, #2A1A12, #161A21); }
+  .card:disabled { cursor:not-allowed; color:var(--muted); }
+  .card:disabled b { color:#6E7886; }
+  .card .soon { position:absolute; top:14px; left:14px; background:var(--line); color:var(--text); font-weight:700; font-size:11px; letter-spacing:2px; padding:5px 9px; display:flex; gap:6px; align-items:center; }
+  @media (max-width:760px) { .cards { grid-template-columns:1fr; } .card { min-height:140px; } }
+  .sub { display:none; flex-direction:column; gap:14px; width:100%; }
+  .sub.on { display:flex; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .btn { height:46px; padding:0 18px; border:0; background:var(--accent); color:var(--bg); font-weight:700; letter-spacing:2px; }
+  .btn.sec { background:var(--panel); color:var(--text); border:1px solid var(--line); }
+  .field { height:46px; min-width:0; flex:1; padding:0 14px; background:var(--bg); border:1px solid var(--line); color:var(--text); font:600 15px 'Chakra Petch', sans-serif; letter-spacing:2px; text-transform:uppercase; -webkit-user-select:text; user-select:text; }
+  .field:focus { outline:2px solid var(--teal); }
+  .note2 { font-size:12px; font-weight:600; color:var(--muted); letter-spacing:.5px; margin:0; min-height:16px; }
+  .backlink { align-self:flex-start; background:none; border:0; color:var(--muted); font-weight:600; letter-spacing:2px; font-size:12px; padding:4px 0; }
+  .code { font-size:30px; letter-spacing:8px; color:var(--teal); font-weight:700; }
+  .teams { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .team h3 { margin:0 0 8px; font-size:14px; letter-spacing:3px; }
+  .slot { height:50px; display:flex; align-items:center; gap:10px; padding:0 10px; margin-bottom:6px; background:var(--panel); border:1px solid var(--line); font-weight:600; letter-spacing:1px; }
+  .slot .av { width:34px; height:34px; border-width:1px; }
+  .slot .av img { width:54px; }
+  .slot .who { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .slot .who small { color:var(--muted); font-size:11px; margin-left:8px; }
+  .slot.empty { border-style:dashed; color:var(--muted); }
+  .slot button { background:none; border:1px solid var(--line); color:var(--text); padding:6px 10px; font-weight:700; font-size:11px; letter-spacing:1.5px; }
+  @media (max-width:760px) { .teams { grid-template-columns:1fr; } }
+
+  /* Amigos */
+  #pg-friends { flex-direction:column; gap:18px; max-width:760px; }
+  .idcard { flex-wrap:wrap; display:flex; align-items:center; gap:14px; padding:16px; background:var(--panel); border:1px solid var(--line); }
+  .idcard b { font-size:20px; letter-spacing:2px; } .idcard b span { color:var(--muted); }
+  .list { display:flex; flex-direction:column; gap:6px; }
+  .item { display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--panel); border:1px solid var(--line); font-weight:600; letter-spacing:1px; }
+  .item .who { flex:1; }
+  .item button { background:none; border:1px solid var(--line); color:var(--text); padding:6px 10px; font-weight:700; font-size:11px; letter-spacing:1.5px; }
+  .empty { padding:14px; border:1px dashed var(--line); color:var(--muted); font-size:13px; font-weight:600; }
+  .err { color:#FF7A6B; }
+  .toast { position:fixed; z-index:9; left:50%; bottom:28px; transform:translateX(-50%); background:#161A21; border:1px solid var(--teal); padding:10px 16px; font-weight:600; letter-spacing:1px; display:none; }
+  /* Placar e telas entre rounds (no app: MatchScoreBar e MatchPhaseOverlay) */
+  #score { position:absolute; z-index:3; top:max(8px, env(safe-area-inset-top)); left:max(8px, env(safe-area-inset-left)); display:none;
+           background:rgba(0,0,0,.55); border-radius:10px; padding:4px 12px; font-weight:700; font-size:14px; letter-spacing:1px; pointer-events:none; white-space:nowrap; }
+  #score small { font-size:11px; font-weight:600; margin-left:10px; color:rgba(255,255,255,.7); }
+  #score small.side { margin-left:6px; }
+  #phase { position:absolute; z-index:4; inset:0; display:none; place-items:center; text-align:center; pointer-events:none; }
+  #phase.dim { background:rgba(0,0,0,.6); pointer-events:auto; }
+  #phase h2 { margin:0; font-size:40px; letter-spacing:4px; text-shadow:0 2px 6px #000; }
+  #phase p { margin:10px 0 0; font-weight:600; font-size:15px; letter-spacing:1px; white-space:pre-line; text-shadow:0 1px 4px #000; }
+  #phase .acts { margin-top:18px; display:flex; gap:10px; justify-content:center; }
+  #phase button { border:0; padding:12px 20px; font-weight:700; letter-spacing:2px; background:var(--accent); color:var(--bg); }
+  #phase button.sec { background:var(--panel); color:var(--text); border:1px solid var(--line); }
+  #phase .tb { color:var(--accent); }
+  /* Fim de partida: placar geral e MVPs na cena; aqui só a faixa de baixo */
+  #phase.end { place-items:end center; padding-bottom:10px; }
+  #phase.end > div { display:flex; align-items:center; gap:14px; pointer-events:auto; }
+  #phase.end h2 { font-size:28px; } #phase.end p { display:none; } #phase.end .acts { margin-top:0; }
+
+  /* Regras */
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); max-width:520px; padding:24px; font-family:system-ui, sans-serif; }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  dialog h2 { margin:0 0 12px; font-family:'Chakra Petch', sans-serif; letter-spacing:2px; }
+  dialog li { margin-bottom:10px; line-height:1.4; color:#D5DAE0; }
+  dialog button { margin-top:8px; float:right; background:var(--accent); color:var(--bg); border:0; padding:10px 18px; font-family:'Chakra Petch', sans-serif; font-weight:700; letter-spacing:2px; }
+
+  /* Seleção e partida (as páginas reais do jogo, num iframe) */
+  #screen { position:absolute; inset:0; width:100%; height:100%; border:0; display:none; background:#07090C; }
+  .back { position:absolute; z-index:3; top:max(8px, env(safe-area-inset-top)); left:max(8px, env(safe-area-inset-left)); display:none;
+          width:44px; height:44px; border:0; background:transparent; color:#fff; font-size:24px; }
+  .back.text { width:auto; padding:0 12px; font-size:12px; letter-spacing:2px; font-weight:600; background:#0b0d10cc; border:1px solid #ffffff33; top:auto; bottom:max(80px, env(safe-area-inset-bottom)); }
+  .note { position:fixed; z-index:4; right:8px; top:8px; font:600 10px/1.3 system-ui, sans-serif; color:#6E7886; letter-spacing:.06em; pointer-events:none; text-align:right; }
+</style>
+</head>
+<body>
+<header id="topbar">
+  <div class="me"><span class="av"><img src="img/agents/art_faisca.svg" alt=""></span><span class="txt"><b id="meName">JOGADOR</b><small id="meTag">#0000</small></span></div>
+  <nav class="tabs" role="tablist" aria-label="Menu">
+    <button class="tab" role="tab" data-tab="play" aria-selected="true">INÍCIO</button>
+    <button class="tab" role="tab" data-tab="multi" aria-selected="false">MULTIPLAYER</button>
+    <button class="tab" role="tab" data-tab="friends" aria-selected="false">AMIGOS<span class="dot" id="friendsDot"></span></button>
+  </nav>
+  <div class="topright"></div>
+</header>
+<main id="menu">
+  <div class="band"></div><div class="line"></div>
+
+  <section class="page on" id="pg-play">
+    <div class="hero">
+      <div class="beam"></div><div class="glow"></div>
+      <img src="img/agents/art_faisca.svg" alt="Faísca">
+      <div class="name"><small>CAMPEÃO EM DESTAQUE</small><h1>FAÍSCA</h1><p>TIRO TÁTICO 5X5</p></div>
+    </div>
+    <div class="opts">
+      <p class="label">MODO DE JOGO</p>
+      <button class="mode" data-mode="bots" aria-pressed="false">
+        <span class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3FD0C9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6"/></svg></span>
+        <span><b>OFFLINE BOTS</b><small>5 × 5 contra bots · plantar e desarmar a bomba</small></span>
+        <svg class="chk" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#F26A21"/><path d="M7.5 12.5l3 3 6-6.5" stroke="#0B0D10" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="mode" data-mode="training" aria-pressed="false" style="margin-top:8px">
+        <span class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3FD0C9" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></span>
+        <span><b>ESTANDE DE TREINO</b><small>Sala com bonecos de teste · dinheiro e habilidades infinitos</small></span>
+        <svg class="chk" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#F26A21"/><path d="M7.5 12.5l3 3 6-6.5" stroke="#0B0D10" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div style="height:24px"></div>
+      <button class="play" id="play" disabled>PLAY</button>
+      <p class="hint" id="hint">Escolha um modo de jogo para continuar</p>
+      <div style="display:flex;justify-content:center;gap:4px">
+        <button class="how" id="agents"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c2.4-.4 4.4 1 5 4.3"/></svg>CAMPEÕES</button>
+        <button class="how" id="how"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg>COMO JOGAR</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="pg-multi">
+    <div class="sub on" id="multiHome">
+      <p class="label">MULTIPLAYER</p>
+      <div class="cards">
+        <button class="card" id="findGame" disabled aria-disabled="true">
+          <span class="soon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>EM BREVE</span>
+          <svg class="big" width="200" height="200" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <b>PROCURAR JOGO</b><small>Fila automática com outros jogadores.</small>
+        </button>
+        <button class="card go" id="customRoom">
+          <svg class="big" width="200" height="200" viewBox="0 0 24 24" fill="none" stroke="#F26A21" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-7h6v7"/></svg>
+          <b>SALA PERSONALIZADA</b><small>Crie uma sala, chame os amigos e monte os times.</small>
+        </button>
+      </div>
+    </div>
+    <div class="sub" id="roomEntry">
+      <button class="backlink" data-back="multiHome">← MULTIPLAYER</button>
+      <p class="label">SALA PERSONALIZADA</p>
+      <div class="row"><button class="btn" id="createRoom">CRIAR SALA</button></div>
+      <p class="label" style="margin-top:12px">ENTRAR COM CÓDIGO</p>
+      <div class="row" style="max-width:520px"><input class="field" id="joinCode" maxlength="6" placeholder="EX.: K7Q2XA" autocomplete="off" aria-label="Código da sala"><button class="btn sec" id="joinRoom">ENTRAR</button></div>
+      <p class="note2" id="joinMsg"></p>
+    </div>
+    <div class="sub" id="roomLobby">
+      <button class="backlink" id="leaveRoom">← SAIR DA SALA</button>
+      <div class="row" style="justify-content:space-between">
+        <div><p class="label" style="margin:0">CÓDIGO DA SALA</p><span class="code" id="roomCode"></span></div>
+        <div class="row"><button class="btn sec" id="copyCode">COPIAR CÓDIGO</button><button class="btn sec" id="swapSide">TROCAR DE LADO</button></div>
+      </div>
+      <div class="teams">
+        <div class="team"><h3 style="color:#F0A040">ATAQUE</h3><div id="teamAttack"></div></div>
+        <div class="team"><h3 style="color:#4AA8FF">DEFESA</h3><div id="teamDefense"></div></div>
+      </div>
+      <div class="row" style="justify-content:space-between">
+        <p class="note2">Vagas vazias viram bots na hora de começar. Os amigos entram de verdade quando o online estiver no ar.</p>
+        <button class="btn" id="startRoom">INICIAR PARTIDA</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="pg-friends">
+    <div class="idcard"><span class="av"><img src="img/agents/art_faisca.svg" alt=""></span>
+      <div style="flex:1;min-width:0"><p class="label" style="margin:0 0 4px">SEU ID DE JOGADOR</p><b id="myId"></b>
+        <div class="row" id="nameEdit" hidden style="margin-top:8px"><input class="field" id="nameField" maxlength="16" aria-label="Seu nome" autocomplete="off"><button class="btn" id="nameSave">SALVAR</button></div></div>
+      <button class="btn sec" id="nameBtn">MUDAR NOME</button>
+      <button class="btn sec" id="copyId">COPIAR</button></div>
+    <div>
+      <p class="label">ADICIONAR AMIGO</p>
+      <div class="row"><input class="field" id="friendId" placeholder="NOME#1234" autocomplete="off" maxlength="21" aria-label="ID do amigo"><button class="btn" id="sendReq">ENVIAR SOLICITAÇÃO</button></div>
+      <p class="note2" id="friendMsg"></p>
+    </div>
+    <div><p class="label">SOLICITAÇÕES RECEBIDAS</p><div class="list" id="incoming"></div></div>
+    <div><p class="label">ENVIADAS</p><div class="list" id="outgoing"></div></div>
+    <div><p class="label">AMIGOS</p><div class="list" id="friendsList"></div></div>
+  </section>
+</main>
+
+<dialog id="rules">
+  <h2>Como funciona</h2>
+  <ul>
+    <li>O ataque precisa plantar a bomba no site A ou B e protegê-la até detonar.</li>
+    <li>A defesa precisa impedir o plant ou desarmar a bomba (5 segundos; passando da metade, se parar, volta dos 2,5 s).</li>
+    <li>O round também acaba quando uma equipe inteira é eliminada.</li>
+    <li>7 rounds no ataque e depois 7 na defesa. Vence quem chegar a 8. No 7x7 vai para o DESEMPATE: as equipes alternam ataque e defesa a cada round, e vence quem ganhar 2 rounds seguidos.</li>
+    <li>A explosão da bomba mata qualquer um dentro do raio, das duas equipes.</li>
+    <li>Fase de compra antes de cada round (20 s no primeiro, 15 s nos outros): toque em LOJA para comprar armas e coletes. No computador: tecla B.</li>
+    <li>Na fase de compra a defesa já pode se posicionar nos sites A e B, mas um campo de força azul não deixa ir para o meio. O ataque espera no spawn.</li>
+    <li>A bomba começa no chão perto do ataque: passe por cima para pegar. Para entregar a outro, toque em SOLTAR BOMBA (tecla G).</li>
+    <li>Dedo esquerdo: andar · Dedo direito: mirar e atirar · Botões Q, E, C e X: habilidades · Segure o botão amarelo para plantar ou desarmar.</li>
+    <li>No computador: WASD anda, mouse mira e atira, Q/E/C/X habilidades, F planta/desarma, G solta a bomba, B loja, Tab placar.</li>
+    <li>Habilidades: Q é grátis e recarrega em 30 s; E (200) e C (500) se compram na loja; X (ultimate) carrega com 5 abates. Toque na habilidade para preparar e atire para usar (não gasta munição).</li>
+  </ul>
+  <form method="dialog"><button>ENTENDI</button></form>
+</dialog>
+
+<iframe id="screen" title="Jogo"></iframe>
+<button class="back" id="back" aria-label="Voltar ao menu">←</button>
+<div id="score" aria-live="polite"></div>
+<div id="phase"><div><h2 id="phaseTitle"></h2><p id="phaseText"></p><div class="acts" id="phaseActs"></div></div></div>
+
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let mode = null, view = 'menu', agent = 'faisca', map = null, gallery = false, roomSide = null;
+
+
+  function show(next, src) {
+    view = next;
+    $('menu').style.display = next === 'menu' ? '' : 'none';
+    $('topbar').style.display = next === 'menu' ? '' : 'none';
+    $('screen').style.display = next === 'menu' ? 'none' : 'block';
+    $('screen').src = src || 'about:blank';
+    $('back').style.display = next === 'menu' ? 'none' : 'block';
+    $('back').classList.toggle('text', next === 'jogo');
+    $('score').style.display = 'none';
+    hidePhase();
+    clearTimeout(match.timer);
+    $('back').textContent = next === 'jogo' ? (mode === 'training' ? 'SAIR DO TREINO' : 'SAIR DA PARTIDA') : '←';
+  }
+
+  // Teclado: o jogo roda dentro do iframe; devolve o foco a ele e repassa as
+  // teclas que caírem na página principal (ex.: depois de clicar em Continuar).
+  const gameWin = () => (view === 'jogo' ? $('screen').contentWindow : null);
+  $('screen').addEventListener('load', () => { const w = gameWin(); if (w) w.focus(); });
+  for (const type of ['keydown', 'keyup']) {
+    addEventListener(type, (e) => {
+      const w = gameWin();
+      if (!w || !w.KeyboardEvent) return;
+      if (e.code === 'Tab') e.preventDefault();
+      w.dispatchEvent(new w.KeyboardEvent(type, { code: e.code, key: e.key }));
+    });
+  }
+  $('back').onclick = () => { roomSide = null; show('menu'); };
+
+  // ── Partida: mesmas regras do MatchProgress/MatchCubit do app ──
+  const PER_HALF = 7, TO_WIN = 8, LEAD = 2;
+  const REASON = { elimination: 'Equipe eliminada', time: 'O tempo acabou', bomb: 'A bomba detonou', defuse: 'A bomba foi desarmada' };
+  const match = { me: 0, enemy: 0, roundId: 0, timer: 0, live: false };
+  const played = () => match.me + match.enemy;
+  let startSide = 'attack'; // lado do começo, escolhido depois do mapa
+  const flip = (s) => s === 'attack' ? 'defense' : 'attack';
+  const sideFor = (n) => {
+    const s = n <= PER_HALF ? 'attack' : n <= PER_HALF * 2 ? 'defense' : ((n - PER_HALF * 2 - 1) % 2 === 0 ? 'attack' : 'defense');
+    return startSide === 'defense' ? flip(s) : s;
+  };
+  const isOvertime = () => played() >= PER_HALF * 2;
+  const isOver = () => { const hi = Math.max(match.me, match.enemy), lo = Math.min(match.me, match.enemy); return hi >= TO_WIN && hi - lo >= LEAD; };
+  const color = (s) => s === 'attack' ? '#F0A040' : '#4AA8FF';
+
+  function drawScore() {
+    const n = played() + 1, s = sideFor(n);
+    $('score').style.display = 'block';
+    $('score').innerHTML = `<span style="color:${color(s)}">VOCÊ ${match.me}</span>  :  <span style="color:${color(s === 'attack' ? 'defense' : 'attack')}">${match.enemy} INIMIGO</span>` +
+      `<small>Round ${n}${isOvertime() ? ' · <b class="tb" style="color:#F26A21">DESEMPATE</b>' : ''}</small><small class="side" style="color:${color(s)}">${s === 'attack' ? 'Ataque' : 'Defesa'}</small>`;
+  }
+  function hidePhase() { $('phase').style.display = 'none'; $('phase').classList.remove('end'); }
+  function showPhase(title, text, acts, dim) {
+    $('phaseTitle').textContent = title;
+    $('phaseText').textContent = text;
+    $('phaseActs').innerHTML = '';
+    for (const [label, fn, sec] of acts) {
+      const b = document.createElement('button'); b.textContent = label.toUpperCase(); b.onclick = fn; if (sec) b.className = 'sec';
+      $('phaseActs').append(b);
+    }
+    $('phase').classList.toggle('dim', !!dim);
+    $('phase').style.display = 'grid';
+  }
+  function startRound() {
+    hidePhase();
+    const w = gameWin(); if (w) w.focus();
+    match.roundId++; match.live = true;
+    drawScore();
+    const app = $('screen').contentWindow && $('screen').contentWindow.App;
+    if (app) app.startRound({ roundId: match.roundId, playerSide: sideFor(played() + 1), matchRound: played() + 1, playerAgent: agent, map: map || undefined });
+  }
+  function newMatch() { match.me = 0; match.enemy = 0; startRound(); }
+  function roundEnded(msg) {
+    if (!match.live || msg.roundId !== match.roundId) return;
+    match.live = false;
+    const won = msg.winner === sideFor(played() + 1);
+    if (won) match.me++; else match.enemy++;
+    drawScore();
+    if (isOver()) {
+      const win = match.me > match.enemy;
+      const app = $('screen').contentWindow && $('screen').contentWindow.App;
+      if (app && app.showMatchSummary) app.showMatchSummary({ playerWon: win, playerScore: match.me, enemyScore: match.enemy });
+      showPhase(win ? 'Vitória!' : 'Derrota', '', [['Jogar de novo', newMatch], ['Sair da partida', () => show('menu'), true]], false);
+      $('phase').classList.add('end');
+      return;
+    }
+    if (played() === PER_HALF) {
+      showPhase('Intervalo', `${match.me}  :  ${match.enemy}\nTroca de lados: agora sua equipe defende.`, [['Continuar', startRound]], true);
+      return;
+    }
+    const lines = [REASON[msg.reason] || ''];
+    if (isOvertime()) lines.push('DESEMPATE: vence quem ganhar 2 rounds seguidos');
+    showPhase(won ? 'Round vencido' : 'Round perdido', lines.join('\n'), [], false);
+    match.timer = setTimeout(startRound, 4000);
+  }
+
+  // Mensagens da seleção (no app, quem recebe é o Flutter).
+  addEventListener('message', (e) => {
+    const msg = e.data || {};
+    if (view === 'selecao' && msg.type === 'ready' && (gallery || mode === 'training')) {
+      const w = $('screen').contentWindow;
+      if (w && w.setMode) w.setMode(gallery ? 'agents' : 'training');
+    } else if (view === 'selecao' && !gallery && msg.type === 'agentLocked' && /^[a-z]+$/.test(msg.agent || '')) {
+      agent = msg.agent;
+      map = /^[a-z]+$/.test(msg.map || '') ? msg.map : null;
+      startSide = roomSide || (msg.side === 'defense' ? 'defense' : 'attack');
+      show('jogo', 'jogo.html?v=1');
+    } else if (view === 'jogo' && msg.from === 'jogo' && msg.type === 'ready') {
+      const appNow = $('screen').contentWindow && $('screen').contentWindow.App;
+      if (appNow && appNow.setPlayerName) appNow.setPlayerName({ name: me.name });
+      if (mode === 'training') {
+        const app = $('screen').contentWindow && $('screen').contentWindow.App;
+        if (app) app.startTraining({ playerAgent: agent });
+        $('screen').contentWindow.focus();
+      } else newMatch();
+    } else if (view === 'jogo' && msg.from === 'jogo' && msg.type === 'roundEnded') {
+      roundEnded(msg);
+    }
+  });
+
+  // ── Perfil local (até o online, fica guardado neste navegador) ──
+  const store = {
+    get(k, d) { try { const v = JSON.parse(localStorage.getItem('ics.' + k)); return v ?? d; } catch (_) { return d; } },
+    set(k, v) { try { localStorage.setItem('ics.' + k, JSON.stringify(v)); } catch (_) { /* sem storage */ } },
+  };
+  const rnd = (n, abc) => Array.from({ length: n }, () => abc[Math.floor(Math.random() * abc.length)]).join('');
+  const me = store.get('me', null) || { name: 'JOGADOR', tag: rnd(4, '0123456789') };
+  store.set('me', me);
+  const myId = () => `${me.name}#${me.tag}`;
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  $('meName').textContent = me.name;
+  $('meTag').textContent = '#' + me.tag;
+  $('myId').innerHTML = `${esc(me.name)}<span>#${esc(me.tag)}</span>`;
+  function toast(text) {
+    let t = document.querySelector('.toast');
+    if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+    t.textContent = text; t.style.display = 'block';
+    clearTimeout(toast.t); toast.t = setTimeout(() => { t.style.display = 'none'; }, 2400);
+  }
+  const copy = (text) => {
+    const done = () => toast('Copiado: ' + text);
+    try { navigator.clipboard.writeText(text).then(done, () => toast(text)); } catch (_) { toast(text); }
+  };
+
+  // ── Abas ──
+  function selectTab(tab) {
+    document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    for (const [id, t] of [['pg-play', 'play'], ['pg-multi', 'multi'], ['pg-friends', 'friends']]) $(id).classList.toggle('on', t === tab);
+    $('menu').scrollTop = 0;
+  }
+  document.querySelectorAll('.tab').forEach((b) => b.onclick = () => selectTab(b.dataset.tab));
+
+  // ── Início ──
+  document.querySelectorAll('.mode').forEach((b) => b.onclick = () => {
+    mode = b.dataset.mode;
+    document.querySelectorAll('.mode').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+    $('play').disabled = false;
+    $('hint').textContent = '';
+  });
+  $('how').onclick = () => $('rules').showModal();
+  $('play').onclick = () => { if (mode) { gallery = false; roomSide = null; show('selecao', 'selecao.html?v=1'); } };
+  $('agents').onclick = () => { gallery = true; show('selecao', 'selecao.html?v=1'); };
+
+  // ── Multiplayer ──
+  function sub(id) { for (const s of ['multiHome', 'roomEntry', 'roomLobby']) $(s).classList.toggle('on', s === id); }
+  document.querySelectorAll('[data-back]').forEach((b) => b.onclick = () => sub(b.dataset.back));
+  let room = null; // { code, mySide, slots: { attack: [...], defense: [...] } }
+  const SLOTS = 5;
+  $('customRoom').onclick = () => sub(room ? 'roomLobby' : 'roomEntry');
+  $('createRoom').onclick = () => {
+    room = { code: rnd(6, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'), mySide: 'attack', slots: { attack: [{ kind: 'me' }], defense: [] } };
+    drawRoom(); sub('roomLobby');
+  };
+  $('joinCode').oninput = () => { $('joinCode').value = $('joinCode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); $('joinMsg').textContent = ''; };
+  $('joinRoom').onclick = () => {
+    const ok = $('joinCode').value.length === 6;
+    $('joinMsg').className = 'note2' + (ok ? '' : ' err');
+    $('joinMsg').textContent = ok ? 'Entrar na sala de outra pessoa chega junto com o online. Por enquanto, crie a sua.' : 'O código tem 6 letras e números.';
+  };
+  $('leaveRoom').onclick = () => { room = null; sub('roomEntry'); };
+  $('copyCode').onclick = () => room && copy(room.code);
+  $('swapSide').onclick = () => {
+    if (!room) return;
+    const to = room.mySide === 'attack' ? 'defense' : 'attack';
+    if (room.slots[to].length >= SLOTS) { toast('O outro time está cheio.'); return; }
+    room.slots[room.mySide] = room.slots[room.mySide].filter((s) => s.kind !== 'me');
+    room.slots[to].unshift({ kind: 'me' });
+    room.mySide = to; drawRoom();
+  };
+  const slotBtn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; return b; };
+  function drawRoom() {
+    $('roomCode').textContent = room.code;
+    for (const side of ['attack', 'defense']) {
+      const box = $(side === 'attack' ? 'teamAttack' : 'teamDefense');
+      box.innerHTML = '';
+      for (let i = 0; i < SLOTS; i++) {
+        const s = room.slots[side][i];
+        const el = document.createElement('div');
+        if (!s) {
+          el.className = 'slot empty';
+          el.innerHTML = '<span class="who">VAGA LIVRE</span>';
+          el.append(slotBtn('+ CONVIDAR', () => invite(side)), slotBtn('+ BOT', () => { room.slots[side].push({ kind: 'bot' }); drawRoom(); }));
+        } else {
+          el.className = 'slot';
+          const label = s.kind === 'me' ? `${esc(me.name)}<small>VOCÊ · DONO DA SALA</small>`
+            : s.kind === 'bot' ? 'BOT<small>COMPLETA A VAGA</small>' : `${esc(s.id)}<small>CONVIDADO · AGUARDANDO</small>`;
+          el.innerHTML = `<span class="av"><img src="img/agents/art_faisca.svg" alt=""></span><span class="who">${label}</span>`;
+          if (s.kind !== 'me') el.append(slotBtn('TIRAR', () => { room.slots[side].splice(i, 1); drawRoom(); }));
+        }
+        box.append(el);
+      }
+    }
+  }
+  function invite(side) {
+    const friends = store.get('friends', []);
+    if (!friends.length) { toast('Adicione amigos na aba AMIGOS para convidar.'); return; }
+    const inRoom = new Set([...room.slots.attack, ...room.slots.defense].map((s) => s.id));
+    const f = friends.find((x) => !inRoom.has(x));
+    if (!f) { toast('Todos os seus amigos já foram convidados.'); return; }
+    room.slots[side].push({ kind: 'friend', id: f }); drawRoom(); toast('Convite enviado para ' + f);
+  }
+  // Iniciar: até o online ficar pronto, joga contra bots no lado escolhido.
+  $('startRoom').onclick = () => { if (!room) return; mode = 'bots'; gallery = false; roomSide = room.mySide; show('selecao', 'selecao.html?v=1'); };
+
+  // ── Amigos ──
+  const ID_RE = /^[A-Z0-9_]{3,16}#[0-9]{4}$/;
+  $('copyId').onclick = () => copy(myId());
+  // Nome do jogador (3 a 16: letras, números e _); o número (#1234) fica.
+  $('nameBtn').onclick = () => { $('nameEdit').hidden = !$('nameEdit').hidden; $('nameField').value = me.name; $('nameField').focus(); };
+  $('nameField').oninput = () => { $('nameField').value = $('nameField').value.toUpperCase().replace(/[^A-Z0-9_]/g, ''); };
+  $('nameSave').onclick = () => {
+    const n = $('nameField').value;
+    if (n.length < 3) { toast('O nome precisa ter de 3 a 16 letras ou números.'); return; }
+    me.name = n; store.set('me', me);
+    $('meName').textContent = me.name;
+    $('myId').innerHTML = `${esc(me.name)}<span>#${esc(me.tag)}</span>`;
+    $('nameEdit').hidden = true;
+    if (room) drawRoom();
+  };
+  $('friendId').oninput = () => { $('friendId').value = $('friendId').value.toUpperCase().replace(/[^A-Z0-9_#]/g, ''); $('friendMsg').textContent = ''; };
+  $('sendReq').onclick = () => {
+    const id = $('friendId').value.trim();
+    const out = store.get('outgoing', []);
+    const friends = store.get('friends', []);
+    let msg = '', bad = true;
+    if (!ID_RE.test(id)) msg = 'Use o ID do amigo no formato NOME#1234.';
+    else if (id === myId()) msg = 'Esse é o seu próprio ID.';
+    else if (friends.includes(id)) msg = 'Vocês já são amigos.';
+    else if (out.includes(id)) msg = 'Você já mandou solicitação para esse ID.';
+    else { store.set('outgoing', [...out, id]); msg = 'Solicitação enviada. Quando aceitar, aparece em AMIGOS.'; bad = false; $('friendId').value = ''; }
+    $('friendMsg').className = 'note2' + (bad ? ' err' : '');
+    $('friendMsg').textContent = msg;
+    drawFriends();
+  };
+  function listInto(box, items, empty, actions) {
+    box.innerHTML = '';
+    if (!items.length) { box.innerHTML = `<div class="empty">${empty}</div>`; return; }
+    for (const id of items) {
+      const el = document.createElement('div'); el.className = 'item';
+      el.innerHTML = `<span class="av"><img src="img/agents/art_faisca.svg" alt=""></span><span class="who">${esc(id)}</span>`;
+      for (const [label, fn] of actions) el.append(slotBtn(label, () => { fn(id); drawFriends(); }));
+      box.append(el);
+    }
+  }
+  function drawFriends() {
+    const inc = store.get('incoming', []), out = store.get('outgoing', []), friends = store.get('friends', []);
+    listInto($('incoming'), inc, 'Nenhuma solicitação por enquanto.', [
+      ['ACEITAR', (id) => { store.set('incoming', inc.filter((x) => x !== id)); store.set('friends', [...friends, id]); }],
+      ['RECUSAR', (id) => store.set('incoming', inc.filter((x) => x !== id))]]);
+    listInto($('outgoing'), out, 'Nenhuma solicitação enviada.', [['CANCELAR', (id) => store.set('outgoing', out.filter((x) => x !== id))]]);
+    listInto($('friendsList'), friends, 'Quando alguém aceitar, aparece aqui, e dá para chamar para a sala personalizada.', [['REMOVER', (id) => store.set('friends', friends.filter((x) => x !== id))]]);
+    $('friendsDot').textContent = inc.length;
+    $('friendsDot').style.display = inc.length ? 'block' : 'none';
+  }
+  drawFriends();
+</script>
+</body>
+</html>

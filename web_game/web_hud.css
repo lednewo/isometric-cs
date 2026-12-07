@@ -1,0 +1,71 @@
+/* HUD de navegador só da prévia (no app, é do Flutter). */
+#webhud { position: fixed; inset: 0; pointer-events: none; z-index: 10; font-family: 'Segoe UI', Roboto, sans-serif; color: #fff; }
+#webhud button { pointer-events: auto; font: inherit; color: #fff; cursor: pointer; touch-action: none; }
+#webhud .top { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center;
+  background: #0009; padding: 4px 14px; border-radius: 6px; font-weight: 700; }
+#webhud .top b { font-size: 20px; min-width: 56px; text-align: center; } #webhud .top b.bomb { color: #ff3b2f; }
+#webhud .top .atk { color: #ff7a6a; } #webhud .top .def { color: #4aa8ff; }
+#webhud .obj { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); font-size: 12px; letter-spacing: .12em; color: #ffe066; text-shadow: 0 1px 2px #000; }
+#webhud .feed { position: absolute; top: 8px; right: 60px; font-size: 12px; text-align: right; }
+#webhud .feed div { background: #0009; padding: 2px 8px; margin-bottom: 3px; border-radius: 3px; }
+#webhud .feed .attack { color: #ff7a6a; } #webhud .feed .defense { color: #4aa8ff; }
+#webhud .banner { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: 800; letter-spacing: .18em; color: #ffd24a; text-shadow: 0 2px 6px #000; }
+#webhud .blind { position: absolute; inset: 0; background: #fff; }
+#webhud .frost { position: absolute; inset: 0; box-shadow: inset 0 0 90px 30px #9fdcffaa; }
+#webhud .shock { position: absolute; inset: 0; box-shadow: inset 0 0 80px 24px #f26a21aa; }
+#webhud .vitals { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 10px; align-items: baseline; background: #0009; padding: 6px 12px; border-radius: 6px; flex-wrap: wrap; max-width: 46vw; }
+#webhud .vitals b { font-size: 22px; } #webhud .vitals span { color: #7ec3ff; } #webhud .vitals i { font-style: normal; color: #7ee0a1; }
+#webhud .vitals em { font-style: normal; font-size: 11px; } #webhud .vitals u { text-decoration: none; font-size: 11px; background: #f26a21; padding: 1px 5px; border-radius: 3px; }
+#webhud .ammo { position: absolute; right: 230px; bottom: 12px; text-align: right; background: #0009; padding: 4px 12px; border-radius: 6px; }
+#webhud .ammo small { display: block; font-size: 11px; color: #c9d3de; letter-spacing: .1em; } #webhud .ammo em { font-style: normal; color: #8a93a0; }
+#webhud .ammo b { font-size: 20px; }
+#webhud .abil { position: absolute; right: 14px; bottom: 168px; display: flex; gap: 5px; }
+#webhud .abil button { width: 74px; padding: 4px; background: #0b0d10cc; border: 1px solid #ffffff33; border-radius: 6px; text-align: left; opacity: .6; }
+#webhud .abil button.on { opacity: 1; border-color: #3fd0c9; } #webhud .abil button.eq { background: #3fd0c955; }
+#webhud .abil button.ult.on { border-color: #f26a21; box-shadow: 0 0 12px #f26a21; }
+#webhud .abil span { font-size: 10px; color: #8a93a0; } #webhud .abil b { display: block; font-size: 10px; line-height: 1.15; min-height: 23px; }
+#webhud .abil i { font-style: normal; font-size: 10px; color: #7ee0a1; }
+#webhud .round { position: absolute; width: 52px; height: 52px; border-radius: 50%; background: #ffffff22; border: 2px solid #ffffff55; font-weight: 700; font-size: 13px; }
+#webhud .r { right: 20px; bottom: 48px; } #webhud .swap { right: 20px; bottom: 108px; font-size: 22px; }
+#webhud .knife { right: 82px; bottom: 48px; font-size: 11px; } #webhud .knife.on { background: #3fd0c9cc; color: #0b0d10; }
+#webhud .act { right: 170px; bottom: 26px; width: 76px; height: 76px; background: #ffb42a55; border-color: #ffd24aaa; }
+#webhud .act.on { background: #ffb42aaa; }
+#webhud .prog { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); width: 220px; height: 8px; background: #0009; border-radius: 4px; overflow: hidden; }
+#webhud .prog div { height: 100%; background: #ffd24a; }
+#webhud .pill { position: absolute; padding: 7px 14px; border-radius: 16px; background: #000a; border: 1px solid #ffffff44; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+#webhud .drop { right: 82px; bottom: 118px; background: #c0392bcc; } #webhud .pick { left: 14px; bottom: 132px; background: #eef1f4; color: #0b0d10; }
+#webhud .walk { left: 14px; bottom: 84px; } #webhud .walk.on { background: #3fd0c9cc; color: #0b0d10; }
+#webhud .shopb { left: 14px; top: 60px; background: #2e7d4fcc; } #webhud .scoreb { right: 60px; top: 150px; font-size: 10px; padding: 4px 10px; }
+#webhud .equip { position: absolute; bottom: 84px; left: 50%; transform: translateX(-50%); font-size: 12px; color: #3fd0c9; background: #0009; padding: 3px 10px; border-radius: 4px; }
+#webhud .panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #0e1116f2; border: 1px solid #2a303a; padding: 10px 14px; pointer-events: auto; max-height: 80vh; overflow: auto; }
+#webhud .shop { width: min(760px, 94vw); } #webhud .shop h3 { margin: 0 0 6px; letter-spacing: .2em; } #webhud .shop h3 span { color: #7ee0a1; }
+#webhud .shop .next { margin: 0 0 8px; color: #7ee0a1; font-size: 12px; }
+#webhud .cats { display: flex; flex-wrap: wrap; gap: 10px; } #webhud .cats section { min-width: 120px; }
+#webhud .cats h4 { margin: 0 0 4px; font-size: 10px; letter-spacing: .16em; color: #8a93a0; }
+#webhud .cats button { display: flex; justify-content: space-between; gap: 10px; width: 100%; margin-bottom: 4px; padding: 5px 8px; background: #ffffff0f; border: 1px solid #ffffff22; border-radius: 4px; font-size: 12px; }
+#webhud .cats button i { font-style: normal; color: #7ee0a1; } #webhud .cats button.own { border-color: #3fd0c9; background: #3fd0c933; } #webhud .cats button.poor { opacity: .4; }
+#webhud .score table { border-collapse: collapse; font-size: 12px; } #webhud .score td, #webhud .score th { padding: 3px 8px; text-align: left; }
+#webhud .score tr.me td { color: #ffe066; } #webhud .score .sep { border-top: 1px solid #ffffff33; }
+#webmm { position: fixed; top: 8px; left: 10px; width: 160px; height: 160px; border-radius: 50%; z-index: 11; pointer-events: none;
+  box-shadow: 0 0 0 2px #ffffff38, 0 4px 14px #0008; }
+@media (max-height: 440px) { #webmm { width: 118px; height: 118px; } }
+#webhud .shopb { top: 176px; }
+@media (max-height: 440px) { #webhud .shopb { top: 134px; } }
+#webhud .shop .cats button { display: flex; flex-direction: column; align-items: stretch; }
+#webhud .shop .art { position: relative; display: flex; justify-content: center; align-items: center; height: 44px; margin-bottom: 2px; }
+#webhud .shop .art img { max-height: 42px; max-width: 100%; }
+#webhud .shop .art em { position: absolute; top: 0; right: 0; font-style: normal; font-size: 10px; font-weight: 800; color: #3fd0c9; background: #0b0d10; border: 1px solid #3fd0c9; border-radius: 3px; padding: 0 4px; }
+#webhud .shop { width: min(920px, 96vw); }
+#webhud .cats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; } #webhud .cats section { min-width: 0; }
+#webhud .shop .cats button { gap: 1px; text-align: center; padding: 4px 6px; }
+#webhud .shop .cats button b { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.panelopen #webmm { display: none; }
+#weblabels { position: fixed; inset: 0; pointer-events: none; z-index: 9; }
+#weblabels span { position: absolute; transform: translate(-50%, -100%); font: 900 18px sans-serif; color: #ffd24a; text-shadow: 0 0 3px #000, 0 2px 0 #000; }
+#weblabels span.big { color: #ff6a3a; font-size: 22px; }
+#weblabels span.peace { font-size: 20px; padding: 0 8px; background: #0b0d10cc; border: 2px solid #3fd0c9; border-radius: 6px; color: #3fd0c9; text-shadow: none; }
+#weblabels span.peace.enemy { border-color: #f26a21; color: #f26a21; }
+
+/* espectador: habilidades do aliado só para ver; PRÓXIMO acima da munição */
+#webhud .abil.spec button{pointer-events:none}
+#webhud .pill.spectate{position:absolute;right:20px;bottom:86px}

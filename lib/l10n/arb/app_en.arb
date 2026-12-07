@@ -269,7 +269,7 @@
     "@menuTitle": {
         "description": "Isometric CS game text"
     },
-    "menuSubtitle": "5v5 tactical shooter from an isometric view",
+    "menuSubtitle": "5v5 tactical shooter",
     "@menuSubtitle": {
         "description": "Isometric CS game text"
     },
@@ -1123,5 +1123,255 @@
     "hudKnifeLabel": "Draw the knife (3)",
     "@hudKnifeLabel": {
         "description": "Rótulo de acessibilidade do botão FACA"
+    },
+    "menuTabPlay": "Home",
+    "@menuTabPlay": {
+        "description": "Isometric CS game text"
+    },
+    "menuTabMultiplayer": "Multiplayer",
+    "@menuTabMultiplayer": {
+        "description": "Isometric CS game text"
+    },
+    "menuTabFriends": "Friends",
+    "@menuTabFriends": {
+        "description": "Isometric CS game text"
+    },
+    "menuFeaturedLabel": "Featured champion",
+    "@menuFeaturedLabel": {
+        "description": "Isometric CS game text"
+    },
+    "multiplayerFindGame": "Find match",
+    "@multiplayerFindGame": {
+        "description": "Isometric CS game text"
+    },
+    "multiplayerFindGameDescription": "Automatic queue with other players.",
+    "@multiplayerFindGameDescription": {
+        "description": "Isometric CS game text"
+    },
+    "multiplayerComingSoon": "Coming soon",
+    "@multiplayerComingSoon": {
+        "description": "Isometric CS game text"
+    },
+    "multiplayerCustomRoom": "Custom room",
+    "@multiplayerCustomRoom": {
+        "description": "Isometric CS game text"
+    },
+    "multiplayerCustomRoomDescription": "Create a room, call your friends and set up the teams.",
+    "@multiplayerCustomRoomDescription": {
+        "description": "Isometric CS game text"
+    },
+    "roomBackToMultiplayer": "Multiplayer",
+    "@roomBackToMultiplayer": {
+        "description": "Isometric CS game text"
+    },
+    "roomCreate": "Create room",
+    "@roomCreate": {
+        "description": "Isometric CS game text"
+    },
+    "roomJoinLabel": "Join with code",
+    "@roomJoinLabel": {
+        "description": "Isometric CS game text"
+    },
+    "roomJoinHint": "E.g. K7Q2XA",
+    "@roomJoinHint": {
+        "description": "Isometric CS game text"
+    },
+    "roomJoinButton": "Join",
+    "@roomJoinButton": {
+        "description": "Isometric CS game text"
+    },
+    "roomJoinInvalid": "The code has 6 letters and numbers.",
+    "@roomJoinInvalid": {
+        "description": "Isometric CS game text"
+    },
+    "roomJoinSoon": "Joining someone else's room comes with online play. For now, create your own.",
+    "@roomJoinSoon": {
+        "description": "Isometric CS game text"
+    },
+    "roomLeave": "Leave room",
+    "@roomLeave": {
+        "description": "Isometric CS game text"
+    },
+    "roomCodeLabel": "Room code",
+    "@roomCodeLabel": {
+        "description": "Isometric CS game text"
+    },
+    "roomCopyCode": "Copy code",
+    "@roomCopyCode": {
+        "description": "Isometric CS game text"
+    },
+    "roomSwapSide": "Switch side",
+    "@roomSwapSide": {
+        "description": "Isometric CS game text"
+    },
+    "roomTeamAttack": "Attack",
+    "@roomTeamAttack": {
+        "description": "Isometric CS game text"
+    },
+    "roomTeamDefense": "Defense",
+    "@roomTeamDefense": {
+        "description": "Isometric CS game text"
+    },
+    "roomEmptySlot": "Open slot",
+    "@roomEmptySlot": {
+        "description": "Isometric CS game text"
+    },
+    "roomInvite": "+ Invite",
+    "@roomInvite": {
+        "description": "Isometric CS game text"
+    },
+    "roomAddBot": "+ Bot",
+    "@roomAddBot": {
+        "description": "Isometric CS game text"
+    },
+    "roomRemove": "Remove",
+    "@roomRemove": {
+        "description": "Isometric CS game text"
+    },
+    "roomYou": "You · room owner",
+    "@roomYou": {
+        "description": "Isometric CS game text"
+    },
+    "roomBot": "Bot",
+    "@roomBot": {
+        "description": "Isometric CS game text"
+    },
+    "roomBotNote": "Fills the slot",
+    "@roomBotNote": {
+        "description": "Isometric CS game text"
+    },
+    "roomInvited": "Invited · waiting",
+    "@roomInvited": {
+        "description": "Isometric CS game text"
+    },
+    "roomFooter": "Empty slots become bots when the match starts. Friends join for real once online play is live.",
+    "@roomFooter": {
+        "description": "Isometric CS game text"
+    },
+    "roomStart": "Start match",
+    "@roomStart": {
+        "description": "Isometric CS game text"
+    },
+    "roomCopied": "Copied: {text}",
+    "@roomCopied": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "text": {
+                "type": "String"
+            }
+        }
+    },
+    "roomTeamFull": "The other team is full.",
+    "@roomTeamFull": {
+        "description": "Isometric CS game text"
+    },
+    "roomNoFriends": "Add friends in the FRIENDS tab to invite them.",
+    "@roomNoFriends": {
+        "description": "Isometric CS game text"
+    },
+    "roomAllInvited": "All your friends have already been invited.",
+    "@roomAllInvited": {
+        "description": "Isometric CS game text"
+    },
+    "roomInviteSent": "Invite sent to {name}",
+    "@roomInviteSent": {
+        "description": "Isometric CS game text",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "friendsMyId": "Your player ID",
+    "@friendsMyId": {
+        "description": "Isometric CS game text"
+    },
+    "friendsCopy": "Copy",
+    "@friendsCopy": {
+        "description": "Isometric CS game text"
+    },
+    "friendsRename": "Change name",
+    "@friendsRename": {
+        "description": "Isometric CS game text"
+    },
+    "friendsRenameSave": "Save",
+    "@friendsRenameSave": {
+        "description": "Isometric CS game text"
+    },
+    "friendsRenameInvalid": "The name needs 3 to 16 letters or numbers.",
+    "@friendsRenameInvalid": {
+        "description": "Isometric CS game text"
+    },
+    "friendsAddLabel": "Add friend",
+    "@friendsAddLabel": {
+        "description": "Isometric CS game text"
+    },
+    "friendsAddHint": "NAME#1234",
+    "@friendsAddHint": {
+        "description": "Isometric CS game text"
+    },
+    "friendsSend": "Send request",
+    "@friendsSend": {
+        "description": "Isometric CS game text"
+    },
+    "friendsResultSent": "Request sent. Once accepted, they show up in FRIENDS.",
+    "@friendsResultSent": {
+        "description": "Isometric CS game text"
+    },
+    "friendsResultInvalid": "Use your friend's ID in the NAME#1234 format.",
+    "@friendsResultInvalid": {
+        "description": "Isometric CS game text"
+    },
+    "friendsResultSelf": "That's your own ID.",
+    "@friendsResultSelf": {
+        "description": "Isometric CS game text"
+    },
+    "friendsResultAlreadyFriend": "You're already friends.",
+    "@friendsResultAlreadyFriend": {
+        "description": "Isometric CS game text"
+    },
+    "friendsResultAlreadySent": "You already sent a request to this ID.",
+    "@friendsResultAlreadySent": {
+        "description": "Isometric CS game text"
+    },
+    "friendsIncoming": "Received requests",
+    "@friendsIncoming": {
+        "description": "Isometric CS game text"
+    },
+    "friendsIncomingEmpty": "No requests yet.",
+    "@friendsIncomingEmpty": {
+        "description": "Isometric CS game text"
+    },
+    "friendsOutgoing": "Sent",
+    "@friendsOutgoing": {
+        "description": "Isometric CS game text"
+    },
+    "friendsOutgoingEmpty": "No requests sent.",
+    "@friendsOutgoingEmpty": {
+        "description": "Isometric CS game text"
+    },
+    "friendsList": "Friends",
+    "@friendsList": {
+        "description": "Isometric CS game text"
+    },
+    "friendsListEmpty": "Once someone accepts, they show up here, and you can call them to your custom room.",
+    "@friendsListEmpty": {
+        "description": "Isometric CS game text"
+    },
+    "friendsAccept": "Accept",
+    "@friendsAccept": {
+        "description": "Isometric CS game text"
+    },
+    "friendsDecline": "Decline",
+    "@friendsDecline": {
+        "description": "Isometric CS game text"
+    },
+    "friendsCancel": "Cancel",
+    "@friendsCancel": {
+        "description": "Isometric CS game text"
+    },
+    "friendsRemove": "Remove",
+    "@friendsRemove": {
+        "description": "Isometric CS game text"
     }
 }

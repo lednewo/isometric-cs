@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:isometric_cs/common/styles/app_spacing.dart';
 import 'package:isometric_cs/common/styles/game_colors.dart';
@@ -11,18 +10,26 @@ import 'package:isometric_cs/common/widgets/feedback/app_dialog.dart';
 import 'package:isometric_cs/common/widgets/feedback/app_pressable.dart';
 import 'package:isometric_cs/config/inject/app_injector.dart';
 import 'package:isometric_cs/config/routes/app_routes.dart';
-import 'package:isometric_cs/domain/entities/agent_profile.dart';
 import 'package:isometric_cs/domain/entities/game_mode.dart';
+import 'package:isometric_cs/domain/entities/menu_tab.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
-import 'package:isometric_cs/presentation/agent_select/content/agent_colors.dart';
+import 'package:isometric_cs/presentation/friends/view_model/friends_cubit.dart';
+import 'package:isometric_cs/presentation/friends/view_model/friends_state.dart';
+import 'package:isometric_cs/presentation/menu/content/featured_hero.dart';
+import 'package:isometric_cs/presentation/menu/content/friends_panel.dart';
+import 'package:isometric_cs/presentation/menu/content/menu_top_bar.dart';
+import 'package:isometric_cs/presentation/menu/content/multiplayer_panel.dart';
 import 'package:isometric_cs/presentation/menu/view_model/menu_cubit.dart';
 import 'package:isometric_cs/presentation/menu/view_model/menu_state.dart';
+import 'package:isometric_cs/presentation/room/view_model/room_cubit.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Tela principal: escolha do modo de jogo e PLAY, que abre a seleção de
-/// agentes. A partida sempre começa no ataque (6 rounds atacando, depois 6
-/// defendendo). Mais opções (configurações, skins, loja, eventos) entram aqui.
+/// Tela principal, com três abas no topo:
+/// - INÍCIO: o Faísca em destaque (modelo do jogo), o modo de jogo e o PLAY,
+///   que abre a seleção de agentes;
+/// - MULTIPLAYER: PROCURAR JOGO (em breve) e SALA PERSONALIZADA;
+/// - AMIGOS: o ID do jogador, solicitações e a lista de amigos.
 class MenuView extends StatefulWidget {
   const MenuView({super.key});
 
@@ -32,6 +39,29 @@ class MenuView extends StatefulWidget {
 
 class _MenuViewState extends State<MenuView> {
   final MenuCubit _cubit = AppInjector.inject.get<MenuCubit>();
+  final FriendsCubit _friends = AppInjector.inject.get<FriendsCubit>();
+  final RoomCubit _room = AppInjector.inject.get<RoomCubit>();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_friends.load());
+  }
+
+  /// INICIAR PARTIDA da sala: até o online, contra bots no lado escolhido.
+  void _startRoom(TeamSide side) {
+    unawaited(
+      context.push(
+        Uri(
+          path: AppRoutes.agentSelect,
+          queryParameters: {
+            'side': side.wireName,
+            'mode': GameMode.offlineBots.wireName,
+          },
+        ).toString(),
+      ),
+    );
+  }
 
   void _play(MenuState state) {
     final mode = state.mode;
@@ -84,62 +114,46 @@ class _MenuViewState extends State<MenuView> {
               builder: (context, state) {
                 return LayoutBuilder(
                   builder: (context, constraints) {
-                    // Celular deitado: pouca altura, tudo mais enxuto e
-                    // lado a lado para o JOGAR caber sem rolar.
+                    // Celular deitado: pouca altura, tudo mais enxuto.
                     final compact = constraints.maxHeight < 480;
-                    final wide =
-                        constraints.maxWidth >= 680 ||
-                        (compact &&
-                            constraints.maxWidth > constraints.maxHeight);
-                    final options = _Options(
-                      compact: compact,
-                      state: state,
-                      onSelectMode: _cubit.selectMode,
-                      onPlay: () => _play(state),
-                      onShowRules: _showRules,
-                      onShowAgents: _showAgents,
-                    );
-                    final pad = compact ? AppSpacing.md : AppSpacing.xl;
-                    return SingleChildScrollView(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xl,
-                        vertical: pad,
-                      ),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: math.max(
+                    return Column(
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            compact ? AppSpacing.xs : AppSpacing.sm,
+                            AppSpacing.lg,
                             0,
-                            constraints.maxHeight - pad * 2,
+                          ),
+                          child: BlocBuilder<FriendsCubit, FriendsState>(
+                            bloc: _friends,
+                            builder: (context, friends) => MenuTopBar(
+                              tab: state.tab,
+                              onSelect: _cubit.selectTab,
+                              me: friends.me,
+                              incoming: friends.incoming.length,
+                              compact: compact,
+                            ),
                           ),
                         ),
-                        child: wide
-                            ? Row(
-                                children: [
-                                  Expanded(child: _Logo(compact: compact)),
-                                  SizedBox(
-                                    width: compact
-                                        ? AppSpacing.lg
-                                        : AppSpacing.xxl,
-                                  ),
-                                  SizedBox(
-                                    width: math.min(
-                                      340,
-                                      constraints.maxWidth * 0.55,
-                                    ),
-                                    child: options,
-                                  ),
-                                ],
-                              )
-                            : Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _Logo(compact: compact),
-                                  const SizedBox(height: AppSpacing.xxl),
-                                  options,
-                                ],
+                        Expanded(
+                          child: switch (state.tab) {
+                            MenuTab.play => _playTab(state, compact),
+                            MenuTab.multiplayer => _scrollPage(
+                              compact,
+                              MultiplayerPanel(
+                                room: _room,
+                                friends: _friends,
+                                onStart: _startRoom,
                               ),
-                      ),
+                            ),
+                            MenuTab.friends => _scrollPage(
+                              compact,
+                              FriendsPanel(cubit: _friends),
+                            ),
+                          },
+                        ),
+                      ],
                     );
                   },
                 );
@@ -151,9 +165,86 @@ class _MenuViewState extends State<MenuView> {
     );
   }
 
+  /// Página com rolagem e largura máxima (MULTIPLAYER e AMIGOS).
+  Widget _scrollPage(bool compact, Widget child) {
+    return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(
+        horizontal: AppSpacing.xl,
+        vertical: compact ? AppSpacing.md : AppSpacing.xl,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1100),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  /// INÍCIO: o Faísca e as opções (lado a lado; em pé, um embaixo do
+  /// outro).
+  Widget _playTab(MenuState state, bool compact) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide =
+            constraints.maxWidth >= 680 ||
+            (compact && constraints.maxWidth > constraints.maxHeight);
+        final options = _Options(
+          compact: compact,
+          state: state,
+          onSelectMode: _cubit.selectMode,
+          onPlay: () => _play(state),
+          onShowRules: _showRules,
+          onShowAgents: _showAgents,
+        );
+        final pad = compact ? AppSpacing.sm : AppSpacing.xl;
+        final heroHeight = wide
+            ? math.max(160, constraints.maxHeight - pad * 2)
+            : math.max(220, constraints.maxHeight * 0.42);
+        return SingleChildScrollView(
+          padding: EdgeInsets.symmetric(
+            horizontal: AppSpacing.xl,
+            vertical: pad,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: math.max(0, constraints.maxHeight - pad * 2),
+            ),
+            child: wide
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: FeaturedHero(height: heroHeight.toDouble()),
+                      ),
+                      SizedBox(
+                        width: compact ? AppSpacing.lg : AppSpacing.xxl,
+                      ),
+                      SizedBox(
+                        width: math.min(340, constraints.maxWidth * 0.5),
+                        child: options,
+                      ),
+                    ],
+                  )
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      FeaturedHero(height: heroHeight.toDouble()),
+                      const SizedBox(height: AppSpacing.xl),
+                      options,
+                    ],
+                  ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   void dispose() {
     unawaited(_cubit.close());
+    unawaited(_friends.close());
+    unawaited(_room.close());
     super.dispose();
   }
 }
@@ -211,71 +302,6 @@ class _Backdrop extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Título, subtítulo e a escalação (os cinco agentes) logo abaixo.
-class _Logo extends StatelessWidget {
-  const _Logo({required this.compact});
-
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final head = compact ? 30.0 : 40.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          l10n.menuSubtitle.toUpperCase(),
-          style: _gameText(10, color: GameColors.accent, spacing: 2.6),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        // Encolhe em vez de quebrar a linha (celular deitado estreito).
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            l10n.menuTitle.toUpperCase(),
-            style: _gameText(
-              compact ? 46 : 58,
-              weight: FontWeight.w700,
-              spacing: -0.5,
-            ).copyWith(height: 1),
-          ),
-        ),
-        SizedBox(height: compact ? AppSpacing.md : AppSpacing.lg),
-        // Os campeões, cada um com a sua cor embaixo (encolhe em
-        // tela estreita).
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final kind in AgentProfile.rosterOrder)
-                Container(
-                  width: head + 6,
-                  margin: const EdgeInsets.only(right: 3),
-                  decoration: BoxDecoration(
-                    color: kind.color.withValues(alpha: 0.08),
-                    border: Border(
-                      bottom: BorderSide(color: kind.color, width: 2),
-                    ),
-                  ),
-                  child: SvgPicture.asset(
-                    'assets/images/agents/mini_${kind.wireName}.svg',
-                    width: head,
-                    height: head,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
