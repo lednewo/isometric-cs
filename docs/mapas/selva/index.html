@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa Selva — proposta</title>
+<style>
+  html,body{margin:0;height:100%;background:#0d1014;color:#e8edf2;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  #c{position:fixed;inset:0}
+  .panel{position:fixed;left:16px;top:16px;max-width:330px;background:#0b0e12d9;border:1px solid #ffffff22;border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.45}
+  .panel h1{margin:0 0 6px;font-size:18px;letter-spacing:.04em}
+  .panel p{margin:6px 0;color:#b9c3cc}
+  .lg{display:grid;grid-template-columns:16px 1fr;gap:5px 8px;margin-top:8px;align-items:center}
+  .sw{width:14px;height:14px;border-radius:3px;border:1px solid #0006}
+  .btns{position:fixed;right:16px;top:16px;display:flex;gap:8px}
+  .btns button{background:#1b232c;color:#e8edf2;border:1px solid #ffffff2a;border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer}
+  .btns button.on{background:#2f6f3f}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="panel">
+  <h1>SELVA · proposta</h1>
+  <p>Ainda fora do jogo. Ataque nasce ao sul, defesa ao norte. O enfeite (cabana do rádio, barraca, barcos, árvores) fica atrás do limite do mapa.</p>
+  <div class="lg">
+    <span class="sw" style="background:#5f9fb4"></span><span>Água rasa: caminho alagado (anda normal)</span>
+    <span class="sw" style="background:#245878"></span><span>Água funda (não anda; tiro e visão passam)</span>
+    <span class="sw" style="background:#9a6a3c"></span><span>Pontes e passarelas de tábuas</span>
+    <span class="sw" style="background:#b07a45"></span><span>Caixa (cover)</span>
+    <span class="sw" style="background:#6b4529"></span><span>Tronco caído (cover)</span>
+    <span class="sw" style="background:#e04a3a"></span><span>Spawn do ataque</span>
+    <span class="sw" style="background:#3a7ce0"></span><span>Spawn da defesa</span>
+  </div>
+</div>
+<div class="btns"><button id="bIso" class="on">Isométrico</button><button id="bTop">De cima</button><button id="bSpin">Girar</button></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script src="selva_grid.js"></script>
+<script>
+'use strict';
+const rows = buildSelvaRows();
+const W = rows[0].length, H = rows.length;
+const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? '#' : rows[y][x]);
+const solid = (c) => c === '#';
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1014);
+scene.add(new THREE.HemisphereLight(0xe8f6ff, 0x3a4a2e, 0.95));
+const sun = new THREE.DirectionalLight(0xfff1d6, 1.3);
+sun.position.set(-18, 34, -10);
+sun.target.position.set(W / 2, 0, H / 2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 120 });
+scene.add(sun, sun.target);
+
+let rnd = 7;
+const R = () => { rnd = (rnd * 16807) % 2147483647; return (rnd - 1) / 2147483646; };
+const mat = (c, o = {}) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o));
+function box(w, h, d, m, x, y, z, parent = scene, shadow = true) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  b.position.set(x, y, z);
+  b.castShadow = shadow; b.receiveShadow = true;
+  parent.add(b);
+  return b;
+}
+
+// ── Texturas pintadas em canvas ─────────────────────────────────────
+function canvasTex(size, draw, rep = 1) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep);
+  return t;
+}
+const grassTex = canvasTex(128, (g, s) => {
+  g.fillStyle = '#4c8a34'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 260; i++) { g.fillStyle = ['#3f7a2c', '#5a9c3e', '#46832f', '#6aa646'][i % 4]; g.fillRect(R() * s, R() * s, 2 + R() * 3, 2 + R() * 5); }
+});
+const dirtTex = canvasTex(128, (g, s) => {
+  g.fillStyle = '#8f5d36'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 200; i++) { g.fillStyle = ['#7d4f2c', '#9c6a40', '#86552f', '#a7774b'][i % 4]; g.beginPath(); g.arc(R() * s, R() * s, 1 + R() * 3, 0, 7); g.fill(); }
+});
+const plankTex = canvasTex(128, (g, s) => {
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = ['#9a6a3c', '#8c5e33', '#a5744a', '#93643a'][i % 4]; g.fillRect(0, i * 16, s, 15);
+    g.fillStyle = '#5b3a1e'; g.fillRect(0, i * 16 + 15, s, 1);
+    g.fillStyle = '#5b3a1e'; g.fillRect((i * 37) % s, i * 16, 1, 15);
+  }
+});
+const stoneTex = canvasTex(128, (g, s) => {
+  g.fillStyle = '#9aa3ad'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 120; i++) { g.fillStyle = ['#8d96a1', '#a7b0ba', '#939ca6'][i % 3]; g.fillRect(R() * s, R() * s, 3 + R() * 8, 2 + R() * 5); }
+  g.strokeStyle = '#7e8791'; g.lineWidth = 1;
+  for (let y = 0; y < s; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
+});
+const crateTex = canvasTex(64, (g, s) => {
+  g.fillStyle = '#b07a45'; g.fillRect(0, 0, s, s);
+  g.strokeStyle = '#6b4626'; g.lineWidth = 5; g.strokeRect(3, 3, s - 6, s - 6);
+  g.beginPath(); g.moveTo(5, 5); g.lineTo(s - 5, s - 5); g.stroke();
+  g.fillStyle = '#c38b55'; for (let y = 10; y < s - 8; y += 12) g.fillRect(8, y, s - 16, 2);
+});
+
+// ── Chão ────────────────────────────────────────────────────────────
+const floorMats = {
+  g: mat(0xffffff, { map: grassTex }), '.': mat(0xffffff, { map: dirtTex }),
+  A: mat(0xffffff, { map: dirtTex }), B: mat(0xffffff, { map: dirtTex }),
+  T: mat(0xd9a3a0, { map: grassTex }), D: mat(0xa3b8e0, { map: grassTex }),
+  x: mat(0xffffff, { map: grassTex }), l: mat(0xffffff, { map: grassTex }),
+  k: mat(0xffffff, { map: plankTex }),
+};
+const tileGeo = new THREE.PlaneGeometry(1, 1);
+const waterTiles = [];
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  const c = at(x, y);
+  if (solid(c)) continue;
+  if (c === 'w' || c === 's') {
+    // Leito: terra escura (funda) ou lama clara (rasa).
+    const bed = new THREE.Mesh(tileGeo, mat(c === 'w' ? 0x1c3346 : 0x6e5a3e));
+    bed.rotation.x = -Math.PI / 2; bed.position.set(x + 0.5, c === 'w' ? -0.35 : -0.06, y + 0.5); bed.receiveShadow = true;
+    scene.add(bed);
+    waterTiles.push({ x, y, deep: c === 'w' });
+    continue;
+  }
+  const m = new THREE.Mesh(tileGeo, floorMats[c] || floorMats.g);
+  m.rotation.x = -Math.PI / 2; m.position.set(x + 0.5, 0, y + 0.5); m.receiveShadow = true;
+  scene.add(m);
+}
+// Água: uma lâmina transparente animada por cima.
+const waterMatDeep = new THREE.MeshPhongMaterial({ color: 0x245878, transparent: true, opacity: 0.86, shininess: 80, specular: 0x88bbdd });
+const waterMatShallow = new THREE.MeshPhongMaterial({ color: 0x5f9fb4, transparent: true, opacity: 0.62, shininess: 90, specular: 0xbfe6f5 });
+const ripples = [];
+for (const t of waterTiles) {
+  const m = new THREE.Mesh(tileGeo, t.deep ? waterMatDeep : waterMatShallow);
+  m.rotation.x = -Math.PI / 2; m.position.set(t.x + 0.5, t.deep ? -0.12 : -0.02, t.y + 0.5);
+  scene.add(m);
+  if (R() < (t.deep ? 0.18 : 0.3)) {
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.08, 0.12, 16), new THREE.MeshBasicMaterial({ color: 0xd8f1ff, transparent: true, opacity: 0.5 }));
+    r.rotation.x = -Math.PI / 2; r.position.set(t.x + 0.2 + R() * 0.6, m.position.y + 0.01, t.y + 0.2 + R() * 0.6);
+    r.userData.ph = R(); scene.add(r); ripples.push(r);
+  }
+}
+// Tábuas soltas boiando no caminho alagado (raso).
+for (const [x, y, a] of [[4.2, 14.4, 0.4], [5.4, 21.2, -0.5], [3.7, 25.6, 1.1], [6.1, 28.3, 0.2], [4.6, 17.0, -0.2]]) {
+  const p = box(0.9, 0.05, 0.22, mat(0x8c5e33), x, 0.0, y); p.rotation.y = a;
+}
+
+// ── Muros de pedra (mais altos que o personagem, como nos outros mapas) ──
+const wallMat = mat(0xffffff, { map: stoneTex });
+const capMat = mat(0xb9c1c9);
+const WH = 1.25;
+const wallGeo = new THREE.BoxGeometry(1, WH, 1);
+const capGeo = new THREE.BoxGeometry(1.02, 0.08, 1.02);
+const near = (x, y) => [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]].some(([dx, dy]) => !solid(at(x + dx, y + dy)));
+const ivy = [];
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  if (!solid(at(x, y)) || !near(x, y)) continue;
+  const w = new THREE.Mesh(wallGeo, wallMat); w.position.set(x + 0.5, WH / 2, y + 0.5); w.castShadow = w.receiveShadow = true; scene.add(w);
+  const cap = new THREE.Mesh(capGeo, capMat); cap.position.set(x + 0.5, WH + 0.04, y + 0.5); cap.receiveShadow = true; scene.add(cap);
+  // Musgo e cipó escorrendo por cima do muro.
+  if (R() < 0.35) ivy.push([x + 0.5, y + 0.5]);
+}
+const leafMats = [mat(0x2f6b2a), mat(0x3d7f2f), mat(0x4d9437), mat(0x27592a)];
+const blob = new THREE.IcosahedronGeometry(1, 0);
+for (const [x, z] of ivy) {
+  const m = new THREE.Mesh(blob, leafMats[Math.floor(R() * 4)]);
+  m.scale.set(0.28 + R() * 0.15, 0.12, 0.28 + R() * 0.15); m.position.set(x + (R() - 0.5) * 0.4, WH + 0.1, z + (R() - 0.5) * 0.4); m.castShadow = true;
+  scene.add(m);
+}
+// Chão do lado de fora (terra da selva) e a borda da ilha.
+// (quatro faixas em volta: não cobre a água de dentro do mapa)
+const outMat = mat(0x2b4a22);
+for (const [x, z, w, d] of [[W / 2, -8, W + 32, 16], [W / 2, H + 8, W + 32, 16], [-8, H / 2, 16, H], [W + 8, H / 2, 16, H]]) {
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), outMat);
+  o.rotation.x = -Math.PI / 2; o.position.set(x, -0.01, z); o.receiveShadow = true; scene.add(o);
+}
+// O quadrado interno escuro dos muros cheios (não aparece por baixo).
+const fill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat(0x8e979f));
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  if (!solid(at(x, y)) || near(x, y)) continue;
+  // Miolo dos blocos de muro: canteiro de mato (como nos prints).
+  const m = new THREE.Mesh(tileGeo, mat(0x335f27)); m.rotation.x = -Math.PI / 2; m.position.set(x + 0.5, 0.02, y + 0.5); m.receiveShadow = true; scene.add(m);
+}
+
+// ── Cover: caixas e troncos caídos ─────────────────────────────────
+const crateMat = mat(0xffffff, { map: crateTex });
+const barkMat = mat(0x6b4529);
+const ringMat = mat(0xc89a62);
+const logRuns = [];
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  const c = at(x, y);
+  if (c === 'x') {
+    const s = 0.86;
+    const cr = box(s, s, s, crateMat, x + 0.5, s / 2, y + 0.5); cr.rotation.y = (R() - 0.5) * 0.3;
+    if (R() < 0.5) { const t = box(0.5, 0.5, 0.5, crateMat, x + 0.5 + (R() - 0.5) * 0.2, s + 0.25, y + 0.5); t.rotation.y = R(); }
+  }
+  if (c === 'l' && at(x - 1, y) !== 'l' && at(x, y - 1) !== 'l') {
+    // Junta troncos vizinhos num só (horizontal ou vertical).
+    let len = 1; let horiz = at(x + 1, y) === 'l';
+    if (horiz) while (at(x + len, y) === 'l') len++; else while (at(x, y + len) === 'l') len++;
+    logRuns.push({ x, y, len, horiz: horiz || len === 1 && R() < 0.5 });
+  }
+}
+for (const L of logRuns) {
+  const g = new THREE.Group();
+  const len = L.len + 0.15;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.37, len, 12), barkMat);
+  trunk.rotation.z = Math.PI / 2; trunk.castShadow = trunk.receiveShadow = true; g.add(trunk);
+  for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.CircleGeometry(0.31, 12), ringMat); r.position.x = s * (len / 2 + 0.005); r.rotation.y = s * Math.PI / 2; g.add(r); }
+  // Musgo e um galho quebrado.
+  const moss = new THREE.Mesh(blob, leafMats[2]); moss.scale.set(len * 0.3, 0.1, 0.22); moss.position.set((R() - 0.5) * 0.3, 0.33, 0); g.add(moss);
+  const br = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.55, 6), barkMat); br.position.set(len * 0.25, 0.42, 0.12); br.rotation.z = -0.7; g.add(br);
+  g.position.set(L.horiz ? L.x + L.len / 2 : L.x + 0.5, 0.34, L.horiz ? L.y + 0.5 : L.y + L.len / 2);
+  if (!L.horiz) g.rotation.y = Math.PI / 2;
+  scene.add(g);
+}
+
+// ── Pontes de tábuas: guarda-corpo baixo nas bordas sobre a água ─────
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  if (at(x, y) !== 'k') continue;
+  box(1, 0.12, 1, mat(0xffffff, { map: plankTex }), x + 0.5, 0.0, y + 0.5);
+  for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+    if (at(x + dx, y + dy) !== 'w') continue;
+    const px = x + 0.5 + dx * 0.46, pz = y + 0.5 + dy * 0.46;
+    box(dx ? 0.08 : 1, 0.08, dx ? 1 : 0.08, barkMat, px, 0.42, pz);
+    box(0.09, 0.45, 0.09, barkMat, px, 0.22, pz);
+  }
+}
+
+// ── Letras dos bomb sites e marcações de spawn pintadas no chão ──────
+function label(text, x, z, color, size = 3.2) {
+  const long = text.length > 1;
+  const c = document.createElement('canvas'); c.width = long ? 1024 : 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.font = (long ? '900 150px' : '900 200px') + ' system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 18; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(text, c.width / 2, 138);
+  g.fillStyle = color; g.fillText(text, c.width / 2, 138);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(long ? size : size, long ? size / 4 : size), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); scene.add(m);
+}
+label('A', 8.5, 6.2, '#ffd9b8');
+label('B', 40.5, 16, '#ffd9b8');
+// Contorno do site (linha tracejada clara).
+for (const s of ['A', 'B']) {
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (rows[y][x] !== s) continue;
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      if (at(x + dx, y + dy) === s) continue;
+      const ln = new THREE.Mesh(new THREE.PlaneGeometry(dx ? 0.06 : 0.6, dx ? 0.6 : 0.06), new THREE.MeshBasicMaterial({ color: 0xffe3c4, transparent: true, opacity: 0.8 }));
+      ln.rotation.x = -Math.PI / 2; ln.position.set(x + 0.5 + dx * 0.47, 0.015, y + 0.5 + dy * 0.47); scene.add(ln);
+    }
+  }
+}
+
+// ── Enfeites ATRÁS do limite do mapa (não atrapalham ninguém) ────────
+function tree(x, z, s = 1) {
+  const g = new THREE.Group();
+  box(0.22 * s, 1.4 * s, 0.22 * s, mat(0x5a3b22), 0, 0.7 * s, 0, g);
+  for (let i = 0; i < 5; i++) {
+    const m = new THREE.Mesh(blob, leafMats[i % 4]);
+    m.scale.setScalar((0.55 + R() * 0.35) * s);
+    m.position.set((R() - 0.5) * 0.9 * s, (1.5 + R() * 0.7) * s, (R() - 0.5) * 0.9 * s);
+    m.castShadow = true; g.add(m);
+  }
+  g.position.set(x, 0, z); scene.add(g);
+}
+function palm(x, z, s = 1) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.14 * s, 1.0 * s, 4), leafMats[(i + 1) % 4]);
+    const a = (i / 7) * Math.PI * 2;
+    leaf.position.set(Math.cos(a) * 0.32 * s, 0.38 * s, Math.sin(a) * 0.32 * s);
+    leaf.rotation.set(Math.sin(a) * 1.0, 0, -Math.cos(a) * 1.0);
+    leaf.castShadow = true; g.add(leaf);
+  }
+  g.position.set(x, 0, z); scene.add(g);
+}
+function boat(x, z, a) {
+  const g = new THREE.Group();
+  box(1.6, 0.28, 0.6, mat(0xd6d2c6), 0, 0.14, 0, g);
+  box(1.4, 0.1, 0.45, mat(0x7a5a3a), 0, 0.26, 0, g);
+  box(0.3, 0.32, 0.3, mat(0x9aa3ad), -0.55, 0.4, 0, g);
+  g.position.set(x, -0.02, z); g.rotation.y = a; scene.add(g);
+}
+// Cabana do rádio com painéis solares e antena (atrás do A, fora do mapa).
+(function hut() {
+  const g = new THREE.Group();
+  box(3, 1.6, 2.4, mat(0xbfc6cc), 0, 0.8, 0, g);
+  box(3.2, 0.12, 2.6, mat(0x7d868f), 0, 1.66, 0, g);
+  for (const dx of [-0.75, 0.75]) { const p = box(1.2, 0.05, 0.8, mat(0x2a4a8a), dx, 1.8, 0.4, g); p.rotation.x = -0.35; }
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.6), mat(0xe6e6e6, { side: THREE.DoubleSide }));
+  dish.position.set(0.9, 2.3, -0.6); dish.rotation.x = 2.3; g.add(dish);
+  box(0.06, 0.6, 0.06, mat(0x888888), 0.9, 2.0, -0.6, g);
+  g.position.set(6.5, 0, -1.8); scene.add(g);
+})();
+// Barraca de lona (antes no meio do A; agora atrás do muro norte).
+(function tent() {
+  const g = new THREE.Group();
+  const t = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.6, 4), mat(0x6f7a4a)); t.rotation.y = Math.PI / 4; t.position.y = 0.8; t.castShadow = true; g.add(t);
+  g.position.set(12, 0, -1.9); scene.add(g);
+})();
+// Barraca do acampamento do meio vira enfeite atrás do muro sul, com tambores.
+(function camp() {
+  const g = new THREE.Group();
+  const t = new THREE.Mesh(new THREE.ConeGeometry(1.3, 1.4, 4), mat(0x8c8a5a)); t.rotation.y = Math.PI / 4; t.position.y = 0.7; t.castShadow = true; g.add(t);
+  for (const [dx, dz] of [[1.6, 0.4], [1.9, -0.3], [-1.5, 0.5]]) { const d = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.6, 10), mat(0x5a6a3a)); d.position.set(dx, 0.3, dz); d.castShadow = true; g.add(d); }
+  g.position.set(30, 0, 33.8); scene.add(g);
+})();
+// Gerador e caixas pesadas do B, também do lado de fora.
+box(1.2, 1, 1, mat(0xb7c0c9), 49.6, 0.5, 15, scene);
+box(0.9, 0.9, 0.9, crateMat, 49.4, 0.45, 18.2, scene);
+box(0.9, 0.9, 0.9, crateMat, 50.3, 0.45, 18.6, scene);
+boat(-2.2, 23.5, 0.3);
+boat(14.5, 33.6, -0.15);
+// Rio que sai por baixo do mapa (atrás do muro sul).
+const river = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 6), waterMatDeep); river.rotation.x = -Math.PI / 2; river.position.set(34, 0.0, 35); scene.add(river);
+// Mata em volta: árvores grandes e samambaias ao longo da borda.
+for (let i = 0; i < 70; i++) {
+  const side = i % 4;
+  const t = R();
+  let x, z;
+  if (side === 0) { x = -1.2 - R() * 3; z = t * (H + 4) - 2; }
+  else if (side === 1) { x = W + 1.2 + R() * 3; z = t * (H + 4) - 2; }
+  else if (side === 2) { x = t * (W + 4) - 2; z = -1.4 - R() * 3; }
+  else { x = t * (W + 4) - 2; z = H + 1.4 + R() * 3; }
+  if (Math.hypot(x - 6.5, z + 1.8) < 2.6 || Math.hypot(x - 12, z + 1.9) < 1.8 || Math.hypot(x - 30, z - 33.8) < 2.4) continue;
+  if (R() < 0.55) tree(x, z, 1 + R() * 0.6); else palm(x, z, 1 + R() * 0.5);
+}
+// Lagos de dentro dos muros: samambaias e pedras na margem (só enfeite).
+for (let i = 0; i < 26; i++) {
+  const lakes = [[8, 13, 7, 5], [13, 20, 8, 5], [25, 20, 8, 5], [27, 11, 7, 9]];
+  const [lx, ly, lw, lh] = lakes[i % 4];
+  const x = lx + R() * lw, z = ly + R() * lh;
+  const edge = R() < 0.5;
+  if (!edge) continue;
+  const rock = new THREE.Mesh(blob, mat(0x6f7a74)); rock.scale.set(0.3, 0.18, 0.25); rock.position.set(x, -0.05, z); rock.castShadow = true; scene.add(rock);
+}
+
+// Margens dos rios e lagos: samambaias e pedras com musgo, e vitórias-régias.
+for (const t of waterTiles) {
+  if (!t.deep) continue;
+  const edge = [[1,0],[-1,0],[0,1],[0,-1]].filter(([dx, dy]) => solid(at(t.x + dx, t.y + dy)));
+  for (const [dx, dy] of edge) {
+    if (R() < 0.45) palm(t.x + 0.5 + dx * 0.38, t.y + 0.5 + dy * 0.38, 0.55 + R() * 0.3);
+    else if (R() < 0.4) { const r = new THREE.Mesh(blob, mat(0x6f7a74)); r.scale.set(0.26, 0.2, 0.22); r.position.set(t.x + 0.5 + dx * 0.35, -0.05, t.y + 0.5 + dy * 0.35); r.castShadow = true; scene.add(r); }
+  }
+  if (!edge.length && R() < 0.12) {
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(0.16, 10, 0.4, Math.PI * 1.8), mat(0x4f8f3a, { side: THREE.DoubleSide }));
+    pad.rotation.x = -Math.PI / 2; pad.position.set(t.x + 0.3 + R() * 0.4, -0.1, t.y + 0.3 + R() * 0.4); scene.add(pad);
+  }
+}
+label('ATAQUE', 24, 28, '#ff9b8f', 7);
+label('DEFESA', 27.5, 3, '#9fc2ff', 7);
+
+// ── Câmera ──────────────────────────────────────────────────────────
+let mode = 'iso', spin = false, ang = 0;
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+function place() {
+  const cx = W / 2, cz = H / 2;
+  if (mode === 'top') { cam.position.set(cx, 80, cz + 0.001); cam.up.set(0, 0, -1); }
+  else { const a = Math.PI / 4 + ang; cam.position.set(cx + Math.sin(a) * 60, 52, cz + Math.cos(a) * 60); cam.up.set(0, 1, 0); }
+  cam.lookAt(cx, 0, cz);
+}
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  const span = mode === 'top' ? 19 : 22;
+  const asp = w / h;
+  cam.left = -span * asp; cam.right = span * asp; cam.top = span; cam.bottom = -span;
+  cam.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+const set = (m) => { mode = m; document.getElementById('bIso').classList.toggle('on', m === 'iso'); document.getElementById('bTop').classList.toggle('on', m === 'top'); resize(); place(); };
+document.getElementById('bIso').onclick = () => set('iso');
+document.getElementById('bTop').onclick = () => set('top');
+document.getElementById('bSpin').onclick = (e) => { spin = !spin; e.target.classList.toggle('on', spin); if (mode !== 'iso') set('iso'); };
+resize(); place();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (spin && mode === 'iso') { ang += dt * 0.15; place(); }
+  for (const r of ripples) { const k = (r.userData.ph + now / 2400) % 1; r.scale.setScalar(0.6 + k * 3); r.material.opacity = 0.45 * (1 - k); }
+  renderer.render(scene, cam);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__ready = true;
+</script>
+</body>
+</html>
