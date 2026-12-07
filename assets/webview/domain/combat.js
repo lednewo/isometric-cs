@@ -112,7 +112,15 @@ function tryFire(world, round, a, rng, spread) {
   // Desvio da arma; andando, soma a imprecisão por movimentação (IMP).
   // Martelete: precisão pela metade enquanto durar o abalo.
   if (a.quakeUntil > round.elapsed) spread = (spread || 0) * 2 + REBITES.quakeSpread;
-  const dev = spread + w.spread
+  // Rajada (Sunrise): cada tiro seguido abre mais; parou de atirar, zera.
+  let bloom = 0;
+  if (w.spray) {
+    if (!(round.elapsed - (a.lastShotAt ?? -Infinity) <= w.spray.reset)) a.spray = 0;
+    bloom = a.spray || 0;
+    a.spray = Math.min(w.spray.max, bloom + w.spray.add);
+    a.lastShotAt = round.elapsed;
+  }
+  const dev = spread + w.spread + bloom
     + (a.moving ? CONFIG.moveInaccuracy * (a.walking ? CONFIG.walkInaccuracy : 1)
       * CONFIG.moveSpreadMax * (w.moveSpread || 1) : 0);
   // Escopeta: vários bagos, cada um com o próprio desvio.

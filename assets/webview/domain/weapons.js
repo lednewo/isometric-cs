@@ -4,14 +4,17 @@
 // ── Arsenal (loja) ─────────────────────────────────────────────────
 // Números da página do arsenal; o balanceamento fino vem depois.
 // interval = 1 / cadência; pellets > 1 = escopeta (dano por bago);
-// semi = semiautomática (precisa soltar o gatilho entre um tiro e outro).
+// semi = semiautomática (precisa soltar o gatilho entre um tiro e outro);
+// spray = espalhamento que cresce a cada tiro seguido (rajada) e zera ao parar.
 const WEAPONS = Object.freeze({
   // Valores da planilha "Balanceamento das armas" (cadência → interval = 1/tiros
   // por segundo; desvio em graus → spread em radianos). O id fica; o nome muda.
   sparrow: { name: 'Sparrow', cat: 'pistol', price: 0, damage: 16, interval: 0.1481, range: 8, mag: 8, reserve: 16, reload: 1.5, spread: 0.06, moveSpread: 1, sound: 12, tier: 0 },
   wasp: { name: 'Hawk', cat: 'pistol', price: 450, damage: 22.4, interval: 0.1481, range: 13, mag: 10, reserve: 20, reload: 1.5, spread: 0.03, moveSpread: 1, sound: 12, tier: 1 },
   deadeye: { name: 'Deadeye', cat: 'pistol', price: 800, damage: 40, interval: 0.25, range: 60, mag: 8, reserve: 8, reload: 2, spread: 0.0349, moveSpread: 1, sound: 15, tier: 2 },
-  rattler: { name: 'Sunrise', cat: 'smg', price: 950, damage: 20, interval: 0.0625, range: 9, mag: 18, reserve: 36, reload: 2, spread: 0.0349, moveSpread: 1, sound: 13, tier: 3 },
+  rattler: { name: 'Sunrise', cat: 'smg', price: 950, damage: 20, interval: 0.0625, range: 8, mag: 18, reserve: 36, reload: 2, spread: 0.0349, moveSpread: 1, sound: 13, tier: 3,
+    falloff: [2, 8, 0.2], // dano cheio até 2 m, cai em linha até 20% aos 8 m; o tiro não passa de 8 m
+    spray: { add: 0.01, max: 0.1, reset: 0.35 } }, // segurando o gatilho, cada tiro abre +0,01 rad (até +0,1); 0,35 s sem atirar zera
   hurricane: { name: 'Orchid', cat: 'smg', price: 1600, damage: 18.4, interval: 0.075, range: 10, mag: 25, reserve: 50, reload: 2.2, spread: 0.0314, moveSpread: 1, sound: 14, tier: 4,
     falloff: [2, 10, 0.1] }, // dano cheio até 2 m, cai em linha até 10% aos 10 m; o tiro não passa de 10 m
   warden: { name: 'Hálux', cat: 'rifle', price: 2900, damage: 30.4, interval: 0.0909, range: 20, mag: 30, reserve: 60, reload: 2.2, spread: 0.0314, moveSpread: 1, sound: 16, tier: 5 },

@@ -1696,6 +1696,25 @@ test('Orchid: 10 m de alcance; dano cheio até 2 m, cai em linha até 10% aos 10
   assert.equal(foe.hp, 100, 'não passa de 10 m');
 });
 
+test('Sunrise: 8 m, dano cheio até 2 m e 20% aos 8 m; a rajada abre o espalhamento e zera ao parar', () => {
+  const w = g.WEAPONS.rattler;
+  assert.equal(w.range, 8);
+  assert.equal(g.shotDamage(w, 2), w.damage);
+  assert.ok(Math.abs(g.shotDamage(w, 5) - w.damage * 0.6) < 1e-9);
+  assert.ok(Math.abs(g.shotDamage(w, 8) - w.damage * 0.2) < 1e-9);
+  const { round, me, foe } = abilityRound('faisca');
+  foe.x = 3.5; foe.y = 3.5;
+  me.weapon = 'rattler'; me.ammo = 18; me.angle = Math.PI / 2;
+  const fire = () => { me.cooldown = 0; g.tryFire(world, round, me, () => 0.5, 0); };
+  fire();
+  assert.ok(Math.abs(me.spray - 0.01) < 1e-9, 'primeiro tiro sem abertura extra');
+  for (let i = 0; i < 15; i++) { round.elapsed += 0.0625; fire(); }
+  assert.ok(Math.abs(me.spray - 0.1) < 1e-9, 'teto de +0,1 rad: ' + me.spray);
+  round.elapsed += 0.5;
+  fire();
+  assert.ok(Math.abs(me.spray - 0.01) < 1e-9, 'parou 0,5 s: zerou');
+});
+
 test('Tempest: semiautomática (tipo FAL), 1 tiro a cada 0,6 s, 2000 de preço', () => {
   const t = g.WEAPONS.tempest;
   assert.deepEqual([t.price, t.interval, t.semi], [2000, 0.6, true]);
