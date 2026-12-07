@@ -994,14 +994,14 @@ test('Faísca: Curto Circuito +30% de velocidade e raio de 72 por segundo na mã
   me.ult = 5;
   tick(round, 0.05, { ability: 'x' }); // ultimate é instantânea
   assert.ok(me.voltUntil > round.elapsed);
-  assert.ok(Math.abs(g.speedMul(round, me) - 1.3) < 1e-9);
+  assert.ok(Math.abs(g.speedMul(round, me) - 1.495) < 1e-9);
   assert.equal(me.beam, false, 'o raio entra com outro toque na ultimate');
   tick(round, 0.05, { ability: 'x' });
   assert.equal(me.beam, true);
   foe.armor = 0; foe.hp = 100;
   const ammo = me.ammo;
   tick(round, 1, { fire: true, aim: 0 });
-  assert.ok(foe.hp < 100 - 72 && foe.hp > 100 - 93, 'raio de 80/s, vida: ' + foe.hp);
+  assert.ok(foe.hp < 100 - 86 && foe.hp > 100 - 100, 'raio de 96/s, vida: ' + foe.hp);
   assert.equal(me.ammo, ammo, 'o raio não gasta bala');
   tick(round, 9.5);
   assert.equal(me.voltUntil, 0);

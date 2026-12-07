@@ -78,15 +78,15 @@ const HEALFIELD = Object.freeze({ r: 1.7, time: 5, perAlly: 40 });
 // Vex (suporte inventor): Drone Libélula, Pássaro Inibidor, Ursa Menor e Ursa Maior.
 const VEX = Object.freeze({
   // Drone: o Vex fica parado controlando; voa por cima de tudo por 10 s.
-  droneTime: 10, droneHp: 60, droneSpeed: 6, droneBack: 50, droneSight: 14,
+  droneTime: 5, droneHp: 60, droneSpeed: 6, droneBack: 50, droneSight: 14,
   dartSpeed: 26, dartRange: 18, dartMark: 10, dartEvery: 3, // um dardo a cada 3 s
   // Pássaro: mesma velocidade do Relâmpago; explode no segundo toque.
   birdSpeed: 7.2, birdRange: 22, birdLife: 6, inhibitR: 5.2, inhibitTime: 15,
   // Ursa Menor: holograma de urso robô que caça o inimigo mais perto.
   // Ursa Menor: 340 de vida (metade em 06/12/2026), na velocidade do jogador; bot atira nela a até 6 m (bearThreat).
   bearHp: 340, bearDps: 25, bearSpeed: 1, bearThreat: 6, bearReach: 1.05, bearR: 0.7, bearTime: 10, // fica 10 s em campo
-  // Ursa Maior: colete de 800, mais lento, e rastro de fogo verde.
-  bigArmor: 800, bigSpeed: 0.8, bigFire: 0.8, bigTime: 8, fireDps: 15, fireTime: 3, fireR: 0.9, fireGap: 0.7,
+  // Ursa Maior: colete de 480 (−40% em 07/12/2026), mais lento, e rastro de fogo verde.
+  bigArmor: 480, bigSpeed: 0.8, bigFire: 0.8, bigTime: 8, fireDps: 15, fireTime: 3, fireR: 0.9, fireGap: 0.7,
 });
 function abilityInfo(id) {
   return ABILITY_INFO[id] || {};
@@ -97,7 +97,8 @@ function chargesOf(kind, slot) {
 }
 
 // Curto Circuito (ultimate da Faísca): 10 s, +30% de velocidade, raio na mão.
-const VOLTAGE = Object.freeze({ time: 10, speed: 1.3, dps: 80, range: 11 });
+// Curto Circuito: 1,495× de velocidade e 96/s no raio (+15% e +20% em 07/12/2026).
+const VOLTAGE = Object.freeze({ time: 10, speed: 1.495, dps: 96, range: 11 });
 
 function speedMul(round, a) {
   if (a.detainedUntil > round.elapsed) return 0; // Pacificador: paralisado
@@ -703,7 +704,7 @@ const ABILITY_FX = {
     round.events.push({ type: 'bearOut', x: p.x, y: p.y });
     return true;
   },
-  // Ursa Maior (ultimate): aura de urso, colete de 800, 80% de velocidade e
+  // Ursa Maior (ultimate): aura de urso, colete de 480, 80% de velocidade e
   // de cadência, rastro de fogo verde (15/s). Dura 8 s; tocar de novo desliga antes.
   bigbear(world, round, a) {
     a.bigBear = { armor: a.armor || 0, born: round.elapsed, until: round.elapsed + VEX.bigTime, last: null };

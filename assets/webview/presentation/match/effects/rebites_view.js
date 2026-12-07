@@ -84,7 +84,7 @@ function makeRebitesZone(z) {
   const g = new THREE.Group();
   g.userData.rebites = z.kind;
   if (z.kind === 'tunnel') {
-    // Tudo é montado de 0 a len no eixo x local; `dig` cresce do Rebites para frente.
+    // Tudo é montado de 0 a len no eixo x local; `dig` sobe do chão.
     const dig = new THREE.Group();
     dig.position.x = -z.len / 2;
     g.add(dig);
@@ -238,10 +238,24 @@ function syncRebitesZone(m, z, dt, t, viewer) {
   const age = t - z.born;
   const left = z.until - t;
   if (z.kind === 'tunnel') {
-    // Cava do Rebites para frente em 0,35 s; no fim, afunda.
-    m.userData.dig.scale.x = Math.min(1, age / 0.35);
+    // O túnel inteiro surge do chão em 0,45 s (sobe passando um pouco e
+    // assenta, tremendo), soltando pedaços de terra e rocha pelos lados; no
+    // fim, afunda de volta.
+    const r = z.w / 2;
+    const k = Math.min(1, age / 0.45);
+    const rise = k < 1 ? 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2) : 1;
     const sink = Math.min(1, Math.max(0, left / 0.5));
-    m.userData.dig.scale.y = sink;
+    const dig = m.userData.dig;
+    dig.position.y = -(r + 0.2) * (1 - Math.min(rise, 1.08) * sink);
+    dig.rotation.x = k < 1 ? Math.sin(t * 70) * 0.012 * (1 - k) : 0;
+    if (!m.userData.burst) {
+      m.userData.burst = true;
+      for (let d = 0.5; d < z.len; d += 1.4) {
+        for (const side of [-1, 1]) {
+          spawnCrumble({ x: z.x0 + z.dx * d - z.dy * side * (r + 0.1), y: z.y0 + z.dy * d + z.dx * side * (r + 0.1), r: 0.5 });
+        }
+      }
+    }
     const inside = viewer && viewer.alive && inTunnel(z, viewer.x, viewer.y);
     m.userData.roof.visible = !inside;
     m.userData.corridor.visible = !!inside;

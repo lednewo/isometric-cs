@@ -1284,7 +1284,7 @@ test('Vex na cena: drone (câmera segue, visão do time), pássaro, ursa com gar
   s.App.input({ button: 'ability', slot: 'q' });
   s.pump(2);
   assert.equal(s.run("round.devices.some((d) => d.kind === 'dragonfly' && d.ownerId === 0)"), true);
-  s.run("const d = round.devices.find((x) => x.kind === 'dragonfly' && x.ownerId === 0); globalThis.__d0 = { x: d.x, y: d.y }; input.keys.add('KeyD'); input.keys.add('KeyW')");
+  s.run("const d = round.devices.find((x) => x.kind === 'dragonfly' && x.ownerId === 0); d.until = round.elapsed + 30; globalThis.__d0 = { x: d.x, y: d.y }; input.keys.add('KeyD'); input.keys.add('KeyW')");
   s.pump(20);
   s.run("input.keys.delete('KeyD'); input.keys.delete('KeyW')");
   assert.equal(s.run('round.agents[0].moving'), false, 'o Vex fica parado controlando');
@@ -1303,7 +1303,7 @@ test('Vex na cena: drone (câmera segue, visão do time), pássaro, ursa com gar
   s.App.input({ button: 'ability', slot: 'x' });
   s.pump(6);
   assert.equal(s.run('!!round.agents[0].bigBear'), true);
-  assert.ok(s.run('round.agents[0].armor') >= 800);
+  assert.ok(s.run('round.agents[0].armor') >= 480);
   assert.equal(lastHud(s).abilities.slots[3].active, true);
   assert.equal(s.run("agentModels.get('attack:vex').userData.ult"), true, 'tentáculos erguem o Vex');
   assert.ok(s.run('vexAuras.size') >= 1, 'aura do urso');

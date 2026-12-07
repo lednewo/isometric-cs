@@ -82,6 +82,7 @@ test('Drone: Vex parado, drone voa por cima das paredes, o time vê, dardo marca
   }
   // Dardo: marca o inimigo por 10 s.
   dv.x = 18.5; dv.y = 15.5; dv.angle = 0;
+  dv.until = round.elapsed + 20; // o teste passa dos 5 s do drone
   foe.x = 23.5; foe.y = 15.5;
   g.stepRound(world, round, 0.05, { fire: true, aim: 0 }, seeded(3));
   step(round, 0.6);
@@ -98,11 +99,13 @@ test('Drone: Vex parado, drone voa por cima das paredes, o time vê, dardo marca
   assert.equal(marks(), 1, 'atirou de novo depois de 3 s');
 });
 
-test('Drone: dura 10 s; cancelar devolve em 30 s; destruído (60 de vida) volta em 50 s', () => {
+test('Drone: dura 5 s; cancelar devolve em 30 s; destruído (60 de vida) volta em 50 s', () => {
   const { round, me } = vexRound();
   assert.equal(g.useAbility(world, round, me, 'q', seeded(1)), true);
-  step(round, 10.1);
-  assert.equal(g.droneOf(round, me), null, 'explodiu sozinho');
+  step(round, 4.8);
+  assert.ok(g.droneOf(round, me), 'ainda voando aos 4,8 s');
+  step(round, 0.3);
+  assert.equal(g.droneOf(round, me), null, 'explodiu sozinho aos 5 s');
   assert.equal(me.droneId, null);
   // Cancelar com o mesmo botão.
   me.ab.q = 1; me.ab.qCd = 0;
@@ -176,12 +179,12 @@ test('Ursa Menor: 340 de vida, velocidade do jogador, caça o mais perto e arran
   assert.ok(bear2.hp < 340, 'o Trabuco acertou a ursa: ' + bear2.hp);
 });
 
-test('Ursa Maior: colete de 800, 80% de velocidade e cadência, rastro de fogo 15/s, desliga no botão', () => {
+test('Ursa Maior: colete de 480, 80% de velocidade e cadência, rastro de fogo 15/s, desliga no botão', () => {
   const { round, me, foe } = vexRound();
   me.ult = 5; me.armor = 50;
   const base = g.speedMul(round, me);
   assert.equal(g.useAbility(world, round, me, 'x', seeded(1)), true);
-  assert.equal(me.armor, 850);
+  assert.equal(me.armor, 530);
   assert.ok(Math.abs(g.speedMul(round, me) - base * 0.8) < 1e-9);
   // Cadência: o intervalo entre tiros fica 1/0,8.
   me.cooldown = 0; me.reload = 0; me.ammo = 10;

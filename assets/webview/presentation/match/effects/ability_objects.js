@@ -70,6 +70,7 @@ const projMeshes = new Map(); // id do projétil → mesh
 const beamBolts = new Map(); // id do agente → raio do Curto Circuito
 const handOrbs = new Map(); // id do agente → esfera de energia na mão
 const stunBolts = new Map(); // id do agente → choque em volta de quem está paralisado
+const voltArcs = new Map(); // id → arcos elétricos saindo da Faísca no Curto Circuito
 const blindBalls = new Map(); // id do agente → esfera preta no rosto de quem está cego
 const frostAuras = new Map(); // id do agente → casca de gelo em quem foi pego pelo frio
 
@@ -504,6 +505,36 @@ function syncFaiscaScene(dt) {
         shapeBolt(stun, { x: a.x + Math.cos(a1) * 0.35, y: 0.2 + Math.random() * 1.1, z: a.y + Math.sin(a1) * 0.35 },
           { x: a.x + Math.cos(a2) * 0.35, y: 0.2 + Math.random() * 1.1, z: a.y + Math.sin(a2) * 0.35 }, 0.18);
       } else stun.visible = false;
+    }
+    // Curto Circuito ativo: arcos elétricos saltando do corpo da Faísca para
+    // fora (para todo mundo ver), trocando de forma a cada quadro.
+    const charged = a.alive && a.voltUntil > t;
+    let arcs = voltArcs.get(a.id);
+    if (charged && !arcs) {
+      arcs = [0, 1, 2, 3, 4].map(() => makeBolt(FAISCA_TEAL, 7));
+      // Brilho elétrico em volta do corpo, piscando.
+      arcs.glow = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 1.3, 14, 1, true),
+        new THREE.MeshBasicMaterial({ color: FAISCA_TEAL, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      arcs.glow.userData.ownMat = true;
+      scene.add(arcs.glow);
+      voltArcs.set(a.id, arcs);
+    }
+    if (arcs) {
+      const on = charged && !!model && model.visible;
+      arcs.glow.visible = on;
+      if (on) {
+        arcs.glow.position.set(a.x, 0.68, a.y);
+        arcs.glow.material.opacity = 0.06 + Math.random() * 0.1;
+      }
+      arcs.forEach((arc, i) => {
+        if (!on || Math.random() < 0.25) { arc.visible = false; return; }
+        const ang = Math.random() * Math.PI * 2;
+        const y0 = 0.3 + Math.random() * 0.9;
+        const reach = 0.55 + Math.random() * 0.6;
+        const ang2 = ang + (Math.random() - 0.5) * 1.2;
+        shapeBolt(arc, { x: a.x + Math.cos(ang) * 0.22, y: y0, z: a.y + Math.sin(ang) * 0.22 },
+          { x: a.x + Math.cos(ang2) * reach, y: i === 3 ? 0.02 : y0 + (Math.random() - 0.3) * 0.7, z: a.y + Math.sin(ang2) * reach }, 0.16);
+      });
     }
     let bolt = beamBolts.get(a.id);
     const firing = volt && t - a.beamAt < 0.08 && a.beamEnd;
