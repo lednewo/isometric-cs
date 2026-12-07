@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isometric_cs/domain/entities/player_id.dart';
+import 'package:isometric_cs/domain/entities/profile_avatar.dart';
 import 'package:isometric_cs/presentation/friends/view_model/friends_cubit.dart';
 import 'package:isometric_cs/presentation/friends/view_model/friends_state.dart';
 
@@ -69,6 +70,17 @@ void main() {
     expect(await cubit.rename('ab'), isFalse);
     expect(await cubit.rename('carlos_1'), isTrue);
     expect(cubit.state.me, PlayerId(name: 'CARLOS_1', tag: tag));
+  });
+
+  test('foto de perfil: padrão Faísca, troca e fica salva', () async {
+    final cubit = await loaded();
+    expect(cubit.state.avatar, ProfileAvatar.fallback);
+    await cubit.setAvatar('ability:bear');
+    expect(cubit.state.avatar.name, 'Ursa Menor');
+    await cubit.setAvatar('nada');
+    expect(cubit.state.avatar.id, 'ability:bear', reason: 'id desconhecido');
+    final again = await loaded();
+    expect(again.state.avatar.id, 'ability:bear');
   });
 
   test('PlayerId: lê e escreve NOME#1234', () {

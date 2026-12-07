@@ -3,11 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:isometric_cs/common/services/storage_service.dart';
 import 'package:isometric_cs/domain/entities/player_id.dart';
+import 'package:isometric_cs/domain/entities/profile_avatar.dart';
 import 'package:isometric_cs/presentation/friends/view_model/friends_state.dart';
 
-/// Aba AMIGOS: o ID do jogador, enviar/cancelar solicitações e aceitar,
-/// recusar ou remover amigos. Até o online, fica tudo no aparelho
-/// ([StorageService]); quando houver servidor, só este cubit muda.
+/// Perfil e AMIGOS: o ID do jogador (nickname em Configurações), a foto de
+/// perfil, enviar/cancelar solicitações e aceitar, recusar ou remover
+/// amigos. Até o online, fica tudo no aparelho ([StorageService]); quando
+/// houver servidor, só este cubit muda.
 class FriendsCubit extends Cubit<FriendsState> {
   FriendsCubit(this._storage, {math.Random? random})
     : _random = random ?? math.Random(),
@@ -18,6 +20,7 @@ class FriendsCubit extends Cubit<FriendsState> {
 
   static const String keyName = 'friends.me.name';
   static const String keyTag = 'friends.me.tag';
+  static const String keyAvatar = 'friends.me.avatar';
   static const String keyIncoming = 'friends.incoming';
   static const String keyOutgoing = 'friends.outgoing';
   static const String keyFriends = 'friends.list';
@@ -34,6 +37,7 @@ class FriendsCubit extends Cubit<FriendsState> {
       tag = _random.nextInt(10000).toString().padLeft(4, '0');
       await _storage.setString(keyTag, tag);
     }
+    final avatar = ProfileAvatar.of(await _storage.getString(keyAvatar));
     final incoming = await _storage.getStringList(keyIncoming) ?? const [];
     final outgoing = await _storage.getStringList(keyOutgoing) ?? const [];
     final friends = await _storage.getStringList(keyFriends) ?? const [];
@@ -41,6 +45,7 @@ class FriendsCubit extends Cubit<FriendsState> {
     emit(
       FriendsState(
         me: PlayerId(name: name, tag: tag),
+        avatar: avatar,
         incoming: List.unmodifiable(incoming),
         outgoing: List.unmodifiable(outgoing),
         friends: List.unmodifiable(friends),
@@ -56,6 +61,14 @@ class FriendsCubit extends Cubit<FriendsState> {
     await _storage.setString(keyName, name);
     emit(state.copyWith(me: PlayerId(name: name, tag: me.tag)));
     return true;
+  }
+
+  /// Troca a foto de perfil (id de [ProfileAvatar]; desconhecido é ignorado).
+  Future<void> setAvatar(String id) async {
+    final avatar = ProfileAvatar.of(id);
+    if (avatar.id != id) return;
+    await _storage.setString(keyAvatar, id);
+    emit(state.copyWith(avatar: avatar));
   }
 
   /// ENVIAR SOLICITAÇÃO para `NOME#1234`.

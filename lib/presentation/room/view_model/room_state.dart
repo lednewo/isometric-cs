@@ -1,5 +1,13 @@
 import 'package:flutter/foundation.dart';
-import 'package:isometric_cs/domain/entities/team_side.dart';
+
+/// Os dois times da sala. Quem começa no ataque ou na defesa é sorteado
+/// quando a partida começa.
+enum RoomTeam {
+  one,
+  two;
+
+  RoomTeam get other => this == one ? two : one;
+}
 
 /// Quem ocupa uma vaga da sala.
 enum RoomSlotKind {
@@ -41,9 +49,9 @@ class RoomSlot {
 class RoomState {
   const RoomState({
     this.code,
-    this.mySide = TeamSide.attack,
-    this.attack = const [],
-    this.defense = const [],
+    this.myTeam = RoomTeam.one,
+    this.teamOne = const [],
+    this.teamTwo = const [],
   });
 
   /// Vagas por time.
@@ -53,54 +61,54 @@ class RoomState {
   final String? code;
 
   /// Time do dono da sala.
-  final TeamSide mySide;
+  final RoomTeam myTeam;
 
-  final List<RoomSlot> attack;
-  final List<RoomSlot> defense;
+  final List<RoomSlot> teamOne;
+  final List<RoomSlot> teamTwo;
 
   bool get open => code != null;
 
-  List<RoomSlot> team(TeamSide side) =>
-      side == TeamSide.attack ? attack : defense;
+  List<RoomSlot> team(RoomTeam team) =>
+      team == RoomTeam.one ? teamOne : teamTwo;
 
-  bool isFull(TeamSide side) => team(side).length >= slotsPerTeam;
+  bool isFull(RoomTeam team) => this.team(team).length >= slotsPerTeam;
 
   /// Amigos já convidados (nos dois times).
   Set<String> get invited => {
-    for (final s in [...attack, ...defense])
+    for (final s in [...teamOne, ...teamTwo])
       if (s.friendId != null) s.friendId!,
   };
 
   RoomState copyWith({
     String? code,
-    TeamSide? mySide,
-    List<RoomSlot>? attack,
-    List<RoomSlot>? defense,
+    RoomTeam? myTeam,
+    List<RoomSlot>? teamOne,
+    List<RoomSlot>? teamTwo,
   }) => RoomState(
     code: code ?? this.code,
-    mySide: mySide ?? this.mySide,
-    attack: attack ?? this.attack,
-    defense: defense ?? this.defense,
+    myTeam: myTeam ?? this.myTeam,
+    teamOne: teamOne ?? this.teamOne,
+    teamTwo: teamTwo ?? this.teamTwo,
   );
 
   @override
   bool operator ==(Object other) =>
       other is RoomState &&
       other.code == code &&
-      other.mySide == mySide &&
-      listEquals(other.attack, attack) &&
-      listEquals(other.defense, defense);
+      other.myTeam == myTeam &&
+      listEquals(other.teamOne, teamOne) &&
+      listEquals(other.teamTwo, teamTwo);
 
   @override
   int get hashCode => Object.hash(
     code,
-    mySide,
-    Object.hashAll(attack),
-    Object.hashAll(defense),
+    myTeam,
+    Object.hashAll(teamOne),
+    Object.hashAll(teamTwo),
   );
 
   @override
   String toString() =>
-      'RoomState(code: $code, mySide: ${mySide.name}, attack: $attack, '
-      'defense: $defense)';
+      'RoomState(code: $code, myTeam: ${myTeam.name}, teamOne: $teamOne, '
+      'teamTwo: $teamTwo)';
 }

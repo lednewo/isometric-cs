@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:isometric_cs/common/styles/app_spacing.dart';
 import 'package:isometric_cs/common/styles/game_colors.dart';
 import 'package:isometric_cs/common/widgets/feedback/app_pressable.dart';
+import 'package:isometric_cs/domain/entities/profile_avatar.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Texto do jogo (Chakra Petch), igual em todo o menu.
@@ -176,29 +177,39 @@ class MenuField extends StatelessWidget {
   }
 }
 
-/// Retrato pequeno (o Faísca enquanto não há avatar escolhido).
+/// Foto de perfil num quadrado com a borda laranja (o rosto do agente, a
+/// arma ou a habilidade escolhida em Configurações).
 class MenuAvatar extends StatelessWidget {
-  const MenuAvatar({this.size = 40, super.key});
+  const MenuAvatar({
+    this.avatar = ProfileAvatar.fallback,
+    this.size = 40,
+    this.highlight = true,
+    super.key,
+  });
 
+  final ProfileAvatar avatar;
   final double size;
+
+  /// Borda laranja (a sua foto); `false`: borda neutra (outros jogadores).
+  final bool highlight;
 
   @override
   Widget build(BuildContext context) => Container(
     width: size,
     height: size,
+    padding: EdgeInsets.all(avatar.wide ? size * 0.06 : 0),
     clipBehavior: Clip.hardEdge,
     decoration: BoxDecoration(
       color: GameColors.panel,
-      border: Border.all(color: GameColors.accent, width: 2),
-    ),
-    child: OverflowBox(
-      alignment: Alignment.topCenter,
-      maxWidth: size * 1.6,
-      maxHeight: size * 2.6,
-      child: SvgPicture.asset(
-        'assets/images/agents/art_faisca.svg',
-        width: size * 1.6,
+      border: Border.all(
+        color: highlight ? GameColors.accent : GameColors.line,
+        width: highlight ? 2 : 1,
       ),
+    ),
+    child: SvgPicture.asset(
+      avatar.asset,
+      key: Key('avatar-${avatar.id}'),
+      fit: BoxFit.contain,
     ),
   );
 }

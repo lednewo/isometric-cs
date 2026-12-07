@@ -4,7 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:isometric_cs/common/styles/app_spacing.dart';
 import 'package:isometric_cs/common/styles/game_colors.dart';
 import 'package:isometric_cs/common/widgets/feedback/app_pressable.dart';
-import 'package:isometric_cs/domain/entities/team_side.dart';
+import 'package:isometric_cs/domain/entities/agent_kind.dart';
+import 'package:isometric_cs/domain/entities/profile_avatar.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:isometric_cs/presentation/friends/view_model/friends_cubit.dart';
 import 'package:isometric_cs/presentation/menu/content/menu_widgets.dart';
@@ -25,8 +26,9 @@ class MultiplayerPanel extends StatefulWidget {
   final RoomCubit room;
   final FriendsCubit friends;
 
-  /// INICIAR PARTIDA, no lado do jogador (até o online: contra bots).
-  final ValueChanged<TeamSide> onStart;
+  /// INICIAR PARTIDA (até o online: contra bots). O lado do começo é
+  /// sorteado na seleção.
+  final VoidCallback onStart;
 
   @override
   State<MultiplayerPanel> createState() => _MultiplayerPanelState();
@@ -219,10 +221,10 @@ class _MultiplayerPanelState extends State<MultiplayerPanel> {
                 ),
                 MenuButton(
                   key: const Key('room-swap'),
-                  label: l10n.roomSwapSide,
+                  label: l10n.roomSwapTeam,
                   primary: false,
                   onTap: () {
-                    if (!widget.room.swapSide()) {
+                    if (!widget.room.swapTeam()) {
                       showMenuToast(context, l10n.roomTeamFull);
                     }
                   },
@@ -234,29 +236,30 @@ class _MultiplayerPanelState extends State<MultiplayerPanel> {
         const SizedBox(height: AppSpacing.lg),
         LayoutBuilder(
           builder: (context, constraints) {
-            Widget team(TeamSide side) => _TeamColumn(
-              side: side,
-              slots: room.team(side),
+            Widget team(RoomTeam t) => _TeamColumn(
+              team: t,
+              slots: room.team(t),
               myName: me?.name ?? '',
-              onBot: () => widget.room.addBot(side),
-              onInvite: () => _invite(side),
-              onRemove: (i) => widget.room.removeAt(side, i),
+              myAvatar: widget.friends.state.avatar,
+              onBot: () => widget.room.addBot(t),
+              onInvite: () => _invite(t),
+              onRemove: (i) => widget.room.removeAt(t, i),
             );
             if (constraints.maxWidth < 560) {
               return Column(
                 children: [
-                  team(TeamSide.attack),
+                  team(RoomTeam.one),
                   const SizedBox(height: AppSpacing.md),
-                  team(TeamSide.defense),
+                  team(RoomTeam.two),
                 ],
               );
             }
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: team(TeamSide.attack)),
+                Expanded(child: team(RoomTeam.one)),
                 const SizedBox(width: AppSpacing.lg),
-                Expanded(child: team(TeamSide.defense)),
+                Expanded(child: team(RoomTeam.two)),
               ],
             );
           },
@@ -278,7 +281,7 @@ class _MultiplayerPanelState extends State<MultiplayerPanel> {
             MenuButton(
               key: const Key('room-start'),
               label: l10n.roomStart,
-              onTap: () => widget.onStart(room.mySide),
+              onTap: widget.onStart,
             ),
           ],
         ),
@@ -286,13 +289,13 @@ class _MultiplayerPanelState extends State<MultiplayerPanel> {
     );
   }
 
-  void _invite(TeamSide side) {
+  void _invite(RoomTeam team) {
     final l10n = context.l10n;
     final friends = widget.friends.state.friends;
-    final result = widget.room.invite(side, friends);
+    final result = widget.room.invite(team, friends);
     final message = switch (result) {
       RoomInviteResult.invited => l10n.roomInviteSent(
-        widget.room.state.team(side).last.friendId ?? '',
+        widget.room.state.team(team).last.friendId ?? '',
       ),
       RoomInviteResult.noFriends => l10n.roomNoFriends,
       RoomInviteResult.allInvited => l10n.roomAllInvited,
@@ -436,20 +439,32 @@ class _BackLink extends StatelessWidget {
   );
 }
 
+/// Rostos dos bots na sala (um agente diferente por vaga).
+const List<AgentKind> _botFaces = [
+  AgentKind.aurora,
+  AgentKind.nevoa,
+  AgentKind.ferrolho,
+  AgentKind.arpao,
+  AgentKind.vex,
+  AgentKind.rebites,
+];
+
 /// Um time da sala: 5 vagas (ocupadas ou livres).
 class _TeamColumn extends StatelessWidget {
   const _TeamColumn({
-    required this.side,
+    required this.team,
     required this.slots,
     required this.myName,
+    required this.myAvatar,
     required this.onBot,
     required this.onInvite,
     required this.onRemove,
   });
 
-  final TeamSide side;
+  final RoomTeam team;
   final List<RoomSlot> slots;
   final String myName;
+  final ProfileAvatar myAvatar;
   final VoidCallback onBot;
   final VoidCallback onInvite;
   final ValueChanged<int> onRemove;
@@ -457,17 +472,17 @@ class _TeamColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final attack = side == TeamSide.attack;
+    final one = team == RoomTeam.one;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          (attack ? l10n.roomTeamAttack : l10n.roomTeamDefense).toUpperCase(),
+          (one ? l10n.roomTeamOne : l10n.roomTeamTwo).toUpperCase(),
           style: menuText(
             13,
             weight: FontWeight.w700,
             spacing: 3,
-            color: attack ? GameColors.attack : GameColors.defense,
+            color: one ? GameColors.accent : GameColors.teal,
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -498,7 +513,17 @@ class _TeamColumn extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const MenuAvatar(size: 32),
+          MenuAvatar(
+            avatar: switch (slot.kind) {
+              RoomSlotKind.me => myAvatar,
+              RoomSlotKind.bot => ProfileAvatar.of(
+                'agent:${_botFaces[index % _botFaces.length].wireName}',
+              ),
+              RoomSlotKind.friend => ProfileAvatar.fallback,
+            },
+            size: 32,
+            highlight: slot.kind == RoomSlotKind.me,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text.rich(

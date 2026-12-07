@@ -20,6 +20,7 @@ import 'package:isometric_cs/presentation/menu/content/featured_hero.dart';
 import 'package:isometric_cs/presentation/menu/content/friends_panel.dart';
 import 'package:isometric_cs/presentation/menu/content/menu_top_bar.dart';
 import 'package:isometric_cs/presentation/menu/content/multiplayer_panel.dart';
+import 'package:isometric_cs/presentation/menu/content/settings_panel.dart';
 import 'package:isometric_cs/presentation/menu/view_model/menu_cubit.dart';
 import 'package:isometric_cs/presentation/menu/view_model/menu_state.dart';
 import 'package:isometric_cs/presentation/room/view_model/room_cubit.dart';
@@ -48,16 +49,14 @@ class _MenuViewState extends State<MenuView> {
     unawaited(_friends.load());
   }
 
-  /// INICIAR PARTIDA da sala: até o online, contra bots no lado escolhido.
-  void _startRoom(TeamSide side) {
+  /// INICIAR PARTIDA da sala: até o online, contra bots. O lado do começo
+  /// é sorteado na seleção (depois da votação do mapa).
+  void _startRoom() {
     unawaited(
       context.push(
         Uri(
           path: AppRoutes.agentSelect,
-          queryParameters: {
-            'side': side.wireName,
-            'mode': GameMode.offlineBots.wireName,
-          },
+          queryParameters: {'mode': GameMode.customRoom.wireName},
         ).toString(),
       ),
     );
@@ -131,6 +130,7 @@ class _MenuViewState extends State<MenuView> {
                               tab: state.tab,
                               onSelect: _cubit.selectTab,
                               me: friends.me,
+                              avatar: friends.avatar,
                               incoming: friends.incoming.length,
                               compact: compact,
                             ),
@@ -150,6 +150,10 @@ class _MenuViewState extends State<MenuView> {
                             MenuTab.friends => _scrollPage(
                               compact,
                               FriendsPanel(cubit: _friends),
+                            ),
+                            MenuTab.settings => _scrollPage(
+                              compact,
+                              SettingsPanel(cubit: _friends),
                             ),
                           },
                         ),

@@ -5,7 +5,11 @@ enum GameMode {
 
   /// Estande de Treino: sala com bonecos parados, dinheiro e habilidades
   /// infinitos.
-  trainingRange('training');
+  trainingRange('training'),
+
+  /// Sala personalizada (aba MULTIPLAYER): por enquanto contra bots; o mapa
+  /// vai a voto e o lado do começo é sorteado (o jogador não escolhe).
+  customRoom('custom-room');
 
   GameMode(this.wireName);
 

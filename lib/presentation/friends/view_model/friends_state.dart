@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:isometric_cs/domain/entities/player_id.dart';
+import 'package:isometric_cs/domain/entities/profile_avatar.dart';
 
 /// Resposta ao ENVIAR SOLICITAÇÃO.
 enum FriendRequestResult {
@@ -19,11 +20,13 @@ enum FriendRequestResult {
   alreadySent,
 }
 
-/// Amigos do jogador. Até o online, tudo fica guardado só neste aparelho.
+/// Perfil (ID e foto) e amigos do jogador. Até o online, tudo fica guardado
+/// só neste aparelho.
 @immutable
 class FriendsState {
   const FriendsState({
     this.me,
+    this.avatar = ProfileAvatar.fallback,
     this.incoming = const [],
     this.outgoing = const [],
     this.friends = const [],
@@ -32,6 +35,9 @@ class FriendsState {
 
   /// O ID do jogador (`null` até carregar).
   final PlayerId? me;
+
+  /// Foto de perfil (Configurações).
+  final ProfileAvatar avatar;
 
   /// Solicitações recebidas (`NOME#1234`).
   final List<String> incoming;
@@ -48,6 +54,7 @@ class FriendsState {
 
   FriendsState copyWith({
     PlayerId? me,
+    ProfileAvatar? avatar,
     List<String>? incoming,
     List<String>? outgoing,
     List<String>? friends,
@@ -55,6 +62,7 @@ class FriendsState {
     bool clearResult = false,
   }) => FriendsState(
     me: me ?? this.me,
+    avatar: avatar ?? this.avatar,
     incoming: incoming ?? this.incoming,
     outgoing: outgoing ?? this.outgoing,
     friends: friends ?? this.friends,
@@ -65,6 +73,7 @@ class FriendsState {
   bool operator ==(Object other) =>
       other is FriendsState &&
       other.me == me &&
+      other.avatar.id == avatar.id &&
       listEquals(other.incoming, incoming) &&
       listEquals(other.outgoing, outgoing) &&
       listEquals(other.friends, friends) &&
@@ -73,6 +82,7 @@ class FriendsState {
   @override
   int get hashCode => Object.hash(
     me,
+    avatar.id,
     Object.hashAll(incoming),
     Object.hashAll(outgoing),
     Object.hashAll(friends),
@@ -81,6 +91,7 @@ class FriendsState {
 
   @override
   String toString() =>
-      'FriendsState(me: $me, incoming: $incoming, outgoing: $outgoing, '
-      'friends: $friends, lastResult: ${lastResult?.name})';
+      'FriendsState(me: $me, avatar: ${avatar.id}, incoming: $incoming, '
+      'outgoing: $outgoing, friends: $friends, '
+      'lastResult: ${lastResult?.name})';
 }

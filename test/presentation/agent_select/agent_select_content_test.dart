@@ -119,46 +119,81 @@ void main() {
     expect(find.byKey(const Key('team-me')), findsOneWidget);
   });
 
-  testWidgets('mapas: marcar, ver a descrição, escolher o lado e JOGAR', (
+  testWidgets('votação: votar, ver a descrição, o lado e o resultado', (
     tester,
   ) async {
     await size(tester, const Size(640, 360));
     GameMap? chosen;
     TeamSide? side;
-    var played = 0;
+    var ended = false;
     await tester.pumpWidget(
       host(
         StatefulBuilder(
           builder: (context, set) => MapChoice(
             chosen: chosen,
             side: side,
-            confirmed: false,
+            secondsLeft: 4,
+            ended: ended,
+            sideIsDrawn: false,
             onPick: (m) => set(() => chosen = m),
             onPickSide: (s) => set(() => side = s),
-            onPlay: () => played++,
           ),
         ),
       ),
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('ESCOLHA UM MAPA'), findsOneWidget);
-    await tester.tap(find.text('JOGAR'), warnIfMissed: false);
-    expect(played, 0, reason: 'sem mapa não joga');
+    expect(find.text('VOTAÇÃO DO MAPA'), findsOneWidget);
+    expect(find.text('4s'), findsOneWidget);
+    expect(find.text('SEM VOTO, O MAPA É SORTEADO'), findsOneWidget);
     await tester.tap(find.byKey(const Key('map-canal')));
     await tester.pump();
     expect(chosen, GameMap.canal);
+    expect(find.text('SEU VOTO'), findsOneWidget);
     expect(find.textContaining('portal'), findsOneWidget);
-    // Depois do mapa: escolher o lado do começo (sem lado não joga).
-    expect(find.text('ESCOLHA O LADO'), findsOneWidget);
-    await tester.tap(find.text('ESCOLHA O LADO'), warnIfMissed: false);
-    expect(played, 0, reason: 'sem lado não joga');
+    // Lado opcional fora da sala.
     await tester.tap(find.byKey(const Key('side-defense')));
     await tester.pump();
     expect(side, TeamSide.defense);
-    expect(find.text('COMEÇAR NA DEFESA'), findsOneWidget);
-    expect(find.text('COMEÇAR NO ATAQUE'), findsOneWidget);
-    await tester.tap(find.text('JOGAR'));
-    expect(played, 1);
+    // Fim: o resultado aparece e os lados somem.
+    await tester.pumpWidget(
+      host(
+        MapChoice(
+          chosen: GameMap.canal,
+          side: TeamSide.defense,
+          secondsLeft: 0,
+          ended: true,
+          sideIsDrawn: false,
+          onPick: (m) => chosen = m,
+          onPickSide: (_) {},
+        ),
+      ),
+    );
+    expect(find.text('CANAL · VOCÊ COMEÇA NA DEFESA'), findsOneWidget);
+    expect(find.byKey(const Key('side-defense')), findsNothing);
+    await tester.tap(find.byKey(const Key('map-porto')));
+    expect(chosen, GameMap.canal, reason: 'votação encerrada');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('votação na sala: sem botões de lado (é sorteado)', (
+    tester,
+  ) async {
+    await size(tester, const Size(640, 360));
+    await tester.pumpWidget(
+      host(
+        MapChoice(
+          chosen: null,
+          side: null,
+          secondsLeft: 5,
+          ended: false,
+          sideIsDrawn: true,
+          onPick: (_) {},
+          onPickSide: (_) {},
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('side-attack')), findsNothing);
+    expect(find.text('O LADO DO COMEÇO SERÁ SORTEADO'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

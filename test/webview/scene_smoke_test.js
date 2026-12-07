@@ -150,6 +150,16 @@ const lastState = (s, type) => s.sent.filter((m) => m.type === type).pop()?.stat
 /** Eventos do HUD (`hudEvent`) de um tipo, na ordem. */
 const hudEvents = (s, kind) => s.sent.filter((m) => m.type === 'hudEvent' && m.event.kind === kind).map((m) => m.event);
 
+test('a cena fica escondida até o primeiro round/treino (o Porto não pisca antes)', () => {
+  const s = loadScene();
+  assert.equal(s.run('renderer.domElement.style.visibility'), 'hidden');
+  s.App.startTraining({ playerAgent: 'faisca' });
+  assert.equal(s.run('renderer.domElement.style.visibility'), '');
+  const s2 = loadScene();
+  s2.App.startRound({ roundId: 1, playerSide: 'attack', map: 'selva' });
+  assert.equal(s2.run('renderer.domElement.style.visibility'), '');
+});
+
 test('câmera estilo Brawl Stars: de trás olhando para o norte, ajustável em jogo', () => {
   const s = loadScene();
   s.App.startRound({ roundId: 1, playerSide: 'attack', map: 'porto' });

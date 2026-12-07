@@ -876,32 +876,12 @@
     "@agentRoleOperator": {
         "description": "Isometric CS agent select text"
     },
-    "agentMapTitle": "CHOOSE THE MAP",
-    "@agentMapTitle": {
-        "description": "Isometric CS agent select text"
-    },
-    "agentMapPrompt": "PICK A MAP",
-    "@agentMapPrompt": {
-        "description": "Isometric CS agent select text"
-    },
-    "agentMapPlay": "PLAY",
-    "@agentMapPlay": {
-        "description": "Isometric CS agent select text"
-    },
-    "agentMapLoading": "LOADING…",
-    "@agentMapLoading": {
-        "description": "Isometric CS agent select text"
-    },
     "agentSideAttack": "START ON ATTACK",
     "@agentSideAttack": {
         "description": "Isometric CS agent select text"
     },
     "agentSideDefense": "START ON DEFENSE",
     "@agentSideDefense": {
-        "description": "Isometric CS agent select text"
-    },
-    "agentSidePrompt": "PICK A SIDE",
-    "@agentSidePrompt": {
         "description": "Isometric CS agent select text"
     },
     "agentMapPorto": "Two bomb sites, A and B, with side routes of dirt and sheet metal.",
@@ -1136,10 +1116,6 @@
     "@menuTabFriends": {
         "description": "Isometric CS game text"
     },
-    "menuFeaturedLabel": "Featured champion",
-    "@menuFeaturedLabel": {
-        "description": "Isometric CS game text"
-    },
     "multiplayerFindGame": "Find match",
     "@multiplayerFindGame": {
         "description": "Isometric CS game text"
@@ -1200,18 +1176,6 @@
     "@roomCopyCode": {
         "description": "Isometric CS game text"
     },
-    "roomSwapSide": "Switch side",
-    "@roomSwapSide": {
-        "description": "Isometric CS game text"
-    },
-    "roomTeamAttack": "Attack",
-    "@roomTeamAttack": {
-        "description": "Isometric CS game text"
-    },
-    "roomTeamDefense": "Defense",
-    "@roomTeamDefense": {
-        "description": "Isometric CS game text"
-    },
     "roomEmptySlot": "Open slot",
     "@roomEmptySlot": {
         "description": "Isometric CS game text"
@@ -1244,7 +1208,7 @@
     "@roomInvited": {
         "description": "Isometric CS game text"
     },
-    "roomFooter": "Empty slots become bots when the match starts. Friends join for real once online play is live.",
+    "roomFooter": "Empty slots become bots when the match starts. Who starts on attack or defense is drawn. Friends join for real once online is live.",
     "@roomFooter": {
         "description": "Isometric CS game text"
     },
@@ -1288,10 +1252,6 @@
     },
     "friendsCopy": "Copy",
     "@friendsCopy": {
-        "description": "Isometric CS game text"
-    },
-    "friendsRename": "Change name",
-    "@friendsRename": {
         "description": "Isometric CS game text"
     },
     "friendsRenameSave": "Save",
@@ -1373,5 +1333,42 @@
     "friendsRemove": "Remove",
     "@friendsRemove": {
         "description": "Isometric CS game text"
-    }
+    },
+    "settingsTitle": "Settings",
+    "settingsNickname": "Nickname",
+    "settingsNicknameHint": "3 to 16 letters or numbers. Your #tag stays the same.",
+    "settingsNicknameSaved": "Saved: {id}",
+    "@settingsNicknameSaved": {
+        "placeholders": {
+            "id": {
+                "type": "String"
+            }
+        }
+    },
+    "settingsAvatar": "Profile picture",
+    "settingsAvatarAgents": "Agents",
+    "settingsAvatarWeapons": "Weapons",
+    "settingsAvatarAbilities": "Abilities",
+    "roomSwapTeam": "Switch team",
+    "roomTeamOne": "Team 1",
+    "roomTeamTwo": "Team 2",
+    "agentVoteTitle": "MAP VOTE",
+    "agentVoteSubtitle": "Tap a map to vote. Bots don't vote.",
+    "agentVotePrompt": "NO VOTE: THE MAP IS DRAWN",
+    "agentVoteYours": "YOUR VOTE",
+    "agentVoteResult": "{map} · {side}",
+    "@agentVoteResult": {
+        "placeholders": {
+            "map": {
+                "type": "String"
+            },
+            "side": {
+                "type": "String"
+            }
+        }
+    },
+    "agentVoteSideAttack": "YOU START ON ATTACK",
+    "agentVoteSideDefense": "YOU START ON DEFENSE",
+    "agentVoteSideDrawn": "THE STARTING SIDE WILL BE DRAWN",
+    "agentVoteSideOptional": "PICK A SIDE OR LET THE GAME DRAW IT"
 }

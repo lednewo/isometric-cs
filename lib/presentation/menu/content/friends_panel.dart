@@ -9,8 +9,9 @@ import 'package:isometric_cs/presentation/friends/view_model/friends_state.dart'
 import 'package:isometric_cs/presentation/menu/content/menu_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Aba AMIGOS: o ID do jogador (com MUDAR NOME e COPIAR), ENVIAR
-/// SOLICITAÇÃO por `NOME#1234` e as listas de recebidas, enviadas e amigos.
+/// Aba AMIGOS: o ID do jogador (com COPIAR; o nickname muda em
+/// Configurações), ENVIAR SOLICITAÇÃO por `NOME#1234` e as listas de
+/// recebidas, enviadas e amigos.
 class FriendsPanel extends StatefulWidget {
   const FriendsPanel({required this.cubit, super.key});
 
@@ -22,30 +23,16 @@ class FriendsPanel extends StatefulWidget {
 
 class _FriendsPanelState extends State<FriendsPanel> {
   final TextEditingController _friend = TextEditingController();
-  final TextEditingController _name = TextEditingController();
-  bool _renaming = false;
 
   @override
   void dispose() {
     _friend.dispose();
-    _name.dispose();
     super.dispose();
   }
 
   Future<void> _send() async {
     final result = await widget.cubit.sendRequest(_friend.text);
     if (result == FriendRequestResult.sent) _friend.clear();
-  }
-
-  Future<void> _saveName() async {
-    final l10n = context.l10n;
-    final ok = await widget.cubit.rename(_name.text);
-    if (!mounted) return;
-    if (ok) {
-      setState(() => _renaming = false);
-    } else {
-      showMenuToast(context, l10n.friendsRenameInvalid);
-    }
   }
 
   String _resultText(FriendRequestResult result) {
@@ -84,7 +71,7 @@ class _FriendsPanelState extends State<FriendsPanel> {
                   children: [
                     Row(
                       children: [
-                        const MenuAvatar(),
+                        MenuAvatar(avatar: state.avatar),
                         const SizedBox(width: AppSpacing.md),
                         Expanded(
                           child: Column(
@@ -114,54 +101,22 @@ class _FriendsPanelState extends State<FriendsPanel> {
                       ],
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
-                      children: [
-                        MenuButton(
-                          label: l10n.friendsRename,
-                          primary: false,
-                          onTap: () => setState(() {
-                            _renaming = !_renaming;
-                            _name.text = me?.name ?? '';
-                          }),
-                        ),
-                        MenuButton(
-                          label: l10n.friendsCopy,
-                          primary: false,
-                          onTap: me == null
-                              ? null
-                              : () => unawaited(
-                                  copyWithToast(
-                                    context,
-                                    me.wire,
-                                    l10n.roomCopied(me.wire),
-                                  ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: MenuButton(
+                        label: l10n.friendsCopy,
+                        primary: false,
+                        onTap: me == null
+                            ? null
+                            : () => unawaited(
+                                copyWithToast(
+                                  context,
+                                  me.wire,
+                                  l10n.roomCopied(me.wire),
                                 ),
-                        ),
-                      ],
-                    ),
-                    if (_renaming) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: MenuField(
-                              controller: _name,
-                              hint: 'NOME',
-                              maxLength: 16,
-                              allowed: 'A-Z0-9_',
-                              onSubmitted: (_) => unawaited(_saveName()),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          MenuButton(
-                            label: l10n.friendsRenameSave,
-                            onTap: () => unawaited(_saveName()),
-                          ),
-                        ],
+                              ),
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
@@ -264,7 +219,7 @@ class _Section extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const MenuAvatar(size: 32),
+                  const MenuAvatar(size: 32, highlight: false),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(id, style: menuText(14, spacing: 1)),

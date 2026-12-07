@@ -21,16 +21,24 @@
             padding:0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
             background:linear-gradient(#0B0D10f2, #0B0D1000); }
   .me { display:flex; align-items:center; gap:10px; min-width:0; width:180px; }
-  .av { width:40px; height:40px; background:var(--panel); border:2px solid var(--accent); display:grid; place-items:start center; flex:none; overflow:hidden; }
-  .av img { width:64px; margin-top:-2px; }
+  .av { width:40px; height:40px; background:var(--panel); border:2px solid var(--accent); display:grid; place-items:center; flex:none; overflow:hidden; }
+  .av img { width:100%; height:100%; object-fit:contain; }
+  .av img.wide { width:92%; height:auto; }
   .me b { display:block; font-size:15px; letter-spacing:1.5px; white-space:nowrap; }
   .me small { display:block; font-size:11px; color:var(--muted); letter-spacing:1px; }
   .tabs { margin:0 auto; display:flex; gap:4px; background:#161A21cc; border:1px solid var(--line); padding:4px; }
   .tab { position:relative; border:0; background:transparent; padding:9px 16px; font-weight:700; font-size:13px; letter-spacing:2px; color:var(--muted); }
   .tab[aria-selected="true"] { background:var(--accent); color:var(--bg); }
   .tab .dot { position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; padding:0 4px; border-radius:9px; background:var(--teal); color:var(--bg); font-size:11px; line-height:18px; display:none; }
-  .topright { width:180px; }
-  @media (max-width:760px) { .me .txt, .topright { display:none; } .me { width:auto; } .tab { padding:9px 10px; font-size:12px; letter-spacing:1px; } }
+  .topright { width:180px; display:flex; justify-content:flex-end; }
+  .gear { display:flex; align-items:center; gap:6px; height:38px; padding:0 12px; border:1px solid var(--line); background:#161A21cc; color:var(--muted); font-weight:700; font-size:12px; letter-spacing:2px; }
+  .gear[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  #pg-settings { flex-direction:column; gap:22px; max-width:860px; }
+  .avgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(76px, 1fr)); gap:8px; }
+  .avopt { aspect-ratio:1; padding:8px; background:var(--panel); border:1px solid var(--line); display:grid; place-items:center; }
+  .avopt img { max-width:100%; max-height:100%; }
+  .avopt[aria-pressed="true"] { border:2px solid var(--accent); background:var(--accentDark); }
+  @media (max-width:760px) { .me .txt, .gear span { display:none; } .me, .topright { width:auto; } .tab { padding:9px 10px; font-size:12px; letter-spacing:1px; } }
 
   #menu { position:absolute; inset:0; overflow:auto; }
   .band { position:absolute; left:-120px; right:-120px; top:70px; height:120px; background:rgba(242,106,33,.06); transform:rotate(-10.3deg); pointer-events:none; }
@@ -42,15 +50,28 @@
 
   /* Início: o Faísca no meio, modos e PLAY ao lado */
   #pg-play { align-items:center; gap:24px; }
-  .hero { flex:1; position:relative; height:min(72vh, 600px); min-height:360px; display:flex; align-items:flex-end; justify-content:center; }
-  .hero .glow { position:absolute; bottom:2%; width:60%; height:46px; border-radius:50%; background:radial-gradient(#3FD0C966, #3FD0C900 70%); }
-  .hero .beam { position:absolute; bottom:4%; width:46%; height:96%; background:linear-gradient(#3FD0C900, #3FD0C91c); clip-path:polygon(32% 0,68% 0,100% 100%,0 100%); }
-  .hero img { position:relative; height:100%; max-width:100%; object-fit:contain; animation:idle 3.2s ease-in-out infinite; filter:drop-shadow(0 10px 18px #000a); }
+  .hero { flex:1; position:relative; height:min(74vh, 620px); min-height:360px; display:flex; align-items:flex-end; justify-content:center; }
+  .hero .aura { position:absolute; left:50%; bottom:6%; width:min(520px, 90%); aspect-ratio:1; transform:translateX(-50%); border-radius:50%;
+                background:radial-gradient(closest-side, #3FD0C940, #3FD0C914 55%, #3FD0C900); animation:aura 2.6s ease-in-out infinite; }
+  @keyframes aura { 50% { opacity:.55; transform:translateX(-50%) scale(.94); } }
+  .hero .ring { position:absolute; bottom:2.5%; width:min(380px, 70%); height:46px; border-radius:50%; border:2px solid #3FD0C9aa;
+                box-shadow:0 0 24px #3FD0C988, inset 0 0 18px #3FD0C955; animation:ring 1.8s ease-in-out infinite; }
+  @keyframes ring { 50% { opacity:.45; transform:scale(1.06); } }
+  .hero .art { position:relative; height:100%; display:flex; justify-content:center; animation:idle 3.2s ease-in-out infinite; filter:drop-shadow(0 12px 18px #000a); }
+  .hero .art svg { height:100%; width:auto; overflow:visible; }
   @keyframes idle { 0%,100% { transform:translateY(0) } 50% { transform:translateY(-6px) } }
-  .hero .name { position:absolute; left:0; top:4%; }
-  .hero .name small { font-weight:600; font-size:12px; letter-spacing:3px; color:var(--teal); }
-  .hero .name h1 { margin:4px 0 0; font-size:46px; letter-spacing:4px; line-height:1; }
-  .hero .name p { margin:8px 0 0; font-weight:600; font-size:12px; letter-spacing:2px; color:var(--muted); }
+  .hero .sparks { position:absolute; inset:0; pointer-events:none; overflow:visible; }
+  .hero .sparks i { position:absolute; bottom:8%; width:4px; height:4px; border-radius:50%; background:#9FF7F1; box-shadow:0 0 8px #3FD0C9;
+                    opacity:0; animation:rise var(--t) linear var(--d) infinite; }
+  @keyframes rise { 0% { opacity:0; transform:translate(0,0) } 15% { opacity:1 } 100% { opacity:0; transform:translate(var(--x), -60vh) } }
+  /* Arte do Faísca (mesmas animações da seleção): raios, visor, faíscas. */
+  .hero .bolt { opacity:0 } .hero .b0 { animation:boltA .8s steps(1,end) infinite } .hero .b1 { animation:boltB .8s steps(1,end) infinite }
+  @keyframes boltA { 0%{opacity:1} 25%{opacity:0} 50%{opacity:1} 62%{opacity:0} }
+  @keyframes boltB { 0%{opacity:0} 25%{opacity:1} 50%{opacity:0} 62%{opacity:1} 88%{opacity:0} }
+  .hero .spark { animation:pulse .5s steps(2,end) infinite } .hero .coil { animation:pulse 1.4s ease-in-out infinite } .hero .rim { animation:pulse .7s steps(2,end) infinite }
+  .hero .visor { animation:visor 3s infinite } .hero .handglow { transform-box:fill-box; transform-origin:center; animation:hg 1.8s ease-in-out infinite }
+  @keyframes pulse { 50% { opacity:.35 } } @keyframes hg { 50% { opacity:.55; transform:scale(.88) } }
+  @keyframes visor { 0%,45%,51%,56%,100% { opacity:1 } 48% { opacity:.3 } 53% { opacity:.6 } }
   .opts { width:340px; display:flex; flex-direction:column; }
   .mode { display:flex; align-items:center; gap:12px; padding:16px; background:var(--panel); border:1px solid var(--line); text-align:left; transition:transform .12s, background .16s, border-color .16s; }
   .mode .ico { width:44px; height:44px; background:var(--bg); display:grid; place-items:center; flex:none; }
@@ -64,7 +85,7 @@
   .play:disabled { background:var(--panel); color:var(--muted); cursor:default; }
   .hint { height:18px; margin:8px 0 0; text-align:center; font-weight:600; font-size:12px; letter-spacing:1px; color:var(--muted); }
   .how { align-self:center; margin-top:4px; background:none; border:0; padding:8px; font-weight:600; font-size:12px; letter-spacing:2px; color:var(--muted); display:flex; align-items:center; gap:6px; }
-  @media (max-width:760px) { #pg-play { flex-direction:column; align-items:stretch; } .hero { height:46vh; min-height:280px; } .hero .name h1 { font-size:32px; } .opts { width:auto; } }
+  @media (max-width:760px) { #pg-play { flex-direction:column; align-items:stretch; } .hero { height:46vh; min-height:280px; } .opts { width:auto; } }
 
   /* Multiplayer */
   #pg-multi { flex-direction:column; }
@@ -92,7 +113,6 @@
   .team h3 { margin:0 0 8px; font-size:14px; letter-spacing:3px; }
   .slot { height:50px; display:flex; align-items:center; gap:10px; padding:0 10px; margin-bottom:6px; background:var(--panel); border:1px solid var(--line); font-weight:600; letter-spacing:1px; }
   .slot .av { width:34px; height:34px; border-width:1px; }
-  .slot .av img { width:54px; }
   .slot .who { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .slot .who small { color:var(--muted); font-size:11px; margin-left:8px; }
   .slot.empty { border-style:dashed; color:var(--muted); }
@@ -145,22 +165,22 @@
 </head>
 <body>
 <header id="topbar">
-  <div class="me"><span class="av"><img src="img/agents/art_faisca.svg" alt=""></span><span class="txt"><b id="meName">JOGADOR</b><small id="meTag">#0000</small></span></div>
+  <div class="me"><span class="av mine"><img alt=""></span><span class="txt"><b id="meName">JOGADOR</b><small id="meTag">#0000</small></span></div>
   <nav class="tabs" role="tablist" aria-label="Menu">
     <button class="tab" role="tab" data-tab="play" aria-selected="true">INÍCIO</button>
     <button class="tab" role="tab" data-tab="multi" aria-selected="false">MULTIPLAYER</button>
     <button class="tab" role="tab" data-tab="friends" aria-selected="false">AMIGOS<span class="dot" id="friendsDot"></span></button>
   </nav>
-  <div class="topright"></div>
+  <div class="topright"><button class="gear" id="gear" aria-pressed="false" aria-label="Configurações"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>CONFIGURAÇÕES</span></button></div>
 </header>
 <main id="menu">
   <div class="band"></div><div class="line"></div>
 
   <section class="page on" id="pg-play">
-    <div class="hero">
-      <div class="beam"></div><div class="glow"></div>
-      <img src="img/agents/art_faisca.svg" alt="Faísca">
-      <div class="name"><small>CAMPEÃO EM DESTAQUE</small><h1>FAÍSCA</h1><p>TIRO TÁTICO 5X5</p></div>
+    <div class="hero" aria-label="Faísca">
+      <div class="aura"></div><div class="ring"></div>
+      <div class="art" id="heroArt"><img src="img/agents/art_faisca.svg" alt="" style="height:100%"></div>
+      <div class="sparks" id="heroSparks"></div>
     </div>
     <div class="opts">
       <p class="label">MODO DE JOGO</p>
@@ -211,24 +231,22 @@
       <button class="backlink" id="leaveRoom">← SAIR DA SALA</button>
       <div class="row" style="justify-content:space-between">
         <div><p class="label" style="margin:0">CÓDIGO DA SALA</p><span class="code" id="roomCode"></span></div>
-        <div class="row"><button class="btn sec" id="copyCode">COPIAR CÓDIGO</button><button class="btn sec" id="swapSide">TROCAR DE LADO</button></div>
+        <div class="row"><button class="btn sec" id="copyCode">COPIAR CÓDIGO</button><button class="btn sec" id="swapSide">TROCAR DE TIME</button></div>
       </div>
       <div class="teams">
-        <div class="team"><h3 style="color:#F0A040">ATAQUE</h3><div id="teamAttack"></div></div>
-        <div class="team"><h3 style="color:#4AA8FF">DEFESA</h3><div id="teamDefense"></div></div>
+        <div class="team"><h3 style="color:#F26A21">TIME 1</h3><div id="teamAttack"></div></div>
+        <div class="team"><h3 style="color:#3FD0C9">TIME 2</h3><div id="teamDefense"></div></div>
       </div>
       <div class="row" style="justify-content:space-between">
-        <p class="note2">Vagas vazias viram bots na hora de começar. Os amigos entram de verdade quando o online estiver no ar.</p>
+        <p class="note2">Quem começa no ataque ou na defesa é sorteado. Vagas vazias viram bots na hora de começar. Os amigos entram de verdade quando o online estiver no ar.</p>
         <button class="btn" id="startRoom">INICIAR PARTIDA</button>
       </div>
     </div>
   </section>
 
   <section class="page" id="pg-friends">
-    <div class="idcard"><span class="av"><img src="img/agents/art_faisca.svg" alt=""></span>
-      <div style="flex:1;min-width:0"><p class="label" style="margin:0 0 4px">SEU ID DE JOGADOR</p><b id="myId"></b>
-        <div class="row" id="nameEdit" hidden style="margin-top:8px"><input class="field" id="nameField" maxlength="16" aria-label="Seu nome" autocomplete="off"><button class="btn" id="nameSave">SALVAR</button></div></div>
-      <button class="btn sec" id="nameBtn">MUDAR NOME</button>
+    <div class="idcard"><span class="av mine"><img alt=""></span>
+      <div style="flex:1;min-width:0"><p class="label" style="margin:0 0 4px">SEU ID DE JOGADOR</p><b id="myId"></b></div>
       <button class="btn sec" id="copyId">COPIAR</button></div>
     <div>
       <p class="label">ADICIONAR AMIGO</p>
@@ -238,6 +256,20 @@
     <div><p class="label">SOLICITAÇÕES RECEBIDAS</p><div class="list" id="incoming"></div></div>
     <div><p class="label">ENVIADAS</p><div class="list" id="outgoing"></div></div>
     <div><p class="label">AMIGOS</p><div class="list" id="friendsList"></div></div>
+  </section>
+
+  <section class="page" id="pg-settings">
+    <p class="label" style="margin:0">CONFIGURAÇÕES</p>
+    <div>
+      <p class="label">NICKNAME</p>
+      <div class="row" style="max-width:560px"><input class="field" id="nameField" maxlength="16" aria-label="Seu nickname" autocomplete="off"><button class="btn" id="nameSave">SALVAR</button></div>
+      <p class="note2" id="nameMsg">De 3 a 16 letras, números ou _. O número depois do # não muda.</p>
+    </div>
+    <div class="idcard"><span class="av mine" style="width:64px;height:64px"><img alt=""></span>
+      <div><p class="label" style="margin:0 0 4px">FOTO DE PERFIL</p><b id="avatarName"></b></div></div>
+    <div><p class="label">CAMPEÕES</p><div class="avgrid" id="avAgents"></div></div>
+    <div><p class="label">ARMAS</p><div class="avgrid" id="avWeapons"></div></div>
+    <div><p class="label">HABILIDADES</p><div class="avgrid" id="avAbilities"></div></div>
   </section>
 </main>
 
@@ -267,7 +299,7 @@
 
 <script>
   const $ = (id) => document.getElementById(id);
-  let mode = null, view = 'menu', agent = 'faisca', map = null, gallery = false, roomSide = null;
+  let mode = null, view = 'menu', agent = 'faisca', map = null, gallery = false, roomMode = false;
 
 
   function show(next, src) {
@@ -296,7 +328,7 @@
       w.dispatchEvent(new w.KeyboardEvent(type, { code: e.code, key: e.key }));
     });
   }
-  $('back').onclick = () => { roomSide = null; show('menu'); };
+  $('back').onclick = () => { roomMode = false; show('menu'); };
 
   // ── Partida: mesmas regras do MatchProgress/MatchCubit do app ──
   const PER_HALF = 7, TO_WIN = 8, LEAD = 2;
@@ -367,13 +399,13 @@
   // Mensagens da seleção (no app, quem recebe é o Flutter).
   addEventListener('message', (e) => {
     const msg = e.data || {};
-    if (view === 'selecao' && msg.type === 'ready' && (gallery || mode === 'training')) {
+    if (view === 'selecao' && msg.type === 'ready' && (gallery || mode === 'training' || roomMode)) {
       const w = $('screen').contentWindow;
-      if (w && w.setMode) w.setMode(gallery ? 'agents' : 'training');
+      if (w && w.setMode) w.setMode(gallery ? 'agents' : roomMode ? 'room' : 'training');
     } else if (view === 'selecao' && !gallery && msg.type === 'agentLocked' && /^[a-z]+$/.test(msg.agent || '')) {
       agent = msg.agent;
       map = /^[a-z]+$/.test(msg.map || '') ? msg.map : null;
-      startSide = roomSide || (msg.side === 'defense' ? 'defense' : 'attack');
+      startSide = msg.side === 'defense' ? 'defense' : 'attack';
       show('jogo', 'jogo.html?v=1');
     } else if (view === 'jogo' && msg.from === 'jogo' && msg.type === 'ready') {
       const appNow = $('screen').contentWindow && $('screen').contentWindow.App;
@@ -415,7 +447,8 @@
   // ── Abas ──
   function selectTab(tab) {
     document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-    for (const [id, t] of [['pg-play', 'play'], ['pg-multi', 'multi'], ['pg-friends', 'friends']]) $(id).classList.toggle('on', t === tab);
+    for (const [id, t] of [['pg-play', 'play'], ['pg-multi', 'multi'], ['pg-friends', 'friends'], ['pg-settings', 'settings']]) $(id).classList.toggle('on', t === tab);
+    $('gear').setAttribute('aria-pressed', String(tab === 'settings'));
     $('menu').scrollTop = 0;
   }
   document.querySelectorAll('.tab').forEach((b) => b.onclick = () => selectTab(b.dataset.tab));
@@ -428,7 +461,7 @@
     $('hint').textContent = '';
   });
   $('how').onclick = () => $('rules').showModal();
-  $('play').onclick = () => { if (mode) { gallery = false; roomSide = null; show('selecao', 'selecao.html?v=1'); } };
+  $('play').onclick = () => { if (mode) { gallery = false; roomMode = false; show('selecao', 'selecao.html?v=1'); } };
   $('agents').onclick = () => { gallery = true; show('selecao', 'selecao.html?v=1'); };
 
   // ── Multiplayer ──
@@ -474,12 +507,13 @@
           el.className = 'slot';
           const label = s.kind === 'me' ? `${esc(me.name)}<small>VOCÊ · DONO DA SALA</small>`
             : s.kind === 'bot' ? 'BOT<small>COMPLETA A VAGA</small>' : `${esc(s.id)}<small>CONVIDADO · AGUARDANDO</small>`;
-          el.innerHTML = `<span class="av"><img src="img/agents/art_faisca.svg" alt=""></span><span class="who">${label}</span>`;
+          el.innerHTML = `<span class="av${s.kind === 'me' ? ' mine' : ''}"><img alt="" src="img/agents/mini_${s.kind === 'bot' ? BOT_FACES[i % BOT_FACES.length] : 'faisca'}.svg"></span><span class="who">${label}</span>`;
           if (s.kind !== 'me') el.append(slotBtn('TIRAR', () => { room.slots[side].splice(i, 1); drawRoom(); }));
         }
         box.append(el);
       }
     }
+    paintAvatars();
   }
   function invite(side) {
     const friends = store.get('friends', []);
@@ -490,23 +524,11 @@
     room.slots[side].push({ kind: 'friend', id: f }); drawRoom(); toast('Convite enviado para ' + f);
   }
   // Iniciar: até o online ficar pronto, joga contra bots no lado escolhido.
-  $('startRoom').onclick = () => { if (!room) return; mode = 'bots'; gallery = false; roomSide = room.mySide; show('selecao', 'selecao.html?v=1'); };
+  $('startRoom').onclick = () => { if (!room) return; mode = 'bots'; gallery = false; roomMode = true; show('selecao', 'selecao.html?v=1'); };
 
   // ── Amigos ──
   const ID_RE = /^[A-Z0-9_]{3,16}#[0-9]{4}$/;
   $('copyId').onclick = () => copy(myId());
-  // Nome do jogador (3 a 16: letras, números e _); o número (#1234) fica.
-  $('nameBtn').onclick = () => { $('nameEdit').hidden = !$('nameEdit').hidden; $('nameField').value = me.name; $('nameField').focus(); };
-  $('nameField').oninput = () => { $('nameField').value = $('nameField').value.toUpperCase().replace(/[^A-Z0-9_]/g, ''); };
-  $('nameSave').onclick = () => {
-    const n = $('nameField').value;
-    if (n.length < 3) { toast('O nome precisa ter de 3 a 16 letras ou números.'); return; }
-    me.name = n; store.set('me', me);
-    $('meName').textContent = me.name;
-    $('myId').innerHTML = `${esc(me.name)}<span>#${esc(me.tag)}</span>`;
-    $('nameEdit').hidden = true;
-    if (room) drawRoom();
-  };
   $('friendId').oninput = () => { $('friendId').value = $('friendId').value.toUpperCase().replace(/[^A-Z0-9_#]/g, ''); $('friendMsg').textContent = ''; };
   $('sendReq').onclick = () => {
     const id = $('friendId').value.trim();
@@ -527,7 +549,7 @@
     if (!items.length) { box.innerHTML = `<div class="empty">${empty}</div>`; return; }
     for (const id of items) {
       const el = document.createElement('div'); el.className = 'item';
-      el.innerHTML = `<span class="av"><img src="img/agents/art_faisca.svg" alt=""></span><span class="who">${esc(id)}</span>`;
+      el.innerHTML = `<span class="av"><img src="img/agents/mini_faisca.svg" alt=""></span><span class="who">${esc(id)}</span>`;
       for (const [label, fn] of actions) el.append(slotBtn(label, () => { fn(id); drawFriends(); }));
       box.append(el);
     }
@@ -543,6 +565,65 @@
     $('friendsDot').style.display = inc.length ? 'block' : 'none';
   }
   drawFriends();
+
+  // ── Configurações: nickname e foto de perfil ──
+  const BOT_FACES = ['aurora', 'nevoa', 'ferrolho', 'arpao', 'vex', 'rebites'];
+  const AVATARS = [
+    ...[['faisca', 'Faísca'], ['aurora', 'Aurora'], ['nevoa', 'Névoa'], ['ferrolho', 'Ferrolho'], ['arpao', 'Arpão'], ['vex', 'Vex'], ['rebites', 'Bedrock']]
+      .map(([id, name]) => ({ id: 'agent:' + id, group: 'avAgents', name, src: `img/agents/mini_${id}.svg` })),
+    ...[['sparrow', 'Sparrow'], ['wasp', 'Hawk'], ['falcon', 'Falcon'], ['deadeye', 'Deadeye'], ['rattler', 'Sunrise'], ['hurricane', 'Orchid'],
+        ['mule', 'Scorpion'], ['thunder', 'Thunder'], ['tempest', 'Tempest'], ['warden', 'Hálux'], ['leviathan', 'Leviathan']]
+      .map(([id, name]) => ({ id: 'weapon:' + id, group: 'avWeapons', name, src: `img/weapons/${id}.svg`, wide: true })),
+    ...[['turret', 'Trabuco'], ['inhibitor', 'Pássaro Inibidor'], ['bear', 'Ursa Menor']]
+      .map(([id, name]) => ({ id: 'ability:' + id, group: 'avAbilities', name, src: `img/abilities/${id}.svg` })),
+  ];
+  const avatarOf = (id) => AVATARS.find((a) => a.id === id) || AVATARS[0];
+  if (!me.avatar || !AVATARS.some((a) => a.id === me.avatar)) { me.avatar = AVATARS[0].id; store.set('me', me); }
+  function paintAvatars() {
+    const a = avatarOf(me.avatar);
+    document.querySelectorAll('.av.mine img').forEach((img) => { img.src = a.src; img.classList.toggle('wide', !!a.wide); });
+    $('avatarName').textContent = a.name.toUpperCase();
+    document.querySelectorAll('.avopt').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === a.id)));
+  }
+  for (const a of AVATARS) {
+    const b = document.createElement('button');
+    b.className = 'avopt'; b.dataset.id = a.id; b.title = a.name; b.setAttribute('aria-label', a.name);
+    b.innerHTML = `<img src="${a.src}" alt="">`;
+    b.onclick = () => { me.avatar = a.id; store.set('me', me); paintAvatars(); toast('Foto de perfil: ' + a.name); };
+    $(a.group).append(b);
+  }
+  $('gear').onclick = () => {
+    const open = $('gear').getAttribute('aria-pressed') !== 'true';
+    selectTab(open ? 'settings' : 'play');
+  };
+  $('nameField').value = me.name;
+  $('nameField').oninput = () => { $('nameField').value = $('nameField').value.toUpperCase().replace(/[^A-Z0-9_]/g, ''); };
+  $('nameSave').onclick = () => {
+    const n = $('nameField').value;
+    if (!/^[A-Z0-9_]{3,16}$/.test(n)) { $('nameMsg').className = 'note2 err'; $('nameMsg').textContent = 'O nickname precisa ter de 3 a 16 letras, números ou _.'; return; }
+    me.name = n; store.set('me', me);
+    $('meName').textContent = me.name;
+    $('myId').innerHTML = `${esc(me.name)}<span>#${esc(me.tag)}</span>`;
+    $('nameMsg').className = 'note2'; $('nameMsg').textContent = 'Nickname salvo: ' + myId();
+    if (room) drawRoom();
+  };
+  paintAvatars();
+
+  // ── Faísca no Início: a arte vai inline (para os raios e o visor animarem)
+  // e faíscas sobem do chão em volta dele.
+  fetch('img/agents/art_faisca.svg').then((r) => r.ok ? r.text() : Promise.reject(r.status)).then((svg) => {
+    if (!/^\s*<svg[\s>]/.test(svg)) return;
+    $('heroArt').innerHTML = svg.replace(/<script[\s\S]*?<\/script>/gi, '');
+  }).catch(() => { /* fica a imagem parada */ });
+  for (let i = 0; i < 18; i++) {
+    const p = document.createElement('i');
+    p.style.left = (22 + Math.random() * 56) + '%';
+    p.style.setProperty('--t', (2.4 + Math.random() * 2.6).toFixed(2) + 's');
+    p.style.setProperty('--d', (-Math.random() * 5).toFixed(2) + 's');
+    p.style.setProperty('--x', ((Math.random() - 0.5) * 120).toFixed(0) + 'px');
+    if (Math.random() < 0.4) { p.style.width = p.style.height = '3px'; }
+    $('heroSparks').append(p);
+  }
 </script>
 </body>
 </html>

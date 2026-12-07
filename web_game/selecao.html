@@ -409,6 +409,11 @@ button:focus-visible{outline:2px solid #3FD0C9;outline-offset:3px}
 .mp[aria-pressed="true"]{border-color:#F26A21;background:#1E1712;transform:translateY(-6px)}
 .mp[aria-pressed="true"] em{display:block}
 .maps .lock{z-index:2}
+.maps .vt{display:inline-block;min-width:46px;margin-left:14px;padding:4px 10px;background:#F26A21;color:#0B0D10;letter-spacing:0}
+.mp u{position:absolute;left:16px;top:14px;font:700 12px/1 'Chakra Petch',sans-serif;text-decoration:none;letter-spacing:.14em;color:#EEF1F4;background:#0B0D10cc;padding:6px 8px}
+.mp.lost{opacity:.35!important;transform:none}
+#mapGo{width:auto;min-width:300px;max-width:62%;padding:0 22px;font-size:17px;letter-spacing:.1em}
+#mapGo:disabled{opacity:1;cursor:default}
 /* Celular (palco em escala < 0,75, ~0,5 num aparelho deitado): os textos
    pequenos crescem para não ficarem abaixo de ~10 px na tela. */
 #stage.small .team p{font-size:20px}
@@ -455,7 +460,7 @@ button:focus-visible{outline:2px solid #3FD0C9;outline-offset:3px}
   </div>
   <div class="team" id="team" aria-live="polite"><p>SEU TIME</p><ol id="teamList"></ol></div>
   <div class="maps" id="maps" role="dialog" aria-label="Seleção de mapa">
-    <h2>ESCOLHA O MAPA<small>OFFLINE BOTS · 5 × 5</small></h2>
+    <h2 id="mapsTitle">VOTAÇÃO DO MAPA<small>OFFLINE BOTS · 5 × 5</small></h2>
     <ul id="mapList"></ul>
     <div class="sides" id="sideBox" role="group" aria-label="Lado do começo">
       <button class="sd" data-side="attack" aria-pressed="false">COMEÇAR NO ATAQUE</button>
@@ -2947,44 +2952,75 @@ const MAPS = [
   { id: 'refinaria', name: 'Refinaria', text: 'Três bomb sites: A, B e C. A defesa se divide mais.' },
   { id: 'selva', name: 'Selva', text: 'Mata fechada sob chuva: rio, pontes de tábuas e um caminho alagado até o A.' },
 ];
-let chosenMap = null;
-let chosenSide = null; // lado do começo: 'attack' ou 'defense' (depois do mapa)
+let chosenMap = null; // o voto do jogador
+let chosenSide = null; // lado do começo (só OFFLINE BOTS; sem escolha, sorteia)
+const VOTE_SECONDS = 5;
+let voteLeft = 0, voteTimer = 0, voteDone = false;
+// Votação do mapa: 5 s; só gente vota (os bots não). Vence o mais votado;
+// empate ou ninguém votou: sorteio entre os empatados (ou todos).
 function showMaps(){
   chosenMap = null;
   chosenSide = null;
-  $('sideBox').classList.remove('on');
+  voteDone = false;
+  const room = gameMode === 'room';
+  $('sideBox').classList.toggle('on', !room);
   $('sideBox').querySelectorAll('.sd').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+  $('mapsTitle').innerHTML = `VOTAÇÃO DO MAPA <span class="vt" id="voteLeft">${VOTE_SECONDS}</span><small>${room ? 'SALA PERSONALIZADA · O LADO DO COMEÇO É SORTEADO' : 'OFFLINE BOTS · OS BOTS NÃO VOTAM'}</small>`;
   $('mapList').innerHTML = MAPS.map((m, i) =>
     `<li><button class="mp" data-map="${m.id}" aria-pressed="false" style="animation-delay:${0.1 + i * 0.08}s">` +
     `<span class="img"><img src="map_${m.id}.png" alt="Mapa ${m.name} visto de cima"></span>` +
-    `<b>${m.name}</b><i>${m.text}</i><em>ESCOLHIDO</em></button></li>`
+    `<b>${m.name}</b><i>${m.text}</i><em>SEU VOTO</em><u class="votes" data-votes="${m.id}">0 VOTOS</u></button></li>`
   ).join('');
   $('mapList').querySelectorAll('.mp').forEach((b) => { b.onclick = () => pickMap(b.dataset.map); });
-  $('mapGo').disabled = true; $('mapGo').textContent = 'ESCOLHA UM MAPA';
+  $('mapGo').disabled = true; $('mapGo').textContent = 'VOTE NUM MAPA';
   stage.classList.add('maps-on');
+  voteLeft = VOTE_SECONDS;
+  clearInterval(voteTimer);
+  voteTimer = setInterval(() => {
+    voteLeft -= 1;
+    const el = $('voteLeft'); if (el) el.textContent = Math.max(0, voteLeft);
+    if (voteLeft <= 0) { clearInterval(voteTimer); endVote(); }
+  }, 1000);
+}
+function votes(){ // id → votos (por enquanto só o do jogador)
+  const v = {}; for (const m of MAPS) v[m.id] = 0;
+  if (chosenMap) v[chosenMap] += 1;
+  return v;
+}
+function drawVotes(){
+  const v = votes();
+  $('mapList').querySelectorAll('.votes').forEach((u) => { const n = v[u.dataset.votes]; u.textContent = n === 1 ? '1 VOTO' : n + ' VOTOS'; });
 }
 function pickMap(id){
-  if (!MAPS.some((m) => m.id === id) || $('mapGo').textContent === 'CARREGANDO…') return;
+  if (!MAPS.some((m) => m.id === id) || voteDone) return;
   chosenMap = id;
   $('mapList').querySelectorAll('.mp').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.map === id)));
-  // Depois do mapa: escolher em que lado a partida começa.
-  $('sideBox').classList.add('on');
-  updateMapGo();
+  $('mapGo').textContent = 'VOTO REGISTRADO · PODE TROCAR ATÉ O FIM';
+  drawVotes();
 }
 function pickSide(side){
-  if (!chosenMap || $('mapGo').textContent === 'CARREGANDO…') return;
+  if (voteDone || gameMode === 'room') return;
   chosenSide = side === 'defense' ? 'defense' : 'attack';
   $('sideBox').querySelectorAll('.sd').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.side === chosenSide)));
-  updateMapGo();
 }
-function updateMapGo(){
-  $('mapGo').disabled = !(chosenMap && chosenSide);
-  $('mapGo').textContent = !chosenMap ? 'ESCOLHA UM MAPA' : !chosenSide ? 'ESCOLHA O LADO' : 'JOGAR';
-}
-function confirmMap(){
-  if (!chosenMap || !chosenSide) return;
-  $('mapGo').disabled = true; $('mapGo').textContent = 'CARREGANDO…';
-  notifyApp({ type: 'agentLocked', agent: current.id, map: chosenMap, side: chosenSide }, 250);
+function endVote(){
+  if (voteDone) return;
+  voteDone = true;
+  const v = votes();
+  const top = Math.max(...Object.values(v));
+  const best = MAPS.filter((m) => v[m.id] === top);
+  const map = best[Math.floor(Math.random() * best.length)];
+  const drawnSide = gameMode === 'room' || !chosenSide;
+  const side = drawnSide ? (Math.random() < 0.5 ? 'attack' : 'defense') : chosenSide;
+  $('mapList').querySelectorAll('.mp').forEach((b) => {
+    const win = b.dataset.map === map.id;
+    b.setAttribute('aria-pressed', String(win));
+    b.classList.toggle('lost', !win);
+    if (win) b.querySelector('em').textContent = 'ESCOLHIDO';
+  });
+  $('sideBox').classList.remove('on');
+  $('mapGo').textContent = `${map.name.toUpperCase()} · SEU TIME COMEÇA ${side === 'attack' ? 'NO ATAQUE' : 'NA DEFESA'}${drawnSide ? ' (SORTEADO)' : ''}`;
+  notifyApp({ type: 'agentLocked', agent: current.id, map: map.id, side }, 1800);
 }
 // Você + os 4 agentes que sobraram, que ficam com os bots.
 let gameMode = 'offline-bots';
@@ -2992,8 +3028,8 @@ let gameMode = 'offline-bots';
 // Galeria AGENTES (menu): só para ver os agentes e as habilidades; sem
 // cronômetro, sem travar e sem avisar o app de nada além do `ready`.
 window.setMode = function (mode) {
-  gameMode = mode === 'training' || mode === 'agents' ? mode : 'offline-bots';
-  $('modeLabel').textContent = { training: 'ESTANDE DE TREINO', agents: 'CONHEÇA OS CAMPEÕES' }[gameMode] || 'OFFLINE BOTS · 5 × 5';
+  gameMode = ['training', 'agents', 'room'].includes(mode) ? mode : 'offline-bots';
+  $('modeLabel').textContent = { training: 'ESTANDE DE TREINO', agents: 'CONHEÇA OS CAMPEÕES', room: 'SALA PERSONALIZADA · 5 × 5' }[gameMode] || 'OFFLINE BOTS · 5 × 5';
   $('topLabel').textContent = gameMode === 'agents' ? 'CAMPEÕES' : 'SELEÇÃO DE CAMPEÃO';
   stage.classList.toggle('gallery', gameMode === 'agents');
   if (gameMode === 'agents') clearInterval(tick);
@@ -3042,7 +3078,7 @@ function fit(){
   // Palco bem reduzido (celular): textos maiores para continuarem legíveis.
   stage.classList.toggle('small', s < 0.75);
 }
-$('lock').onclick = lockIn; $('again').onclick = reset; $('mapGo').onclick = confirmMap;
+$('lock').onclick = lockIn; $('again').onclick = reset; 
 $('sideBox').querySelectorAll('.sd').forEach((b) => { b.onclick = () => pickSide(b.dataset.side); });
 addEventListener('resize', fit);
 if (window.AppBridge) stage.classList.add('inapp');

@@ -14,12 +14,15 @@ enum AgentSelectPhase {
   /// Agente travado: o time aparece por um instante.
   locked,
 
-  /// Escolhendo o mapa (só na partida).
+  /// Votação do mapa (só na partida).
   choosingMap,
 }
 
 /// Tempo para escolher o agente, em segundos.
 const int agentPickSeconds = 30;
+
+/// Duração da votação do mapa, em segundos.
+const int mapVoteSeconds = 5;
 
 @immutable
 class AgentSelectState {
@@ -29,6 +32,7 @@ class AgentSelectState {
     this.abilityIndex = 0,
     this.phase = AgentSelectPhase.picking,
     this.secondsLeft = agentPickSeconds,
+    this.voteSecondsLeft = mapVoteSeconds,
     this.chosenMap,
     this.chosenSide,
     this.mapConfirmed = false,
@@ -48,14 +52,17 @@ class AgentSelectState {
   /// Cronômetro da escolha.
   final int secondsLeft;
 
-  /// Mapa marcado na tela de mapas; `null` até escolher.
+  /// Cronômetro da votação do mapa.
+  final int voteSecondsLeft;
+
+  /// Voto do jogador; no fim da votação, o mapa sorteado/vencedor.
   final GameMap? chosenMap;
 
-  /// Lado em que a partida começa (ataque ou defesa), escolhido depois do
-  /// mapa; `null` até o jogador escolher.
+  /// Lado em que a partida começa (ataque ou defesa); no fim da votação,
+  /// o lado final (sorteado na sala ou se ninguém escolheu).
   final TeamSide? chosenSide;
 
-  /// JOGAR apertado: carregando a partida.
+  /// Votação encerrada: mostrando o resultado e abrindo a partida.
   final bool mapConfirmed;
 
   /// Resultado: agente travado; `null` enquanto ele escolhe. Quando muda, a
@@ -71,6 +78,7 @@ class AgentSelectState {
     int? abilityIndex,
     AgentSelectPhase? phase,
     int? secondsLeft,
+    int? voteSecondsLeft,
     GameMap? chosenMap,
     TeamSide? chosenSide,
     bool? mapConfirmed,
@@ -82,6 +90,7 @@ class AgentSelectState {
     abilityIndex: abilityIndex ?? this.abilityIndex,
     phase: phase ?? this.phase,
     secondsLeft: secondsLeft ?? this.secondsLeft,
+    voteSecondsLeft: voteSecondsLeft ?? this.voteSecondsLeft,
     chosenMap: chosenMap ?? this.chosenMap,
     chosenSide: chosenSide ?? this.chosenSide,
     mapConfirmed: mapConfirmed ?? this.mapConfirmed,
@@ -97,6 +106,7 @@ class AgentSelectState {
       other.abilityIndex == abilityIndex &&
       other.phase == phase &&
       other.secondsLeft == secondsLeft &&
+      other.voteSecondsLeft == voteSecondsLeft &&
       other.chosenMap == chosenMap &&
       other.chosenSide == chosenSide &&
       other.mapConfirmed == mapConfirmed &&
@@ -110,6 +120,7 @@ class AgentSelectState {
     abilityIndex,
     phase,
     secondsLeft,
+    voteSecondsLeft,
     chosenMap,
     chosenSide,
     mapConfirmed,
@@ -121,6 +132,7 @@ class AgentSelectState {
   String toString() =>
       'AgentSelectState(web: ${webStatus.name}, current: ${current.name}, '
       'ability: $abilityIndex, phase: ${phase.name}, left: $secondsLeft, '
+      'vote: $voteSecondsLeft, '
       'map: ${chosenMap?.name}, side: ${chosenSide?.name}, '
       'confirmed: $mapConfirmed, '
       'locked: ${lockedAgent?.name}, lockedMap: ${lockedMap?.name})';

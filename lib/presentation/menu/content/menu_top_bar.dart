@@ -3,17 +3,20 @@ import 'package:isometric_cs/common/styles/game_colors.dart';
 import 'package:isometric_cs/common/widgets/feedback/app_pressable.dart';
 import 'package:isometric_cs/domain/entities/menu_tab.dart';
 import 'package:isometric_cs/domain/entities/player_id.dart';
+import 'package:isometric_cs/domain/entities/profile_avatar.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:isometric_cs/presentation/menu/content/menu_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Topo do menu: o jogador à esquerda e as abas (INÍCIO, MULTIPLAYER,
-/// AMIGOS) no meio. A bolinha em AMIGOS conta as solicitações recebidas.
+/// Topo do menu: o jogador à esquerda, as abas (INÍCIO, MULTIPLAYER,
+/// AMIGOS) no meio e CONFIGURAÇÕES à direita. A bolinha em AMIGOS conta as
+/// solicitações recebidas.
 class MenuTopBar extends StatelessWidget {
   const MenuTopBar({
     required this.tab,
     required this.onSelect,
     required this.me,
+    required this.avatar,
     required this.incoming,
     required this.compact,
     super.key,
@@ -22,6 +25,7 @@ class MenuTopBar extends StatelessWidget {
   final MenuTab tab;
   final ValueChanged<MenuTab> onSelect;
   final PlayerId? me;
+  final ProfileAvatar avatar;
   final int incoming;
 
   /// Tela baixa (celular deitado): topo mais fino.
@@ -41,7 +45,7 @@ class MenuTopBar extends StatelessWidget {
                 width: showName ? 170 : 40,
                 child: Row(
                   children: [
-                    MenuAvatar(size: compact ? 32 : 40),
+                    MenuAvatar(avatar: avatar, size: compact ? 32 : 40),
                     if (showName && me != null) ...[
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
@@ -102,7 +106,22 @@ class MenuTopBar extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              SizedBox(width: showName ? 170 : 40),
+              SizedBox(
+                width: showName ? 170 : 40,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: _SettingsButton(
+                    selected: tab == MenuTab.settings,
+                    showLabel: showName,
+                    compact: compact,
+                    onTap: () => onSelect(
+                      tab == MenuTab.settings
+                          ? MenuTab.play
+                          : MenuTab.settings,
+                    ),
+                  ),
+                ),
+              ),
             ],
           );
         },
@@ -178,6 +197,62 @@ class _Tab extends StatelessWidget {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// CONFIGURAÇÕES: engrenagem (com o texto quando há espaço).
+class _SettingsButton extends StatelessWidget {
+  const _SettingsButton({
+    required this.selected,
+    required this.showLabel,
+    required this.compact,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final bool showLabel;
+  final bool compact;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? GameColors.accent : GameColors.muted;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: context.l10n.settingsTitle,
+      child: AppPressable(
+        key: const Key('menu-settings'),
+        onTap: onTap,
+        child: Container(
+          height: compact ? 32 : 38,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: GameColors.panel.withValues(alpha: 0.8),
+            border: Border.all(
+              color: selected ? GameColors.accent : GameColors.line,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.settings_outlined, size: 16, color: color),
+              if (showLabel) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    context.l10n.settingsTitle.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: menuText(10, weight: FontWeight.w700, color: color),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

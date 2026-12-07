@@ -66,8 +66,8 @@ void main() {
     });
   }
 
-  testWidgets('abas: Multiplayer (Procurar travado, Sala personalizada) e '
-      'Amigos', (tester) async {
+  testWidgets('abas: Multiplayer (Procurar travado, Sala personalizada), '
+      'Amigos e Configurações', (tester) async {
     tester.view.physicalSize = const Size(1280, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -98,6 +98,24 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('ANA#0001'), findsOneWidget);
+
+    // Configurações: nickname e foto de perfil.
+    await tester.tap(find.byKey(const Key('menu-settings')));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const Key('settings-nickname')),
+      'carlos',
+    );
+    await tester.tap(find.byKey(const Key('settings-save')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('Salvo: CARLOS#'), findsOneWidget);
+    final bear = find.byKey(const Key('avatar-option-ability:bear'));
+    await tester.ensureVisible(bear);
+    await tester.tap(bear);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('URSA MENOR'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

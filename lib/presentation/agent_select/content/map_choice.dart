@@ -3,57 +3,90 @@ import 'package:isometric_cs/domain/entities/game_map.dart';
 import 'package:isometric_cs/domain/entities/team_side.dart';
 import 'package:isometric_cs/l10n/l10n.dart';
 import 'package:isometric_cs/presentation/agent_select/content/agent_select_texts.dart';
-import 'package:isometric_cs/presentation/agent_select/content/agent_select_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Escolha do mapa: as miniaturas, a descrição do marcado, o lado em que a
-/// partida começa (aparece depois do mapa) e JOGAR.
+/// Votação do mapa (5 s): as miniaturas com os votos, a descrição do
+/// votado e o lado do começo (opcional fora da sala; na sala é sorteado).
+/// No fim mostra o mapa e o lado escolhidos.
 class MapChoice extends StatelessWidget {
   const MapChoice({
     required this.chosen,
     required this.side,
-    required this.confirmed,
+    required this.secondsLeft,
+    required this.ended,
+    required this.sideIsDrawn,
     required this.onPick,
     required this.onPickSide,
-    required this.onPlay,
     super.key,
   });
 
+  /// Voto do jogador (no fim: o mapa escolhido).
   final GameMap? chosen;
   final TeamSide? side;
-  final bool confirmed;
+  final int secondsLeft;
+
+  /// Votação encerrada: mostra o resultado.
+  final bool ended;
+
+  /// Sala personalizada: o lado é sorteado (sem botões de lado).
+  final bool sideIsDrawn;
   final ValueChanged<GameMap> onPick;
   final ValueChanged<TeamSide> onPickSide;
-  final VoidCallback onPlay;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final map = chosen;
-    final String playLabel;
-    if (confirmed) {
-      playLabel = l10n.agentMapLoading;
-    } else if (map != null && side == null) {
-      playLabel = l10n.agentSidePrompt;
+    final String footer;
+    if (ended && map != null && side != null) {
+      footer = l10n.agentVoteResult(
+        map.title.toUpperCase(),
+        side == TeamSide.attack
+            ? l10n.agentVoteSideAttack
+            : l10n.agentVoteSideDefense,
+      );
+    } else if (sideIsDrawn) {
+      footer = l10n.agentVoteSideDrawn;
     } else {
-      playLabel = l10n.agentMapPlay;
+      footer = l10n.agentVoteSideOptional;
     }
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(
-          l10n.agentMapTitle,
-          style: const TextStyle(
-            fontFamily: GameColors.font,
-            fontWeight: FontWeight.w700,
-            fontSize: 18,
-            letterSpacing: 3,
-            color: GameColors.text,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.agentVoteTitle,
+              style: const TextStyle(
+                fontFamily: GameColors.font,
+                fontWeight: FontWeight.w700,
+                fontSize: 18,
+                letterSpacing: 3,
+                color: GameColors.text,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              '${secondsLeft}s',
+              key: const Key('map-vote-left'),
+              style: TextStyle(
+                fontFamily: GameColors.font,
+                fontWeight: FontWeight.w700,
+                fontSize: 18,
+                color: secondsLeft <= 2 ? GameColors.bomb : GameColors.accent,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 4),
         Container(width: 28, height: 2, color: GameColors.accent),
-        const SizedBox(height: 10),
+        const SizedBox(height: 4),
+        Text(
+          l10n.agentVoteSubtitle,
+          style: const TextStyle(fontSize: 11, color: GameColors.muted),
+        ),
+        const SizedBox(height: 8),
         Flexible(
           child: Row(
             children: [
@@ -64,7 +97,9 @@ class MapChoice extends StatelessWidget {
                     child: _MapCard(
                       map: m,
                       selected: m == map,
-                      onTap: confirmed ? null : () => onPick(m),
+                      votes: !ended && m == map ? 1 : 0,
+                      lost: ended && m != map,
+                      onTap: ended ? null : () => onPick(m),
                     ),
                   ),
                 ),
@@ -75,7 +110,7 @@ class MapChoice extends StatelessWidget {
         SizedBox(
           height: 30,
           child: Text(
-            map == null ? l10n.agentMapPrompt : gameMapText(l10n, map),
+            map == null ? l10n.agentVotePrompt : gameMapText(l10n, map),
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 11,
@@ -84,13 +119,8 @@ class MapChoice extends StatelessWidget {
             ),
           ),
         ),
-        // Lado do começo: aparece depois de marcar o mapa.
-        Visibility(
-          visible: map != null,
-          maintainSize: true,
-          maintainAnimation: true,
-          maintainState: true,
-          child: Padding(
+        if (!sideIsDrawn && !ended)
+          Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -101,21 +131,22 @@ class MapChoice extends StatelessWidget {
                     child: _SideButton(
                       side: s,
                       selected: s == side,
-                      onTap: confirmed || map == null
-                          ? null
-                          : () => onPickSide(s),
+                      onTap: () => onPickSide(s),
                     ),
                   ),
               ],
             ),
           ),
-        ),
-        SizedBox(
-          width: 220,
-          child: SelectActionButton(
-            label: playLabel,
-            enabled: map != null && side != null && !confirmed,
-            onTap: onPlay,
+        Text(
+          footer,
+          key: const Key('map-vote-footer'),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: GameColors.font,
+            fontWeight: FontWeight.w700,
+            fontSize: ended ? 14 : 11,
+            letterSpacing: 1.4,
+            color: ended ? GameColors.accent : GameColors.muted,
           ),
         ),
       ],
@@ -127,11 +158,19 @@ class _MapCard extends StatelessWidget {
   const _MapCard({
     required this.map,
     required this.selected,
+    required this.votes,
+    required this.lost,
     required this.onTap,
   });
 
   final GameMap map;
   final bool selected;
+
+  /// Votos no mapa (só o do jogador; bots não votam).
+  final int votes;
+
+  /// Perdeu a votação (escurece no resultado).
+  final bool lost;
   final VoidCallback? onTap;
 
   @override
@@ -159,12 +198,34 @@ class _MapCard extends StatelessWidget {
           children: [
             AnimatedOpacity(
               duration: const Duration(milliseconds: 160),
-              opacity: selected ? 1 : 0.6,
+              opacity: lost ? 0.25 : (selected ? 1 : 0.6),
               child: Image.asset(
                 'assets/images/maps/map_${map.wireName}.png',
                 fit: BoxFit.cover,
               ),
             ),
+            if (votes > 0)
+              Positioned(
+                top: 8,
+                right: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  color: GameColors.accent,
+                  child: Text(
+                    context.l10n.agentVoteYours,
+                    style: const TextStyle(
+                      fontFamily: GameColors.font,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 10,
+                      letterSpacing: 1,
+                      color: GameColors.stage,
+                    ),
+                  ),
+                ),
+              ),
             // Nome em cima de uma faixa escura embaixo da miniatura.
             const DecoratedBox(
               decoration: BoxDecoration(

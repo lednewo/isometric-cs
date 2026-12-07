@@ -300,10 +300,11 @@ class _AgentSelectViewState extends State<AgentSelectView> {
                       child: MapChoice(
                         chosen: state.chosenMap,
                         side: state.chosenSide,
-                        confirmed: state.mapConfirmed,
+                        secondsLeft: state.voteSecondsLeft,
+                        ended: state.mapConfirmed,
+                        sideIsDrawn: _cubit.sideIsDrawn,
                         onPick: _cubit.pickMap,
                         onPickSide: _cubit.pickSide,
-                        onPlay: _cubit.confirmMap,
                       ),
                     ),
                   ),

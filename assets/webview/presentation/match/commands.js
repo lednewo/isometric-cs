@@ -26,6 +26,11 @@ function nextRoundMinimum(row) {
   return row.credits + CONFIG.lossCredits;
 }
 
+/** Mostra a cena (fica escondida até o primeiro round ou treino). */
+function showScene() {
+  if (renderer && renderer.domElement) renderer.domElement.style.visibility = '';
+}
+
 function startRound(payload) {
   const id = payload?.roundId;
   const side = payload?.playerSide;
@@ -72,6 +77,7 @@ function startRound(payload) {
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);
   clearInput();
   sideYaw = sideYawOf(world, side); // o time olha para a frente (defesa: 180°)
+  showScene();
   const focus = focusAgent();
   if (focus) cameraTarget.set(focus.x, 0, focus.y);
   paused = false;
@@ -101,6 +107,7 @@ function startTraining(payload) {
   setShop(false);
   clearInput();
   sideYaw = 0; // estande: câmera padrão
+  showScene();
   const focus = focusAgent();
   if (focus) cameraTarget.set(focus.x, 0, focus.y);
   paused = false;

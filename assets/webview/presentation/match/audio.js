@@ -700,6 +700,9 @@ function initializeScene() {
   renderer.localClippingEnabled = true; // corte do exterior do lado da câmera (map_art.js)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   container.prepend(renderer.domElement);
+  // Escondido até a primeira partida/treino: o mapa padrão (Porto) não
+  // pode piscar antes do mapa de verdade.
+  renderer.domElement.style.visibility = 'hidden';
 
   // Cores e intensidades vêm do mapa (applyAmbience).
   hemiLight = new THREE.HemisphereLight(0xe4ecff, 0x2f3540, 1.55);
