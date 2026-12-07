@@ -159,7 +159,7 @@ function reachableTiles(world) {
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= world.width || ny >= world.height) continue;
       const nk = ny * world.width + nx;
-      if (reach[nk] || world.solid[nk] === 1) continue;
+      if (reach[nk] || world.solid[nk] === 1 || (world.water && world.water[nk] === 1)) continue;
       reach[nk] = 1;
       queue.push(nk);
     }
@@ -210,7 +210,7 @@ function stormTiles(world, x, y, r) {
   const out = new Map();
   const sx = Math.floor(x);
   const sy = Math.floor(y);
-  if (isSolidTile(world, sx, sy)) return out;
+  if (isBlockedTile(world, sx, sy)) return out;
   const queue = [[sx, sy, 0]];
   out.set(sy * world.width + sx, 0);
   while (queue.length) {
@@ -219,8 +219,8 @@ function stormTiles(world, x, y, r) {
       const nx = cx + dx;
       const ny = cy + dy;
       const nd = d + cost;
-      if (nd > r || isSolidTile(world, nx, ny)) continue;
-      if (dx && dy && (isSolidTile(world, cx + dx, cy) || isSolidTile(world, cx, cy + dy))) continue;
+      if (nd > r || isBlockedTile(world, nx, ny)) continue;
+      if (dx && dy && (isBlockedTile(world, cx + dx, cy) || isBlockedTile(world, cx, cy + dy))) continue;
       const k = ny * world.width + nx;
       if (out.has(k) && out.get(k) <= nd) continue;
       out.set(k, nd);
@@ -583,7 +583,7 @@ const ABILITY_FX = {
     const cy = Math.floor(p.y);
     // Perpendicular à mira: se mira mais na horizontal, a parede fica em pé (eixo y).
     const vertical = Math.abs(Math.cos(a.angle)) > Math.abs(Math.sin(a.angle));
-    const free = (tx, ty) => !isSolidTile(world, tx, ty)
+    const free = (tx, ty) => !isBlockedTile(world, tx, ty)
       && !round.agents.some((x) => x.alive && Math.floor(x.x) === tx && Math.floor(x.y) === ty);
     if (!free(cx, cy)) return false;
     const tiles = [{ x: cx, y: cy }];

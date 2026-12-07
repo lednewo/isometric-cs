@@ -22,7 +22,7 @@ function guardSpot(world, bomb, rng) {
   for (let i = 0; i < 20; i++) {
     const x = Math.floor(bomb.x + (rng() - 0.5) * 8);
     const y = Math.floor(bomb.y + (rng() - 0.5) * 8);
-    if (!isSolidTile(world, x, y) && lineOfSight(world, x + 0.5, y + 0.5, bomb.x, bomb.y)) return { x: x + 0.5, y: y + 0.5 };
+    if (!isBlockedTile(world, x, y) && lineOfSight(world, x + 0.5, y + 0.5, bomb.x, bomb.y)) return { x: x + 0.5, y: y + 0.5 };
   }
   return { x: bomb.x, y: bomb.y };
 }

@@ -247,7 +247,7 @@ function fleePoint(world, round, a) {
     for (const extra of [0, 1.5, 3]) {
       const x = bomb.x + Math.cos(ang) * (R + extra);
       const y = bomb.y + Math.sin(ang) * (R + extra);
-      if (isSolidTile(world, Math.floor(x), Math.floor(y))) continue;
+      if (isBlockedTile(world, Math.floor(x), Math.floor(y))) continue;
       const d = Math.hypot(x - a.x, y - a.y);
       if (d < bestD) { bestD = d; best = { x, y }; }
       break;

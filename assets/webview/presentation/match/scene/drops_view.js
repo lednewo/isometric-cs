@@ -76,7 +76,7 @@ function syncDrops(t) {
 
 function syncScene(dt) {
   updateCamera(Math.min(1, dt * 8));
-  if (mapArt) mapArt.update(dt, performance.now() / 1000);
+  if (mapArt) mapArt.update(dt, performance.now() / 1000, cameraTarget);
   updateBarrier(dt);
   syncAbilityScene(dt);
   syncFaiscaScene(dt);

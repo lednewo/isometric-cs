@@ -294,6 +294,7 @@
     "agentMapPorto": "Dois bomb sites, A e B, com rotas laterais de terra e de chapa.",
     "agentMapCanal": "Um portal leva o ataque de um lado para o outro do canal.",
     "agentMapRefinaria": "Três bomb sites: A, B e C. A defesa se divide mais.",
+    "agentMapSelva": "Mata fechada sob chuva: rio, pontes de tábuas e um caminho alagado até o A.",
     "agentTagSignature": "ASSINATURA",
     "agentTagSignatureCooldown": "ASSINATURA · {seconds} s",
     "agentTagSignatureCharges": "ASSINATURA · {count} CARGAS",

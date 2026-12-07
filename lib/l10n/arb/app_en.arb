@@ -916,6 +916,10 @@
     "@agentMapRefinaria": {
         "description": "Isometric CS agent select text"
     },
+    "agentMapSelva": "Dense jungle in the rain: a river, plank bridges and a flooded path to A.",
+    "@agentMapSelva": {
+        "description": "Isometric CS agent select text"
+    },
     "agentTagSignature": "SIGNATURE",
     "@agentTagSignature": {
         "description": "Isometric CS agent select text"

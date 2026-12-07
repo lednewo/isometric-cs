@@ -109,6 +109,7 @@ function buildMap() {
   mapGroup = new THREE.Group();
   scene.add(mapGroup);
   const addToMap = (o) => mapGroup.add(o);
+  if (typeof setRainSound === 'function') setRainSound(!!(world.map && world.map.rain));
   if (typeof MapArt !== 'undefined') {
     mapArt = MapArt.build(THREE, mapGroup, world, { isSolidTile, pixelRatio: Math.min(window.devicePixelRatio || 1, 2) });
     applyAmbience(mapArt.ambience);

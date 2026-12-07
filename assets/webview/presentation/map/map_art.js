@@ -8,6 +8,10 @@
 //               barcos estreitos, árvores, patos.
 //   refinaria — refinaria no deserto: tanques, torres, tubulações, tocha
 //               de gás, fumaça e luz de fim de tarde.
+//   selva     — clareiras na mata: muros de pedra com musgo, canteiros com
+//               árvores, rio e lagos, pontes de tábuas, troncos caídos e
+//               chuva a partida inteira (pingos, respingos, anéis na água
+//               e nas poças).
 // Mapas sem tema (Estande de Treino) usam o do Porto.
 //
 // Só visual: tudo que bloqueia (prédios, caixas, barris, contêineres) vem
@@ -21,7 +25,8 @@
 // norte/oeste do mapa para não esconder agentes; ao sul/leste, só coisa baixa.
 //
 // MapArt.build(THREE, scene, world, { isSolidTile, pixelRatio }) →
-//   { update(dt, t), portalFlash(x, y), ambience } — `ambience` traz céu e
+//   { update(dt, t, focus), portalFlash(x, y), ambience } — `focus` (x, z)
+//   é para onde a câmera olha: a chuva cai em volta dele. — `ambience` traz céu e
 //   luz do tema (a cena aplica nas luzes da cena).
 // ════════════════════════════════════════════════════════════════════
 var MapArt = (function () {
@@ -185,6 +190,74 @@ var MapArt = (function () {
         ctx.stroke();
       }
     },
+    mud: (p) => (ctx, px, py, x, y) => { // terra batida molhada com pedrinhas
+      ctx.fillStyle = rgb(p, (hash(x, y, 1) - 0.5) * 14);
+      ctx.fillRect(px, py, PX, PX);
+      speckle(ctx, px, py, x, y, 14, 'rgba(40,26,14,0.4)', 'rgba(205,175,135,0.2)', 2);
+      if (hash(x, y, 17) < 0.35) blot(ctx, px + hash(x, y, 18) * PX, py + hash(x, y, 19) * PX, PX * 0.45, 'rgba(30,20,12,0.3)');
+      for (let i = 0; i < 3; i++) {
+        if (hash(x, y, 60 + i) > 0.55) continue;
+        ctx.fillStyle = hash(x, y, 63 + i) < 0.5 ? 'rgba(120,118,108,0.85)' : 'rgba(150,146,134,0.8)';
+        ctx.beginPath();
+        ctx.ellipse(px + hash(x, y, 66 + i) * PX, py + hash(x, y, 69 + i) * PX, 1.6 + hash(x, y, 72 + i) * 1.6, 1.2 + hash(x, y, 75 + i), hash(x, y, 78 + i) * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    jungle: (p) => (ctx, px, py, x, y) => { // mato fechado: capim, folhas caídas
+      ctx.fillStyle = rgb(p, (hash(x, y, 1) - 0.5) * 16);
+      ctx.fillRect(px, py, PX, PX);
+      speckle(ctx, px, py, x, y, 8, 'rgba(18,36,10,0.4)', 'rgba(150,190,100,0.16)', 2);
+      ctx.lineWidth = 1.4;
+      const blades = ['rgba(70,120,48,0.9)', 'rgba(96,150,62,0.85)', 'rgba(44,88,34,0.9)'];
+      for (let i = 0; i < 18; i++) {
+        const gx = px + hash(x, y, 400 + i) * PX;
+        const gy = py + 4 + hash(x, y, 420 + i) * (PX - 4);
+        ctx.strokeStyle = blades[Math.floor(hash(x, y, 440 + i) * 3)];
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx - 1.6, gy - 4 - hash(x, y, 460 + i) * 2);
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx + 1.4, gy - 3.6);
+        ctx.stroke();
+      }
+      if (hash(x, y, 30) < 0.14) {
+        ctx.fillStyle = 'rgba(150,112,48,0.75)'; // folha seca
+        ctx.beginPath();
+        ctx.ellipse(px + hash(x, y, 31) * PX, py + hash(x, y, 32) * PX, 3.2, 1.6, hash(x, y, 33) * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    planks: (p) => (ctx, px, py, x, y, world) => { // tábuas de ponte, atravessadas ao passo
+      let across = 0;
+      let along = 0;
+      if (world) {
+        const k = (ox, oy) => { const r = world.rows[y + oy]; return r && r[x + ox] === 'k'; };
+        for (let i = 1; i < 6 && k(i, 0); i++) across++;
+        for (let i = 1; i < 6 && k(-i, 0); i++) across++;
+        for (let i = 1; i < 6 && k(0, i); i++) along++;
+        for (let i = 1; i < 6 && k(0, -i); i++) along++;
+      }
+      const vertical = across > along; // passarela leste-oeste: tábuas em pé
+      ctx.fillStyle = rgb(p, -30);
+      ctx.fillRect(px, py, PX, PX);
+      for (let i = 0; i < 4; i++) {
+        const v = (hash(x * 4 + i, y, 50) - 0.5) * 26;
+        ctx.fillStyle = rgb(p, v);
+        if (vertical) ctx.fillRect(px + i * 8 + 0.5, py, 7, PX);
+        else ctx.fillRect(px, py + i * 8 + 0.5, PX, 7);
+        ctx.fillStyle = 'rgba(40,24,10,0.55)'; // prego
+        if (vertical) { ctx.fillRect(px + i * 8 + 3, py + 3, 1.5, 1.5); ctx.fillRect(px + i * 8 + 3, py + PX - 5, 1.5, 1.5); }
+        else { ctx.fillRect(px + 3, py + i * 8 + 3, 1.5, 1.5); ctx.fillRect(px + PX - 5, py + i * 8 + 3, 1.5, 1.5); }
+      }
+      speckle(ctx, px, py, x, y, 10, 'rgba(30,18,8,0.3)', 'rgba(255,230,190,0.12)', 1.5);
+      if (hash(x, y, 51) < 0.3) blot(ctx, px + hash(x, y, 52) * PX, py + hash(x, y, 53) * PX, PX * 0.35, 'rgba(60,100,40,0.35)'); // limo
+    },
+    riverbed: (p, o = {}) => (ctx, px, py, x, y) => { // leito sob a água: lodo e seixos
+      ctx.fillStyle = rgb(p, (hash(x, y, 1) - 0.5) * 12);
+      ctx.fillRect(px, py, PX, PX);
+      speckle(ctx, px, py, x, y, o.stones || 10, 'rgba(0,0,0,0.25)', 'rgba(200,190,160,0.25)', 2.4);
+      if (hash(x, y, 2) < 0.4) blot(ctx, px + hash(x, y, 3) * PX, py + hash(x, y, 4) * PX, PX * 0.5, o.weed || 'rgba(50,90,40,0.35)');
+    },
     sand: (p) => (ctx, px, py, x, y) => { // areia com ondulações e pedrinhas
       ctx.fillStyle = rgb(p, (hash(x, y, 1) - 0.5) * 10);
       ctx.fillRect(px, py, PX, PX);
@@ -206,10 +279,29 @@ var MapArt = (function () {
   };
 
   /** Chão de base de um tile (sites, spawns e portais herdam um piso). */
-  function floorKind(c) {
+  function floorKind(c, theme) {
+    if (theme && theme.kind) return theme.kind(c);
     if (c === 'A' || c === 'T') return ',';
     if (c === 'B') return '=';
     return '.,=~'.includes(c) ? c : '.';
+  }
+
+  /** Poças do tema (chuva): posição, tamanho e giro fixos por tile. */
+  function puddlesOf(world, solidAt, theme) {
+    const out = [];
+    const o = theme.puddles;
+    if (!o) return out;
+    for (let y = 0; y < world.height; y++) {
+      for (let x = 0; x < world.width; x++) {
+        if (solidAt(x, y) || !o.on.includes(floorKind(world.rows[y][x], theme))) continue;
+        if (hash(x, y, 121) >= o.rate) continue;
+        out.push({
+          x: x + 0.3 + hash(x, y, 122) * 0.4, z: y + 0.3 + hash(x, y, 123) * 0.4,
+          rx: 0.24 + hash(x, y, 124) * 0.22, rz: 0.15 + hash(x, y, 125) * 0.12, a: hash(x, y, 126) * Math.PI,
+        });
+      }
+    }
+    return out;
   }
 
   function hazardBand(ctx, x, y, w, h) {
@@ -260,15 +352,39 @@ var MapArt = (function () {
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         if (solidAt(x, y)) {
-          ctx.fillStyle = theme.solidFloor;
-          ctx.fillRect(x * PX, y * PX, PX, PX);
+          // Selva: o miolo dos muros é canteiro (aparece entre as árvores).
+          if (theme.solidPaint) theme.solidPaint(ctx, x * PX, y * PX, x, y, world);
+          else {
+            ctx.fillStyle = theme.solidFloor;
+            ctx.fillRect(x * PX, y * PX, PX, PX);
+          }
           continue;
         }
-        theme.floor[floorKind(world.rows[y][x])](ctx, x * PX, y * PX, x, y);
+        theme.floor[floorKind(world.rows[y][x], theme)](ctx, x * PX, y * PX, x, y, world);
       }
     }
+    // Poças d'água (chuva): lâmina escura com reflexo do céu.
+    for (const p of puddlesOf(world, solidAt, theme)) {
+      ctx.save();
+      ctx.translate(p.x * PX, p.z * PX);
+      ctx.rotate(p.a);
+      ctx.fillStyle = 'rgba(24,20,14,0.28)'; // borda molhada
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.rx * PX * 1.25, p.rz * PX * 1.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = theme.puddles.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.rx * PX, p.rz * PX, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = theme.puddles.shine;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(-2, -1, p.rx * PX * 0.6, p.rz * PX * 0.45, 0, Math.PI, Math.PI * 1.7);
+      ctx.stroke();
+      ctx.restore();
+    }
     // Marcações: vagas na garagem, piso quadriculado no spawn da defesa.
-    for (let y = 0; y < H; y++) {
+    for (let y = 0; y < H && theme.spawnMarks !== false; y++) {
       for (let x = 0; x < W; x++) {
         const ch = world.rows[y][x];
         if (ch === 'T') {
@@ -477,6 +593,34 @@ var MapArt = (function () {
         ctx.fillStyle = 'rgba(255,255,255,0.18)';
         if (vertical) ctx.fillRect(i + 4, 0, 1, 64); else ctx.fillRect(0, i + 4, 64, 1);
       }
+      return texture(T, c, false);
+    },
+    bark(T) { // casca de tronco: sulcos no comprimento e placas de musgo
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#6b4529';
+      ctx.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 22; i++) {
+        ctx.fillStyle = hash(i, 1, 180) < 0.5 ? 'rgba(40,24,12,0.55)' : 'rgba(140,100,64,0.35)';
+        ctx.fillRect(hash(i, 2, 180) * 64, 0, 1.5 + hash(i, 3, 180) * 2, 64);
+      }
+      for (let i = 0; i < 9; i++) blot(ctx, hash(i, 4, 180) * 64, hash(i, 5, 180) * 64, 8 + hash(i, 6, 180) * 8, 'rgba(70,120,50,0.7)');
+      return texture(T, c, true);
+    },
+    logEnd(T) { // ponta serrada: anéis do tronco
+      const c = canvas(64, 64);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#5a3a22';
+      ctx.fillRect(0, 0, 64, 64);
+      for (let r = 30; r > 2; r -= 4) {
+        ctx.fillStyle = r % 8 ? '#c89a62' : '#b0844f';
+        ctx.beginPath();
+        ctx.arc(32, 32, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(70,40,20,0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(32, 32); ctx.lineTo(54, 20); ctx.stroke(); // rachadura
       return texture(T, c, false);
     },
     crate(T, base, edge) { // caixa de madeira
@@ -733,6 +877,45 @@ var MapArt = (function () {
     } else if (r < 0.19 && d >= 3) {
       out.cyl.push({ x: cx, y: h + 0.75, z: cz, w: 0.06, h: 1.5, d: 0.06, color: 0x55595e });
       out.beacons.push({ x: cx, y: h + 1.55, z: cz, p: hash(x, y, 93) * 3 });
+    }
+  }
+
+  const LEAF_GREENS = [0x2f6b2a, 0x3d7f2f, 0x4d9437, 0x27592a, 0x356f2c];
+
+  /** Árvore de copa redonda: tronco + 4 a 5 bolas de folha. */
+  function jungleTree(out, x, z, s, seed) {
+    out.cyl.push({ x, y: 0.75 * s, z, w: 0.22 * s, h: 1.5 * s, d: 0.22 * s, color: 0x5a3b22 });
+    const n = 4 + Math.floor(hash(seed, 1, 150) * 2);
+    for (let i = 0; i < n; i++) {
+      const k = (0.5 + hash(seed, 10 + i, 150) * 0.35) * s;
+      out.leaves.push({
+        x: x + (hash(seed, 20 + i, 150) - 0.5) * 0.9 * s, y: (1.45 + hash(seed, 30 + i, 150) * 0.6) * s,
+        z: z + (hash(seed, 40 + i, 150) - 0.5) * 0.9 * s, w: k * 2, h: k * 1.7, d: k * 2,
+        ry: hash(seed, 50 + i, 150) * 3, color: pick(LEAF_GREENS, hash(seed, 60 + i, 150)),
+      });
+    }
+  }
+
+  /** Palmeira baixa / samambaia gigante: folhas em leque saindo do chão. */
+  function junglePalm(out, x, z, s, seed) {
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + hash(seed, 1, 151);
+      out.fronds.push({
+        x: x + Math.cos(a) * 0.32 * s, y: 0.38 * s, z: z + Math.sin(a) * 0.32 * s,
+        w: 0.28 * s, h: 1.0 * s, d: 0.28 * s, rx: Math.sin(a) * 1.0, rz: -Math.cos(a) * 1.0,
+        color: pick(LEAF_GREENS, hash(seed, 2 + i, 151)),
+      });
+    }
+  }
+
+  function roofSelva(c, out) { // canteiros no miolo dos muros: árvores, palmeiras e moitas
+    const { cx, cz, r, x, y } = c;
+    const jx = (hash(x, y, 152) - 0.5) * 0.3;
+    const jz = (hash(x, y, 153) - 0.5) * 0.3;
+    if (r < 0.4) jungleTree(out, cx + jx, cz + jz, 0.7 + hash(x, y, 154) * 0.3, x * 97 + y);
+    else if (r < 0.78) junglePalm(out, cx + jx, cz + jz, 0.7 + hash(x, y, 155) * 0.3, x * 89 + y);
+    else {
+      out.leaves.push({ x: cx + jx, y: 0.25, z: cz + jz, w: 0.9, h: 0.55, d: 0.9, ry: r * 9, color: pick(LEAF_GREENS, hash(x, y, 156)) });
     }
   }
 
@@ -994,6 +1177,112 @@ var MapArt = (function () {
       });
       duckBody.instanceMatrix.needsUpdate = true;
       duckHead.instanceMatrix.needsUpdate = true;
+    };
+  }
+
+  /** Selva: mata fechada em volta, cabana do rádio, barracas, gerador, rio e barcos. */
+  function exteriorSelva(kit) {
+    const { T, scene, W, H } = kit;
+    const out = { boxes: [], cyl: [], leaves: [], fronds: [], beacons: kit.beacons };
+    // Chão da mata em volta (quatro faixas: não cobre o mapa).
+    for (const [x, z, w, d] of [[W / 2, -12, W + 48, 24], [W / 2, H + 12, W + 48, 24], [-12, H / 2, 24, H], [W + 12, H / 2, 24, H]]) {
+      out.boxes.push({ x, y: -0.47, z, w, h: 0.9, d, color: 0x2b4a22 });
+    }
+    // Cabana do rádio (atrás do A): painéis solares, antena parabólica e mastro.
+    const hx = 6.5;
+    const hz = -2.2;
+    out.boxes.push({ x: hx, y: 0.8, z: hz, w: 3, h: 1.6, d: 2.4, color: 0xbfc6cc });
+    out.boxes.push({ x: hx, y: 1.66, z: hz, w: 3.2, h: 0.12, d: 2.6, color: 0x7d868f });
+    out.boxes.push({ x: hx + 0.4, y: 0.55, z: hz + 1.21, w: 0.7, h: 1.1, d: 0.04, color: 0x5a4632 }); // porta
+    for (const dx of [-0.75, 0.75]) out.boxes.push({ x: hx + dx, y: 1.85, z: hz + 0.4, w: 1.2, h: 0.05, d: 0.8, rx: -0.35, color: 0x2a4a8a });
+    out.cyl.push({ x: hx + 0.9, y: 2.0, z: hz - 0.6, w: 0.06, h: 0.6, d: 0.06, color: 0x888888 });
+    out.cyl.push({ x: hx - 1.2, y: 2.6, z: hz - 0.8, w: 0.07, h: 2.4, d: 0.07, color: 0x6a6e72 });
+    kit.beacons.push({ x: hx - 1.2, y: 3.85, z: hz - 0.8, p: 0.7 });
+    const dish = new T.Mesh(new T.SphereGeometry(0.45, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.6),
+      new T.MeshLambertMaterial({ color: 0xe6e6e6, side: T.DoubleSide }));
+    dish.position.set(hx + 0.9, 2.35, hz - 0.6);
+    dish.rotation.x = 2.3;
+    scene.add(dish);
+    // Barracas de lona e tambores.
+    const tents = [];
+    const tent = (x, z, s, color) => tents.push({ x, y: 0.8 * s, z, w: 2.1 * s, h: 1.6 * s, d: 2.1 * s, ry: Math.PI / 4, color });
+    tent(12, -2.2, 1, 0x6f7a4a);
+    tent(30, H + 1.9, 0.85, 0x8c8a5a);
+    tent(-2.2, 12, 0.9, 0x6f7a4a);
+    for (const [x, z] of [[31.6, H + 2.3], [31.9, H + 1.6], [28.5, H + 2.4], [13.6, -1.4]]) {
+      out.cyl.push({ x, y: 0.3, z, w: 0.44, h: 0.6, d: 0.44, color: 0x5a6a3a });
+    }
+    const tentMesh = instanced(T, new T.ConeGeometry(0.5 * Math.SQRT2, 1, 4), new T.MeshLambertMaterial({ flatShading: true }), tents);
+    scene.add(tentMesh);
+    // Gerador e caixas do B (do lado de fora, a leste).
+    out.boxes.push({ x: W + 1.6, y: 0.5, z: 15, w: 1.2, h: 1, d: 1, color: 0xb7c0c9 });
+    out.boxes.push({ x: W + 1.6, y: 1.05, z: 15.3, w: 0.12, h: 0.3, d: 0.12, color: 0x333333 });
+    out.boxes.push({ x: W + 1.4, y: 0.45, z: 18.2, w: 0.9, h: 0.9, d: 0.9, color: 0x9a7048 });
+    out.boxes.push({ x: W + 2.3, y: 0.45, z: 18.6, w: 0.9, h: 0.9, d: 0.9, color: 0x8a6440 });
+    // Rio que sai por baixo do muro sul, com dois barcos atracados.
+    const river = new T.Mesh(new T.PlaneGeometry(2.6, 14), new T.MeshPhongMaterial({ color: 0x245878, shininess: 80, specular: 0x88bbdd }));
+    river.rotation.x = -Math.PI / 2;
+    river.position.set(34, -0.02, H + 7);
+    scene.add(river);
+    const boats = [];
+    const boat = (x, z, a) => {
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      const at = (ox, oz) => ({ x: x + ox * c + oz * sn, z: z - ox * sn + oz * c });
+      boats.push(Object.assign({ y: 0.08, w: 1.6, h: 0.28, d: 0.6, ry: a, color: 0xd6d2c6 }, at(0, 0)));
+      boats.push(Object.assign({ y: 0.2, w: 1.4, h: 0.1, d: 0.45, ry: a, color: 0x7a5a3a }, at(0, 0)));
+      boats.push(Object.assign({ y: 0.35, w: 0.3, h: 0.32, d: 0.3, ry: a, color: 0x9aa3ad }, at(-0.55, 0)));
+    };
+    boat(33.6, H + 4.5, Math.PI / 2 + 0.15);
+    boat(34.5, H + 8, Math.PI / 2 - 0.2);
+    const boatMesh = kit.boxes(boats);
+    // Mata: duas faixas de árvores e palmeiras (mais fechada longe do mapa).
+    const clear = [[hx, hz, 2.8], [12, -2.2, 1.9], [30, H + 1.9, 2.4], [34, H + 5, 2], [W + 2, 16.5, 2.4], [-2.2, 12, 1.8]];
+    for (let i = 0; i < 230; i++) {
+      const side = i % 4;
+      const t = hash(i, 1, 160);
+      const far = i >= 90;
+      const off = far ? 2.4 + hash(i, 2, 160) * 7 : 0.9 + hash(i, 2, 160) * 2.6;
+      let x;
+      let z;
+      if (side === 0) { x = -off; z = t * (H + 10) - 5; }
+      else if (side === 1) { x = W + off; z = t * (H + 10) - 5; }
+      else if (side === 2) { x = t * (W + 10) - 5; z = -off; }
+      else { x = t * (W + 10) - 5; z = H + off; }
+      if (clear.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r)) continue;
+      // Ao sul e a leste (perto da câmera), só palmeira baixa.
+      const low = (side === 1 || side === 3) && !far;
+      if (!low && hash(i, 3, 160) < 0.62) jungleTree(out, x, z, 1 + hash(i, 4, 160) * 0.7, i + 500);
+      else junglePalm(out, x, z, 0.9 + hash(i, 5, 160) * 0.5, i + 900);
+    }
+    kit.boxes(out.boxes);
+    kit.cyl(out.cyl, 8);
+    kit.foliage(out.leaves, out.fronds);
+    // Canoa no lago grande (o da esquerda), com remo; balança na água.
+    const canoe = new T.Group();
+    const wood = (c) => new T.MeshLambertMaterial({ color: c, side: T.DoubleSide });
+    const hull = new T.Mesh(new T.SphereGeometry(1, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), wood(0x8a5a33));
+    hull.scale.set(1.25, 0.32, 0.36);
+    const rim = new T.Mesh(new T.TorusGeometry(1, 0.035, 6, 24), wood(0x5b3a1e));
+    rim.rotation.x = Math.PI / 2;
+    rim.scale.set(1.25, 0.36, 1);
+    const bottom = new T.Mesh(new T.CircleGeometry(1, 20), wood(0x5b3a1e));
+    bottom.rotation.x = -Math.PI / 2;
+    bottom.scale.set(1.15, 0.3, 1);
+    bottom.position.y = -0.12;
+    const oar = new T.Mesh(new T.BoxGeometry(1.3, 0.04, 0.08), wood(0x9a6a3c));
+    oar.position.set(0.2, 0.05, 0.25);
+    oar.rotation.y = 0.5;
+    canoe.add(hull, rim, bottom, oar);
+    canoe.position.set(11, 0.14, 15.3);
+    canoe.rotation.y = 0.35;
+    scene.add(canoe);
+    return (dt, t) => {
+      canoe.position.y = 0.14 + Math.sin(t * 1.1) * 0.025;
+      canoe.rotation.z = Math.sin(t * 0.9) * 0.04;
+      canoe.rotation.y = 0.35 + Math.sin(t * 0.2) * 0.08;
+      if (boatMesh) boatMesh.position.y = Math.sin(t * 0.8) * 0.03;
+      if (tentMesh) tentMesh.scale.y = 1 + Math.sin(t * 2.3) * 0.006; // lona tremendo no vento
     };
   }
 
@@ -1418,6 +1707,85 @@ var MapArt = (function () {
     return texture(T, c, true);
   }
 
+  // Selva: muro de pedra irregular, com musgo no alto e cipó escorrendo.
+  function selvaWall(T, kind) {
+    const { c, ctx } = wallCanvas('#c8cbc6');
+    let y = 0;
+    for (let row = 0; y < FW; row++) {
+      const h = 14 + Math.floor(hash(row, 1, 140) * 10);
+      let x = -Math.floor(hash(row, 2, 140) * 20);
+      for (let i = 0; x < FW; i++) {
+        const w = 18 + Math.floor(hash(i, row, 141) * 22);
+        const v = 150 + Math.floor(hash(i, row, 142) * 60);
+        ctx.fillStyle = `rgb(${v},${v + 3},${v - 2})`;
+        ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.14)';
+        ctx.fillRect(x + 1, y + 1, w - 2, 1.5);
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.fillRect(x + 1, y + h - 2.5, w - 2, 1.5);
+        x += w;
+      }
+      y += h;
+    }
+    grain(ctx, 51, 600, 0.08);
+    // Musgo: forte no alto, manchas pelas juntas e na base (umidade).
+    for (let i = 0; i < 46; i++) {
+      const my = Math.pow(hash(i, 52, 1), 1.9) * FW;
+      ctx.fillStyle = pick(['rgba(78,128,56,0.8)', 'rgba(60,108,44,0.8)', 'rgba(104,150,70,0.7)', 'rgba(48,92,38,0.85)'], hash(i, 52, 2));
+      ctx.beginPath();
+      ctx.ellipse(hash(i, 52, 3) * FW, my, 4 + hash(i, 52, 4) * 10, 2.5 + hash(i, 52, 5) * 6, hash(i, 52, 6) * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 10; i++) blot(ctx, hash(i, 53, 1) * FW, FW - 4, 14 + hash(i, 53, 2) * 10, 'rgba(40,70,30,0.45)');
+    streaks(ctx, 54, 8, 0, 'rgba(30,40,30,0.3)', 90); // escorrido da chuva
+    if (kind >= 1) { // cipó pendurado
+      ctx.strokeStyle = 'rgba(52,96,40,0.95)';
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < (kind === 2 ? 5 : 3); i++) {
+        let vx = 10 + hash(i, kind, 55) * (FW - 20);
+        let vy = 0;
+        const len = 40 + hash(i, kind, 56) * 70;
+        ctx.beginPath();
+        ctx.moveTo(vx, vy);
+        while (vy < len) {
+          vy += 6;
+          vx += (hash(i, Math.floor(vy), 57) - 0.5) * 5;
+          ctx.lineTo(vx, vy);
+          if (hash(i, Math.floor(vy), 58) < 0.45) {
+            ctx.fillStyle = hash(i, Math.floor(vy), 59) < 0.5 ? '#4f8f3a' : '#3d7a30';
+            ctx.fillRect(vx - 3, vy - 2, 4, 3);
+          }
+        }
+        ctx.stroke();
+      }
+    }
+    if (kind === 2) { // raiz saindo da junta e samambaia na base
+      ctx.strokeStyle = 'rgba(92,62,36,0.9)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(30, FW); ctx.quadraticCurveTo(44, FW - 30, 70, FW - 36); ctx.stroke();
+      ctx.fillStyle = '#3f7a30';
+      for (let i = 0; i < 9; i++) {
+        ctx.beginPath();
+        ctx.ellipse(86 + (i - 4) * 4, FW - 8 - Math.abs(i - 4) * 2, 2.5, 9, (i - 4) * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return wallTex(T, c);
+  }
+
+  function selvaRoof(T) { // topo do muro: pedra com tapete de musgo e folhas
+    const { c, ctx } = wallCanvas('#a9b0aa');
+    grain(ctx, 61, 500, 0.1, 2);
+    for (let i = 0; i < 60; i++) {
+      ctx.fillStyle = pick(['#6fa052', '#5f8f45', '#8fb86d', '#4c7d38'], hash(i, 62, 1));
+      ctx.beginPath();
+      ctx.ellipse(hash(i, 62, 2) * FW, hash(i, 62, 3) * FW, 5 + hash(i, 62, 4) * 14, 4 + hash(i, 62, 5) * 9, hash(i, 62, 6) * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 8; i++) blot(ctx, hash(i, 63, 1) * FW, hash(i, 63, 2) * FW, 10, 'rgba(20,30,25,0.35)'); // água empoçada
+    return texture(T, c, true);
+  }
+
   function refinariaRoof(T) { // telha de aço ondulada com emenda, ferrugem e areia acumulada
     const { c, ctx } = wallCanvas('#cbcbcb');
     for (let x = 0; x < FW; x += 8) {
@@ -1539,10 +1907,252 @@ var MapArt = (function () {
         sun: 0xffb27a, sunIntensity: 1.6, sunPosition: [-10, 8, 2], fog: [0.06, 0.035, 0.02],
       },
     },
+    selva: {
+      kind: (c) => ({ g: 'g', T: 'g', D: 'g', s: 's', k: 'k', w: 'w' })[c] || '.',
+      floor: {
+        '.': PAINT.mud([104, 78, 52]),
+        g: PAINT.jungle([56, 90, 42]),
+        s: PAINT.riverbed([96, 82, 58], { stones: 16 }),
+        w: PAINT.riverbed([40, 74, 80], { weed: 'rgba(30,60,40,0.4)' }),
+        k: PAINT.planks([130, 92, 56]),
+      },
+      solidFloor: '#263f20',
+      solidPaint: PAINT.jungle([36, 62, 30]),
+      spawnMarks: false,
+      puddles: { on: '.g', rate: 0.16, color: 'rgba(84,104,108,0.85)', shine: 'rgba(205,225,232,0.45)' },
+      wet: true,
+      garden: true,
+      wallH: 1.25,
+      ivy: 0.5,
+      siteLetter: 'rgba(255,225,190,0.34)',
+      arrow: 'rgba(245,235,215,0.55)',
+      lampPool: 'rgba(255,200,120,0.2)',
+      lampColor: 0xffe0a0,
+      lampGlow: 0xffc070,
+      buildingColors: [0x9aa39a, 0x8f9a90, 0xa3aaa0, 0x8a948c, 0x98a294],
+      facade: selvaWall,
+      roofTex: selvaRoof,
+      coping: 0x7f9a6e,
+      crate: (T) => TEX.crate(T, '#8f6c44', '#523820'),
+      barrel: (T) => TEX.drum(T, false),
+      barrelColors: [0x5a6a3a],
+      barrelLid: 0x55603a,
+      containerColors: [0x4f6b3a],
+      roof: roofSelva,
+      exterior: exteriorSelva,
+      smoke: { color: 0xc8d2d0, opacity: 0.35 },
+      birds: { n: 0, color: 0x2a2a2a, scale: 1, h: 5, speed: 1 },
+      dust: { n: 0, color: 0xffffff, opacity: 0 },
+      water: {
+        deep: { base: '#2f6878', tint: 0xb2d8de, opacity: 0.84, y: 0.02, flow: [0.02, 0.012] },
+        shallow: { base: '#4f8796', tint: 0x9fd0dc, opacity: 0.5, y: 0.03, flow: [0.01, 0.025] },
+      },
+      rain: { n: 1300, area: 34, top: 9, speed: [13, 18], wind: [0.9, 0.5], len: 0.5, color: 0xb4cad6, opacity: 0.5 },
+      ambience: {
+        background: 0x0b1411, sky: 0xbfd2d6, ground: 0x24301f, hemi: 1.3,
+        sun: 0xc9d8e2, sunIntensity: 0.75, sunPosition: [-4, 12, 6], fog: [0.04, 0.07, 0.07],
+      },
+    },
   };
 
   function themeFor(world) {
     return (world.map && THEMES[world.map.id]) || THEMES.porto;
+  }
+
+  // ── Chuva ──────────────────────────────────────────────────────────
+  /**
+   * Chuva em volta do ponto que a câmera olha: riscos caindo e, onde cada
+   * pingo bate, um efeito conforme o chão — anel na água (funda ou rasa) e
+   * nas poças, respingo (anelzinho + gotinhas pulando) na terra, no mato,
+   * nas tábuas e no alto dos muros. Pools fixos: sem alocar por quadro.
+   * Devolve tick(dt, focus).
+   */
+  function buildRain(T, scene, world, theme, heightAt, waterAt, puddles, pr) {
+    const o = theme.rain;
+    const W = world.width;
+    const H = world.height;
+    const N = o.n;
+    const AREA = o.area;
+    const HALF = AREA / 2;
+    let seed = 4242;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const groundAt = (x, z) => {
+      const tx = Math.floor(x);
+      const tz = Math.floor(z);
+      if (tx < 0 || tz < 0 || tx >= W || tz >= H) return 0;
+      const h = heightAt[tz * W + tx];
+      return h > 0 ? h : waterAt(tx, tz) ? 0.03 : 0;
+    };
+
+    // Riscos: um segmento por pingo (topo atrás no vento, ponta embaixo).
+    const drops = new Float32Array(N * 4); // x, y, z, velocidade
+    const pos = new Float32Array(N * 6);
+    let fx = W / 2;
+    let fz = H / 2;
+    for (let i = 0; i < N; i++) {
+      drops[i * 4] = fx + (rnd() - 0.5) * AREA;
+      drops[i * 4 + 1] = rnd() * o.top;
+      drops[i * 4 + 2] = fz + (rnd() - 0.5) * AREA;
+      drops[i * 4 + 3] = o.speed[0] + rnd() * (o.speed[1] - o.speed[0]);
+    }
+    const lineGeo = new T.BufferGeometry();
+    lineGeo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    const lines = new T.LineSegments(lineGeo, new T.LineBasicMaterial({
+      color: o.color, transparent: true, opacity: o.opacity, depthWrite: false,
+    }));
+    lines.frustumCulled = false;
+    lines.renderOrder = 3;
+    scene.add(lines);
+
+    // Anéis (água e poças; e o anelzinho do respingo): instanciados, cor
+    // aditiva que apaga até preto = some.
+    const RINGS = 520;
+    const ringGeo = new T.RingGeometry(0.9, 1, 24).rotateX(-Math.PI / 2);
+    const ringMesh = new T.InstancedMesh(ringGeo, new T.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    }), RINGS);
+    ringMesh.frustumCulled = false;
+    ringMesh.renderOrder = 2;
+    const ring = new Float32Array(RINGS * 6); // x, y, z, vida, duração, tamanho
+    const zero = new T.Matrix4().makeScale(0, 0, 0);
+    const col = new T.Color();
+    for (let i = 0; i < RINGS; i++) { ringMesh.setMatrixAt(i, zero); ringMesh.setColorAt(i, col.setRGB(0, 0, 0)); }
+    scene.add(ringMesh);
+    let ringNext = 0;
+    const addRing = (x, y, z, size, life) => {
+      for (let k = 0; k < RINGS; k++) {
+        const i = (ringNext + k) % RINGS;
+        if (ring[i * 6 + 3] > 0) continue;
+        ring.set([x, y, z, life, life, size], i * 6);
+        ringNext = (i + 1) % RINGS;
+        return;
+      }
+    };
+
+    // Gotinhas do respingo: pontos que saltam e caem.
+    const SPL = 700;
+    const spl = new Float32Array(SPL * 7); // x, y, z, vx, vy, vz, vida
+    const splPos = new Float32Array(SPL * 3);
+    const splCol = new Float32Array(SPL * 3);
+    const splGeo = new T.BufferGeometry();
+    splGeo.setAttribute('position', new T.BufferAttribute(splPos, 3));
+    splGeo.setAttribute('color', new T.BufferAttribute(splCol, 3));
+    const splPts = new T.Points(splGeo, new T.PointsMaterial({
+      size: 2.6 * pr, sizeAttenuation: false, map: softDot(T, 0.4), color: 0xd6e8f0, vertexColors: true,
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    }));
+    splPts.frustumCulled = false;
+    splPts.renderOrder = 3;
+    scene.add(splPts);
+    let splNext = 0;
+    const addSplash = (x, y, z) => {
+      const n = 2 + Math.floor(rnd() * 3);
+      for (let k = 0; k < n; k++) {
+        const i = splNext;
+        splNext = (splNext + 1) % SPL;
+        const a = rnd() * Math.PI * 2;
+        const sp = 0.5 + rnd() * 0.7;
+        spl.set([x, y + 0.02, z, Math.cos(a) * sp, 1.4 + rnd() * 1.2, Math.sin(a) * sp, 0.22 + rnd() * 0.12], i * 7);
+      }
+    };
+
+    // Onde o pingo caiu: água → anel grande; poça → anel médio; resto → respingo.
+    const puddleAt = new Map();
+    for (const p of puddles) puddleAt.set(Math.floor(p.z) * W + Math.floor(p.x), p);
+    const land = (x, y, z) => {
+      const tx = Math.floor(x);
+      const tz = Math.floor(z);
+      const inside = tx >= 0 && tz >= 0 && tx < W && tz < H;
+      const water = inside && waterAt(tx, tz);
+      if (water) { addRing(x, y + 0.005, z, water === 'deep' ? 0.2 : 0.16, 0.6); return; }
+      const p = inside && puddleAt.get(tz * W + tx);
+      if (p && Math.hypot((x - p.x) / p.rx, (z - p.z) / p.rz) < 1) { addRing(x, 0.012, z, 0.13, 0.5); return; }
+      if (rnd() < 0.55) {
+        addSplash(x, y, z);
+        if (rnd() < 0.5) addRing(x, y + 0.008, z, 0.07, 0.18);
+      }
+    };
+
+    const m4 = new T.Matrix4();
+    const wx = o.wind[0];
+    const wz = o.wind[1];
+    let puddleClock = 0;
+    return (dt, focus) => {
+      dt = Math.min(dt, 0.1);
+      if (focus) { fx = focus.x; fz = focus.z; }
+      // Pingos.
+      for (let i = 0; i < N; i++) {
+        const b = i * 4;
+        let x = drops[b];
+        let y = drops[b + 1];
+        let z = drops[b + 2];
+        const v = drops[b + 3];
+        y -= v * dt;
+        x += wx * dt;
+        z += wz * dt;
+        // Mantém a nuvem de chuva em volta do foco (embrulha nas bordas).
+        if (x - fx > HALF) x -= AREA; else if (x - fx < -HALF) x += AREA;
+        if (z - fz > HALF) z -= AREA; else if (z - fz < -HALF) z += AREA;
+        const g = groundAt(x, z);
+        if (y <= g) {
+          land(x, g, z);
+          x = fx + (rnd() - 0.5) * AREA;
+          z = fz + (rnd() - 0.5) * AREA;
+          y = o.top * (0.85 + rnd() * 0.15);
+        }
+        drops[b] = x;
+        drops[b + 1] = y;
+        drops[b + 2] = z;
+        const k = o.len / v;
+        const p = i * 6;
+        pos[p] = x - wx * k; pos[p + 1] = y + o.len; pos[p + 2] = z - wz * k;
+        pos[p + 3] = x; pos[p + 4] = y; pos[p + 5] = z;
+      }
+      lineGeo.attributes.position.needsUpdate = true;
+      // Poças sempre tremendo (além dos pingos que acertam em cheio).
+      puddleClock += dt * 18;
+      while (puddleClock >= 1 && puddles.length) {
+        puddleClock -= 1;
+        const p = puddles[Math.floor(rnd() * puddles.length)];
+        if (Math.abs(p.x - fx) > HALF || Math.abs(p.z - fz) > HALF) continue;
+        addRing(p.x + (rnd() - 0.5) * p.rx, 0.012, p.z + (rnd() - 0.5) * p.rz, 0.1 + rnd() * 0.05, 0.5);
+      }
+      // Anéis abrindo e sumindo.
+      for (let i = 0; i < RINGS; i++) {
+        const r = i * 6;
+        if (ring[r + 3] <= 0) continue;
+        ring[r + 3] -= dt;
+        if (ring[r + 3] <= 0) {
+          ringMesh.setMatrixAt(i, zero);
+          ringMesh.setColorAt(i, col.setRGB(0, 0, 0));
+          continue;
+        }
+        const k = 1 - ring[r + 3] / ring[r + 4];
+        const sc = ring[r + 5] * (0.15 + 0.85 * Math.sqrt(k));
+        m4.makeScale(sc, 1, sc);
+        m4.setPosition(ring[r], ring[r + 1], ring[r + 2]);
+        ringMesh.setMatrixAt(i, m4);
+        const a = Math.pow(1 - k, 1.4) * 0.42;
+        ringMesh.setColorAt(i, col.setRGB(a * 0.85, a * 0.95, a));
+      }
+      ringMesh.instanceMatrix.needsUpdate = true;
+      ringMesh.instanceColor.needsUpdate = true;
+      // Gotinhas.
+      for (let i = 0; i < SPL; i++) {
+        const q = i * 7;
+        if (spl[q + 6] <= 0) { splCol[i * 3] = splCol[i * 3 + 1] = splCol[i * 3 + 2] = 0; continue; }
+        spl[q + 6] -= dt;
+        spl[q + 4] -= 9.8 * dt;
+        spl[q] += spl[q + 3] * dt;
+        spl[q + 1] = Math.max(0.01, spl[q + 1] + spl[q + 4] * dt);
+        spl[q + 2] += spl[q + 5] * dt;
+        splPos[i * 3] = spl[q]; splPos[i * 3 + 1] = spl[q + 1]; splPos[i * 3 + 2] = spl[q + 2];
+        const a = Math.max(0, Math.min(1, spl[q + 6] / 0.15));
+        splCol[i * 3] = splCol[i * 3 + 1] = splCol[i * 3 + 2] = a;
+      }
+      splGeo.attributes.position.needsUpdate = true;
+      splGeo.attributes.color.needsUpdate = true;
+    };
   }
 
   // ── Montagem ───────────────────────────────────────────────────────
@@ -1608,6 +2218,14 @@ var MapArt = (function () {
         if (m) scene.add(m);
         return m;
       },
+      /** Folhagem: bolas de folha (icosaedro) e folhas em leque (cone). */
+      foliage(leaves, fronds) {
+        const mat = new T.MeshLambertMaterial({ flatShading: true });
+        const a = instanced(T, new T.IcosahedronGeometry(0.5, 0), mat, leaves || []);
+        const b = instanced(T, new T.ConeGeometry(0.5, 1, 4), mat, fronds || []);
+        if (a) scene.add(a);
+        if (b) scene.add(b);
+      },
       water(base, tint, sx, sz) {
         const tex = waterTexture(T, base);
         tex.repeat.set(30, 30);
@@ -1657,9 +2275,13 @@ var MapArt = (function () {
     }
 
     // Chão pintado.
+    const floorMap = paintFloor(T, world, solidAt, lamps, theme);
+    // Chão molhado (chuva): brilho especular fraco.
     const floor = new T.Mesh(
       new T.PlaneGeometry(W, H),
-      new T.MeshLambertMaterial({ map: paintFloor(T, world, solidAt, lamps, theme) }),
+      theme.wet
+        ? new T.MeshPhongMaterial({ map: floorMap, shininess: 22, specular: 0x1c2a2a })
+        : new T.MeshLambertMaterial({ map: floorMap }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(W / 2, 0, H / 2);
@@ -1675,8 +2297,10 @@ var MapArt = (function () {
         const bx = Math.floor(x / 7);
         const by = Math.floor(y / 6);
         const d = dist[y * W + x];
+        // Selva: só a casca vira muro; o miolo é canteiro no chão (árvores).
+        if (theme.garden && d >= 2) continue;
         const extra = [0, 0.45, 0.9, 1.5][Math.floor(hash(bx, by, 70) * 4)];
-        const h = d <= 1 ? 1.15 : 1.15 + extra * Math.min(1, (d - 1) / 2);
+        const h = theme.wallH || (d <= 1 ? 1.15 : 1.15 + extra * Math.min(1, (d - 1) / 2));
         heightAt[y * W + x] = h;
         // Cor por prédio (lote), não por tile: o detalhe vem da textura.
         const base = new T.Color(pick(theme.buildingColors, hash(bx, by, 71)));
@@ -1738,6 +2362,7 @@ var MapArt = (function () {
     const crates = [];
     const barrels = [];
     const containers = [];
+    const logs = [];
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const ch = charAt(x, y);
@@ -1747,6 +2372,12 @@ var MapArt = (function () {
           if (hash(x, y, 82) < 0.3) {
             crates.push({ x: x + 0.5, y: 1.13, z: y + 0.5, w: 0.62, h: 0.54, d: 0.62, ry: hash(x, y, 83) * 1.2, color: tint });
           }
+        } else if (ch === 'l' && charAt(x - 1, y) !== 'l' && charAt(x, y - 1) !== 'l') {
+          // Tronco caído: vizinhos 'l' viram um tronco só (deitado no eixo da fila).
+          const horiz = charAt(x + 1, y) === 'l' || (charAt(x, y + 1) !== 'l' && hash(x, y, 86) < 0.5);
+          let len = 1;
+          while (charAt(horiz ? x + len : x, horiz ? y : y + len) === 'l') len++;
+          logs.push({ x, y, len, horiz });
         } else if (ch === 'o') {
           barrels.push({ x: x + 0.5, y: 0.48, z: y + 0.5, w: 0.84, h: 0.96, d: 0.84, color: pick(theme.barrelColors, hash(x, y, 84)) });
         } else if (ch === 'n') {
@@ -1765,13 +2396,36 @@ var MapArt = (function () {
     const barrelLid = new T.MeshLambertMaterial({ color: theme.barrelLid });
     const barrelMesh = instanced(T, new T.CylinderGeometry(0.5, 0.5, 1, 14), [barrelSide, barrelLid, barrelLid], barrels);
     if (barrelMesh) scene.add(barrelMesh);
+    if (logs.length) {
+      const trunks = [];
+      const moss = [];
+      const twigs = [];
+      for (const L of logs) {
+        const len = L.len + 0.12;
+        const cx = L.horiz ? L.x + L.len / 2 : L.x + 0.5;
+        const cz = L.horiz ? L.y + 0.5 : L.y + L.len / 2;
+        trunks.push({ x: cx, y: 0.36, z: cz, w: 0.74, h: len, d: 0.74, rz: L.horiz ? Math.PI / 2 : 0, rx: L.horiz ? 0 : Math.PI / 2,
+          ry: L.horiz ? (hash(L.x, L.y, 87) - 0.5) * 0.06 : 0, color: 0xffffff });
+        moss.push({ x: cx + (L.horiz ? (hash(L.x, L.y, 88) - 0.5) * 0.3 : 0), y: 0.7, z: cz + (L.horiz ? 0 : (hash(L.x, L.y, 88) - 0.5) * 0.3),
+          w: L.horiz ? len * 0.55 : 0.42, h: 0.12, d: L.horiz ? 0.42 : len * 0.55, color: pick(LEAF_GREENS, hash(L.x, L.y, 89)) });
+        const along = len * 0.25;
+        twigs.push({ x: cx + (L.horiz ? along : 0.12), y: 0.8, z: cz + (L.horiz ? 0.12 : along), w: 0.12, h: 0.55, d: 0.12,
+          rz: L.horiz ? -0.7 : 0, rx: L.horiz ? 0 : 0.7, color: 0x6b4529 });
+      }
+      const bark = new T.MeshLambertMaterial({ map: TEX.bark(T) });
+      const rings = new T.MeshLambertMaterial({ map: TEX.logEnd(T) });
+      const logMesh = instanced(T, new T.CylinderGeometry(0.47, 0.5, 1, 14), [bark, rings, rings], trunks);
+      scene.add(logMesh);
+      kit.cyl(twigs, 6);
+      kit.foliage(moss, []);
+    }
     const contSide = new T.MeshLambertMaterial({ map: TEX.ribs(T, true, '#e8e8e8') });
     const contTop = new T.MeshLambertMaterial({ map: TEX.ribs(T, false, '#d0d0d0') });
     const contMesh = instanced(T, new T.BoxGeometry(1, 1, 1), [contSide, contSide, contTop, contTop, contSide, contSide], containers);
     if (contMesh) scene.add(contMesh);
 
     // Enfeites de telhado do tema.
-    const roof = { boxes: [], cyl: [], fans: [], beacons: kit.beacons, vents: [], flames: [] };
+    const roof = { boxes: [], cyl: [], fans: [], beacons: kit.beacons, vents: [], flames: [], leaves: [], fronds: [] };
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const d = dist[y * W + x];
@@ -1779,8 +2433,87 @@ var MapArt = (function () {
         theme.roof({ cx: x + 0.5, cz: y + 0.5, h: heightAt[y * W + x], d, r: hash(x, y, 90), x, y }, roof);
       }
     }
+    // Selva: musgo e folhagem caindo por cima da casca dos muros.
+    if (theme.ivy) {
+      for (const b of buildings) {
+        if (hash(b.tx, b.ty, 157) >= theme.ivy) continue;
+        roof.leaves.push({
+          x: b.x + (hash(b.tx, b.ty, 158) - 0.5) * 0.4, y: b.h + 0.09, z: b.z + (hash(b.tx, b.ty, 159) - 0.5) * 0.4,
+          w: 0.56 + hash(b.tx, b.ty, 160) * 0.3, h: 0.22, d: 0.56 + hash(b.tx, b.ty, 161) * 0.3, ry: hash(b.tx, b.ty, 162) * 3,
+          color: pick(LEAF_GREENS, hash(b.tx, b.ty, 163)),
+        });
+      }
+    }
     kit.boxes(roof.boxes);
     kit.cyl(roof.cyl, 12);
+    kit.foliage(roof.leaves, roof.fronds);
+
+    // Água (Selva): lâmina animada sobre o leito pintado. Funda quase
+    // opaca; rasa deixa ver o lodo (e os pés de quem atravessa).
+    const waterAt = (x, y) => { const c = charAt(x, y); return c === 'w' ? 'deep' : c === 's' ? 'shallow' : null; };
+    if (theme.water) {
+      for (const kind of ['deep', 'shallow']) {
+        const o = theme.water[kind];
+        const pos = [];
+        const uv = [];
+        const idx = [];
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            if (waterAt(x, y) !== kind) continue;
+            const n = pos.length / 3;
+            pos.push(x, o.y, y, x + 1, o.y, y, x + 1, o.y, y + 1, x, o.y, y + 1);
+            uv.push(x / 3, -y / 3, (x + 1) / 3, -y / 3, (x + 1) / 3, -(y + 1) / 3, x / 3, -(y + 1) / 3);
+            idx.push(n, n + 2, n + 1, n, n + 3, n + 2);
+          }
+        }
+        if (!pos.length) continue;
+        const geo = new T.BufferGeometry();
+        geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        const tex = waterTexture(T, o.base);
+        const mesh = new T.Mesh(geo, new T.MeshPhongMaterial({
+          map: tex, color: o.tint, transparent: true, opacity: o.opacity, shininess: 80, specular: 0x9fc4d6, depthWrite: false,
+        }));
+        mesh.renderOrder = 1;
+        scene.add(mesh);
+        updaters.push((dt, t) => tex.offset.set((t * o.flow[0]) % 1, (t * o.flow[1]) % 1));
+      }
+      // Vitórias-régias na água funda, longe das margens.
+      const pads = [];
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (waterAt(x, y) !== 'deep' || hash(x, y, 170) > 0.12) continue;
+          pads.push({ x: x + 0.3 + hash(x, y, 171) * 0.4, y: 0.035, z: y + 0.3 + hash(x, y, 172) * 0.4, w: 0.34, h: 0.02, d: 0.34, ry: hash(x, y, 173) * 6, color: 0x4f8f3a });
+        }
+      }
+      if (pads.length) scene.add(instanced(T, new T.CylinderGeometry(0.5, 0.5, 1, 10, 1, false, 0.4, Math.PI * 1.8), new T.MeshLambertMaterial(), pads));
+      // Guarda-corpo baixo nas pontes de tábuas, do lado da água funda.
+      const rails = [];
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (charAt(x, y) !== 'k') continue;
+          for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+            if (waterAt(x + dx, y + dy) !== 'deep') continue;
+            const px = x + 0.5 + dx * 0.46;
+            const pz = y + 0.5 + dy * 0.46;
+            rails.push({ x: px, y: 0.42, z: pz, w: dx ? 0.08 : 1, h: 0.07, d: dx ? 1 : 0.08, color: 0x6b4529 });
+            rails.push({ x: px, y: 0.21, z: pz, w: 0.09, h: 0.42, d: 0.09, color: 0x5a3a22 });
+          }
+        }
+      }
+      kit.boxes(rails);
+    }
+    // Poças: lâmina brilhante por cima da pintura (reflete a luz).
+    const puddles = puddlesOf(world, solidAt, theme);
+    if (puddles.length) {
+      const gloss = instanced(T, new T.CircleGeometry(0.5, 16).rotateX(-Math.PI / 2),
+        new T.MeshPhongMaterial({ color: 0x70868e, shininess: 90, specular: 0x9fb6c0, transparent: true, opacity: 0.35, depthWrite: false }),
+        puddles.map((p) => ({ x: p.x, y: 0.006, z: p.z, w: p.rx * 2, h: 1, d: p.rz * 2, ry: -p.a })));
+      scene.add(gloss);
+    }
+    const rain = theme.rain ? buildRain(T, scene, world, theme, heightAt, waterAt, puddles, pr) : null;
 
     // Exterior do tema (cais, canal, refinaria...).
     const exteriorUpdate = theme.exterior(kit);
@@ -1960,8 +2693,9 @@ var MapArt = (function () {
       dp.needsUpdate = true;
     });
 
-    function update(dt, t) {
+    function update(dt, t, focus) {
       for (const u of updaters) u(dt, t);
+      if (rain) rain(dt, focus);
     }
 
     /** Clarão num portal (alguém passou): o mais perto de (x, y). */

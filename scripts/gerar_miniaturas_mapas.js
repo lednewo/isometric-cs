@@ -59,7 +59,8 @@ function buildThumbnail() {
       if (solidAt(tx, ty)) continue;
       const ch = world.rows[ty][tx];
       quad([thumbPoint(tx, ty), thumbPoint(tx + 1, ty), thumbPoint(tx + 1, ty + 1), thumbPoint(tx, ty + 1)],
-        SITE_TILES.includes(ch) ? '#8a5034' : ch === '~' ? '#5a5242' : ch === 'P' ? '#6a4c9c' : '#4a5361');
+        SITE_TILES.includes(ch) ? '#8a5034' : ch === '~' ? '#5a5242' : ch === 'P' ? '#6a4c9c'
+          : ch === 'w' ? '#2f6f92' : ch === 's' ? '#5f93a6' : ch === 'k' ? '#7a5a3a' : ch === 'g' ? '#46603a' : '#4a5361');
     }
   }
   // Paredes em pé, de trás para a frente (a câmera olha de +x,+y). Só as

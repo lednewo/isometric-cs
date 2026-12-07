@@ -18,6 +18,7 @@ const AUDIO = Object.freeze({
   ownStepVolume: 0.16,
   stepFalloff: 1.2,
   stepVariants: 4,
+  rainVolume: 0.13,
   // Bipe da bomba plantada: ouvido longe, abafado atrás de parede, e o
   // tom sobe um pouco (`beepPitchRise`) conforme o tempo acaba.
   beepVolume: 0.3,
@@ -29,17 +30,18 @@ const AUDIO = Object.freeze({
 // Som do passo por piso: concreto/asfalto secos, chapa metálica, terra com cascalho.
 const STEP_SURFACE = Object.freeze({
   '.': 'concrete', ',': 'concrete', A: 'concrete', T: 'concrete', C: 'concrete',
-  '=': 'metal', B: 'metal', '~': 'dirt',
+  '=': 'metal', B: 'metal', '~': 'dirt', g: 'dirt', k: 'wood', s: 'water',
 });
 
 /**
  * Sintetiza um passo (mono, picos em ±0,9): duas batidas curtas
  * (calcanhar e ponta), ruído filtrado com decaimento rápido e um baque
- * grave. `kind`: concrete | metal | dirt; `seed` gera variações.
+ * grave. `kind`: concrete | metal | dirt | wood | water; `seed` gera variações.
  */
 function synthStep(kind, sampleRate, seed) {
   let st = (seed * 2654435761) >>> 0 || 1;
   const rnd = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
+  if (kind === 'water') return synthWaterStep(sampleRate, rnd);
   const len = Math.floor(sampleRate * (kind === 'metal' ? 0.3 : kind === 'dirt' ? 0.2 : 0.16));
   const out = new Float32Array(len);
   const hits = [[0, 1], [0.026 + rnd() * 0.014, 0.55 + rnd() * 0.25]];
@@ -49,9 +51,12 @@ function synthStep(kind, sampleRate, seed) {
   // Terra: grãos de cascalho espalhados nos primeiros ~120 ms.
   const grains = [];
   if (kind === 'dirt') for (let i = 0; i < 46; i++) grains.push([Math.pow(rnd(), 1.7) * 0.12, 0.3 + rnd() * 0.7]);
+  // Metal ressoa; tábua dá um "toc" oco e curto.
   const partials = kind === 'metal'
     ? [[430, 0.32], [1130, 0.22], [1870, 0.15], [2960, 0.09]].map(([f, g]) => [f * (0.96 + rnd() * 0.08), g, 0.08 + rnd() * 0.06])
-    : [];
+    : kind === 'wood'
+      ? [[190, 0.4], [520, 0.22]].map(([f, g]) => [f * (0.94 + rnd() * 0.12), g, 0.03 + rnd() * 0.015])
+      : [];
   const thumpF = (kind === 'dirt' ? 70 : 85) * (0.9 + rnd() * 0.2);
   let lp = 0;
   let low = 0;
@@ -81,7 +86,95 @@ function synthStep(kind, sampleRate, seed) {
   }
   return out;
 }
-const audio = { ctx: null, buffers: {}, voices: 0 };
+/** Passo na água rasa: chape (ruído médio) e duas ou três bolhas que sobem de tom. */
+function synthWaterStep(sampleRate, rnd) {
+  const len = Math.floor(sampleRate * 0.28);
+  const out = new Float32Array(len);
+  const a = 1 - Math.exp((-2 * Math.PI * 1900) / sampleRate);
+  const aLow = 1 - Math.exp((-2 * Math.PI * 380) / sampleRate);
+  const bubbles = [];
+  for (let i = 0; i < 2 + Math.floor(rnd() * 2); i++) bubbles.push([0.03 + rnd() * 0.12, 500 + rnd() * 500, 0.25 + rnd() * 0.3]);
+  let lp = 0;
+  let low = 0;
+  let peak = 1e-6;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    lp += a * ((rnd() * 2 - 1) * Math.exp(-t / 0.05) - lp);
+    low += aLow * (lp - low);
+    let v = lp - low;
+    for (const [t0, f, g] of bubbles) {
+      if (t < t0) continue;
+      const u = t - t0;
+      v += g * Math.sin(2 * Math.PI * f * u * (1 + u * 14)) * Math.exp(-u / 0.025);
+    }
+    out[i] = v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  const fade = Math.floor(sampleRate * 0.01);
+  for (let i = 0; i < len; i++) out[i] = (out[i] / peak) * 0.8 * (i > len - fade ? (len - i) / fade : 1);
+  return out;
+}
+
+/**
+ * Chuva (laço de 4 s): chiado claro e contínuo + pingos estalando soltos.
+ * O começo e o fim se cruzam para o laço não dar tranco.
+ */
+function synthRain(sampleRate) {
+  const len = Math.floor(sampleRate * 4);
+  const out = new Float32Array(len);
+  let st = 777;
+  const rnd = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
+  const a = 1 - Math.exp((-2 * Math.PI * 5200) / sampleRate);
+  const aLow = 1 - Math.exp((-2 * Math.PI * 700) / sampleRate);
+  let lp = 0;
+  let low = 0;
+  for (let i = 0; i < len; i++) {
+    lp += a * ((rnd() * 2 - 1) - lp);
+    low += aLow * (lp - low);
+    out[i] = (lp - low) * (0.75 + 0.25 * Math.sin((i / len) * Math.PI * 6));
+  }
+  for (let k = 0; k < 420; k++) { // pingos: estalos curtos e agudos
+    const i0 = Math.floor(rnd() * len);
+    const f = 1800 + rnd() * 3000;
+    const g = 0.4 + rnd() * 1.4;
+    for (let j = 0; j < sampleRate * 0.012 && i0 + j < len; j++) {
+      const u = j / sampleRate;
+      out[i0 + j] += g * Math.sin(2 * Math.PI * f * u) * Math.exp(-u / 0.0025);
+    }
+  }
+  const cross = Math.floor(sampleRate * 0.3);
+  for (let i = 0; i < cross; i++) {
+    const k = i / cross;
+    out[i] = out[i] * k + out[len - cross + i] * (1 - k);
+  }
+  const loop = out.slice(0, len - cross);
+  let peak = 1e-6;
+  for (const v of loop) peak = Math.max(peak, Math.abs(v));
+  for (let i = 0; i < loop.length; i++) loop[i] = (loop[i] / peak) * 0.8;
+  return loop;
+}
+
+const audio = { ctx: null, buffers: {}, voices: 0, rain: null };
+
+/** Liga/desliga o som de chuva em laço (mapas com `rain`, como a Selva). */
+function setRainSound(on) {
+  const ctx = audio.ctx;
+  if (!ctx) return;
+  if (!on) {
+    if (audio.rain) { try { audio.rain.src.stop(); } catch (_) { /* já parou */ } audio.rain = null; }
+    return;
+  }
+  if (audio.rain || !audio.buffers.rain) return;
+  const src = ctx.createBufferSource();
+  src.buffer = audio.buffers.rain;
+  src.loop = true;
+  const g = ctx.createGain();
+  g.gain.value = AUDIO.rainVolume;
+  src.connect(g);
+  g.connect(ctx.destination);
+  src.start();
+  audio.rain = { src, g };
+}
 
 /** Som do portal: tom que sobe com vibrato + sopro de ruído (~0,6 s). */
 function synthPortal(sampleRate) {
@@ -485,7 +578,7 @@ function initAudio() {
   if (!Ctx || typeof GameSounds === 'undefined') return;
   try { audio.ctx = new Ctx(); } catch (_) { return; }
   // Passos gerados aqui mesmo (sem arquivo): algumas variações por piso.
-  for (const kind of ['concrete', 'metal', 'dirt']) {
+  for (const kind of ['concrete', 'metal', 'dirt', 'wood', 'water']) {
     for (let v = 0; v < AUDIO.stepVariants; v++) {
       const data = synthStep(kind, audio.ctx.sampleRate, v * 31 + kind.length);
       const buf = audio.ctx.createBuffer(1, data.length, audio.ctx.sampleRate);
@@ -515,6 +608,8 @@ function initAudio() {
   storeSynth('thud', synthThud(audio.ctx.sampleRate));
   storeSynth('rumble', synthRumble(audio.ctx.sampleRate));
   storeSynth('gloop', synthGloop(audio.ctx.sampleRate));
+  storeSynth('rain', synthRain(audio.ctx.sampleRate));
+  if (typeof world !== 'undefined' && world && world.map && world.map.rain) setRainSound(true);
   for (const [name, url] of Object.entries(GameSounds)) {
     const comma = url.indexOf(',');
     if (comma < 0) continue;
@@ -578,7 +673,9 @@ function playWorldSound(name, x, y, listener, range, volume, falloff = 1.6, maxV
 function playStep(ev, source) {
   const listener = focusAgent();
   if (!listener || !source) return;
-  const surface = STEP_SURFACE[floorAt(world, ev.x, ev.y)] || 'concrete';
+  const ch = floorAt(world, ev.x, ev.y);
+  // Na Selva o chão "comum" e os sites são terra batida.
+  const surface = (world.map && world.map.rain && '.ABCTD'.includes(ch) ? 'dirt' : STEP_SURFACE[ch]) || 'concrete';
   const name = 'step-' + surface + '-' + Math.floor(Math.random() * AUDIO.stepVariants);
   const volume = source === listener ? AUDIO.ownStepVolume
     : source.team === listener.team ? AUDIO.allyStepVolume : AUDIO.stepVolume;

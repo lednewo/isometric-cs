@@ -27,7 +27,7 @@ function tunnelLength(world, x, y, dx, dy) {
   while (d < REBITES.tunnelMax) {
     const nx = x + dx * (d + 0.1);
     const ny = y + dy * (d + 0.1);
-    if (nx < 0 || ny < 0 || nx >= world.width || ny >= world.height || isSolidTile(world, Math.floor(nx), Math.floor(ny))) break;
+    if (nx < 0 || ny < 0 || nx >= world.width || ny >= world.height || isBlockedTile(world, Math.floor(nx), Math.floor(ny))) break;
     d += 0.1;
   }
   return d;

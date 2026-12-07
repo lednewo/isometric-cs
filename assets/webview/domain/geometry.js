@@ -9,7 +9,7 @@ function collides(world, x, y, r) {
   const maxY = Math.floor(y + r);
   for (let ty = minY; ty <= maxY; ty++) {
     for (let tx = minX; tx <= maxX; tx++) {
-      if (!isSolidTile(world, tx, ty) && !isBarrierTile(world, tx, ty)) continue;
+      if (!isBlockedTile(world, tx, ty) && !isBarrierTile(world, tx, ty)) continue;
       const nx = Math.max(tx, Math.min(x, tx + 1));
       const ny = Math.max(ty, Math.min(y, ty + 1));
       if ((x - nx) ** 2 + (y - ny) ** 2 < r * r) return true;

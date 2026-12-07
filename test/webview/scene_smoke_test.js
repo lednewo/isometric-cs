@@ -373,13 +373,13 @@ test('arte do mapa monta e anima sem erro', () => {
 
 test('cada mapa tem o seu tema (céu, luz e enfeites) e o Estande volta ao padrão', () => {
   const s = loadScene();
-  assert.equal(s.run('[...MapArt.themes].sort().join()'), 'canal,porto,refinaria');
+  assert.equal(s.run('[...MapArt.themes].sort().join()'), 'canal,porto,refinaria,selva');
   const look = () => s.run(`({
     bg: scene.background.getHex(), sun: sunLight.color.getHex(), sky: hemiLight.color.getHex(),
     fog: fog.mesh.material.uniforms.uColor.value.getHex(), parts: mapGroup.children.length,
   })`);
   const seen = {};
-  ['porto', 'canal', 'refinaria'].forEach((map, i) => {
+  ['porto', 'canal', 'refinaria', 'selva'].forEach((map, i) => {
     s.App.startRound({ roundId: 20 + i, playerSide: 'attack', matchRound: 1, map });
     assert.equal(s.run('world.map.id'), map);
     // Anima bastante: fumaça, chama, patos, barcos e pássaros dão a volta.
@@ -390,8 +390,8 @@ test('cada mapa tem o seu tema (céu, luz e enfeites) e o Estande volta ao padr�
   });
   const bgs = new Set(Object.values(seen).map((v) => v.bg));
   const suns = new Set(Object.values(seen).map((v) => v.sun));
-  assert.equal(bgs.size, 3, 'cada mapa com o seu céu');
-  assert.equal(suns.size, 3, 'cada mapa com a sua luz');
+  assert.equal(bgs.size, 4, 'cada mapa com o seu céu');
+  assert.equal(suns.size, 4, 'cada mapa com a sua luz');
   // Depois da Refinaria, o Estande usa o céu e a luz padrão (os do Porto).
   s.App.startTraining({ playerAgent: 'faisca' });
   s.pump(20);
@@ -407,7 +407,7 @@ test('passos: som por piso, mais alto quanto mais perto', () => {
   const s = loadScene({ audio: log });
   const synth = s.run(`(() => {
     const r = {};
-    for (const k of ['concrete', 'metal', 'dirt']) {
+    for (const k of ['concrete', 'metal', 'dirt', 'wood', 'water']) {
       const a = synthStep(k, 48000, 1);
       const b = synthStep(k, 48000, 2);
       let peak = 0; let finite = true; let diff = 0;
@@ -416,10 +416,10 @@ test('passos: som por piso, mais alto quanto mais perto', () => {
     }
     return r;
   })()`);
-  for (const k of ['concrete', 'metal', 'dirt']) {
+  for (const k of ['concrete', 'metal', 'dirt', 'wood', 'water']) {
     const r = synth[k];
     assert.ok(r.finite, k);
-    assert.ok(Math.abs(r.peak - 0.9) < 1e-6, k + ' normalizado: ' + r.peak);
+    assert.ok(Math.abs(r.peak - (k === 'water' ? 0.8 : 0.9)) < 1e-6, k + ' normalizado: ' + r.peak);
     assert.ok(r.diff > 1, k + ': variações diferentes');
     assert.ok(r.last < 0.01, k + ': termina sem estalo');
   }
@@ -446,7 +446,7 @@ test('passos: som por piso, mais alto quanto mais perto', () => {
   // Piso: chapa do galpão do B soa metálica.
   assert.equal(s.run("STEP_SURFACE[floorAt(world, 41.5, 24.5)]"), 'metal');
   assert.equal(s.run("STEP_SURFACE[floorAt(world, 5.5, 20.5)]"), 'dirt');
-  assert.equal(s.run("Object.keys(audio.buffers).filter((k) => k.startsWith('step-')).length"), 12);
+  assert.equal(s.run("Object.keys(audio.buffers).filter((k) => k.startsWith('step-')).length"), 20);
 });
 
 test('placar abre, lista os 10 jogadores e zera na partida nova', () => {
@@ -1017,7 +1017,7 @@ test('mapa sorteado na partida nova e mantido até o fim dela', () => {
     s.App.startRound({ roundId: 10 + i, playerSide: 'attack', matchRound: 1, map: 'inexistente' });
     seen.add(s.run('world.map.id'));
   }
-  assert.deepEqual([...seen].sort(), ['canal', 'porto', 'refinaria']);
+  assert.deepEqual([...seen].sort(), ['canal', 'porto', 'refinaria', 'selva']);
   s.pump(200);
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
@@ -1287,7 +1287,7 @@ test('ícones: cada habilidade de cada campeão e cada arma da loja têm SVG', (
 
 test('Vex na cena: drone (câmera segue, visão do time), pássaro, ursa com garras e Ursa Maior', () => {
   const s = loadScene();
-  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'vex' });
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'vex', map: 'porto' });
   s.run('round.freeze = 0.001');
   s.pump(3);
   const bar = lastHud(s).abilities;

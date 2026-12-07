@@ -10,7 +10,7 @@ const { runScripts, simulationScripts } = require('./support/sources');
 const sandbox = vm.createContext({});
 runScripts(sandbox, simulationScripts());
 vm.runInContext(
-  'this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, siteAt, findPath, lineOfSight,' +
+  'this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, isBlockedTile, isWaterTile, WATER_TILES, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
     ' ICE, canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, placeDrop, pickupWeapon, nearestDrop, primaryOf, sidearmOf, equipGun, swapGun, toggleKnife, KNIFE, gunEmpty, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
@@ -1439,13 +1439,13 @@ test('Estande de Treino: bonecos parados, dano mostrado, voltam depois de cair; 
 
 // ── Mapas: Porto (meio), Canal (sem meio, portal), Refinaria (3 sites) ──
 
-for (const id of ['porto', 'canal', 'refinaria']) {
+for (const id of ['porto', 'canal', 'refinaria', 'selva']) {
   test(`mapa ${id}: grade válida, tudo alcançável, papéis e campo de força no chão`, () => {
     const def = g.MAPS[id];
     const w = g.createWorld(def.rows(), def);
     assert.equal(w.width, g.MAP_W);
     assert.equal(w.height, g.MAP_H);
-    for (const row of w.rows) for (const c of row) assert.ok(g.SOLID_TILES.includes(c) || g.FLOOR_TILES.includes(c), `tile '${c}'`);
+    for (const row of w.rows) for (const c of row) assert.ok(g.SOLID_TILES.includes(c) || g.FLOOR_TILES.includes(c) || g.WATER_TILES.includes(c), `tile '${c}'`);
     assert.ok(w.spawns.attack.length >= 6 && w.spawns.defense.length >= 5);
     for (const site of w.siteNames) assert.ok(w.sites[site].length > 10, site);
     // Todo chão alcançável a partir do ataque, sem portal.
@@ -1458,11 +1458,11 @@ for (const id of ['porto', 'canal', 'refinaria']) {
         const nx = x + dx;
         const ny = y + dy;
         const k = ny * w.width + nx;
-        if (!g.isSolidTile(w, nx, ny) && !seen.has(k)) { seen.add(k); queue.push({ x: nx, y: ny }); }
+        if (!g.isBlockedTile(w, nx, ny) && !seen.has(k)) { seen.add(k); queue.push({ x: nx, y: ny }); }
       }
     }
     for (let y = 0; y < w.height; y++) {
-      for (let x = 0; x < w.width; x++) if (!g.isSolidTile(w, x, y)) assert.ok(seen.has(y * w.width + x), `${id}: ${x},${y} isolado`);
+      for (let x = 0; x < w.width; x++) if (!g.isBlockedTile(w, x, y)) assert.ok(seen.has(y * w.width + x), `${id}: ${x},${y} isolado`);
     }
     for (const site of w.siteNames) {
       const t = w.sites[site][0];
@@ -1470,7 +1470,7 @@ for (const id of ['porto', 'canal', 'refinaria']) {
     }
     for (const role of def.roles) {
       assert.ok(def.holds[role] && def.holds[role].length, `${id}: papel ${role} sem ponto`);
-      for (const p of def.holds[role]) assert.equal(g.isSolidTile(w, p.x, p.y), false, `${id}: ponto ${role} ${p.x},${p.y}`);
+      for (const p of def.holds[role]) assert.equal(g.isBlockedTile(w, p.x, p.y), false, `${id}: ponto ${role} ${p.x},${p.y}`);
     }
     for (const seg of def.barrier) {
       for (let x = seg.x1; x <= seg.x2; x++) assert.equal(g.isSolidTile(w, x, seg.y), false, `${id}: campo ${x},${seg.y}`);
@@ -1479,7 +1479,7 @@ for (const id of ['porto', 'canal', 'refinaria']) {
     // defesa não chega ao do ataque.
     w.barrierOn = true;
     const d = w.spawns.defense[0];
-    const blocked = (tx, ty) => g.isSolidTile(w, tx, ty) || w.barrier[ty * w.width + tx] === 1;
+    const blocked = (tx, ty) => g.isBlockedTile(w, tx, ty) || w.barrier[ty * w.width + tx] === 1;
     const reach = new Set([d.y * w.width + d.x]);
     const q2 = [d];
     while (q2.length) {
@@ -1503,6 +1503,35 @@ test('mapas: Porto e Canal com 2 sites, Refinaria com 3; só o Canal tem portal'
   assert.equal(sites('porto').portals.length, 0);
   assert.equal(sites('canal').portals.length, 1);
   assert.equal(sites('refinaria').portals.length, 0);
+});
+
+test('Selva: água funda trava o passo, mas tiro e visão passam por cima', () => {
+  const def = g.MAPS.selva;
+  const w = g.createWorld(def.rows(), def);
+  assert.deepEqual(Array.from(w.siteNames), ['A', 'B']);
+  assert.equal(def.rain, true);
+  let water = 0;
+  for (let y = 0; y < w.height; y++) for (let x = 0; x < w.width; x++) if (g.isWaterTile(w, x, y)) {
+    water++;
+    assert.equal(g.isSolidTile(w, x, y), false, 'água não é parede');
+    assert.equal(g.collides(w, x + 0.5, y + 0.5, g.CONFIG.agentRadius), true, `anda na água em ${x},${y}`);
+  }
+  assert.ok(water > 60, 'tem rio/lago: ' + water);
+  // Da passarela de tábuas dá para ver (e atirar) por cima do rio.
+  let crossed = false;
+  for (let y = 0; y < w.height && !crossed; y++) {
+    const m = /kw{4,}/.exec(w.rows[y]);
+    if (!m) continue;
+    const x0 = m.index + 0.5;
+    const x1 = m.index + m[0].length - 0.5;
+    assert.ok(g.lineOfSight(w, x0, y + 0.5, x1, y + 0.5), `visão cruza a água na linha ${y}`);
+    crossed = true;
+  }
+  assert.ok(crossed, 'algum trecho de água entre dois chãos');
+  // A água rasa do caminho alagado é chão normal.
+  let shallow = 0;
+  for (const row of w.rows) for (const c of row) if (c === 's') shallow++;
+  assert.ok(shallow > 40, 'caminho alagado: ' + shallow);
 });
 
 test('Canal: sem meio — entre as rotas só o portal é curto', () => {

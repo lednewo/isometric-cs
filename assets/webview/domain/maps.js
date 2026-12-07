@@ -7,12 +7,15 @@
 // map_art.js: Porto, Canal e Refinaria), sorteados
 // no começo de cada partida (`MAPS`).
 // Sólidos (bloqueiam passagem, tiro e visão): '#' prédio, 'x' caixa,
-// 'o' barril, 'n' contêiner.
+// 'o' barril, 'n' contêiner, 'l' tronco caído.
 // Chão: '.' concreto, ',' asfalto, '=' chapa de aço, '~' terra,
+// 'g' mato, 's' água rasa (anda normal), 'k' ponte de tábuas,
 // 'A'/'B'/'C' bomb sites, 'T' spawn do ataque, 'D' spawn da defesa,
 // 'P' portal (par de tiles; teleporta só o ataque).
-const SOLID_TILES = '#xon';
-const FLOOR_TILES = '.,=~ABCTDP';
+// Água funda: 'w' — ninguém anda nela, mas tiro e visão passam por cima.
+const SOLID_TILES = '#xonl';
+const FLOOR_TILES = '.,=~gskABCTDP';
+const WATER_TILES = 'w';
 const SITE_TILES = 'ABC';
 const MAP_W = 48;
 const MAP_H = 32;
@@ -168,6 +171,86 @@ function buildRefinariaRows() {
 }
 
 /**
+ * Selva: 2 sites. A (noroeste) numa clareira de terra batida e B (leste) no
+ * pátio de um antigo posto. O ataque nasce ao sul e tem três rotas: o
+ * caminho alagado (água rasa) até o A, a passarela de tábuas sobre o rio até
+ * o meio (de lá o A ou a ponte de troncos até o B) e a margem leste até o B.
+ * Rios e lagos de água funda ficam cercados de muro ou embaixo das pontes.
+ * Chove a partida inteira (tema `selva` do map_art.js).
+ */
+function buildSelvaRows() {
+  const { g, rect, put } = mapGrid();
+
+  // ── Defesa (norte): acampamento com o rádio, corredor para o A e para o B.
+  rect(23, 2, 9, 4, 'g');
+  rect(24, 2, 7, 2, 'D');
+  rect(14, 3, 9, 3, 'g');          // corredor norte: spawn → A
+  rect(32, 3, 10, 3, 'g');         // corredor norte: spawn → B
+  rect(39, 6, 4, 5, 'g');          // desce para o B
+
+  // ── Bomb A (noroeste): clareira de terra batida, só o essencial.
+  rect(3, 2, 11, 9, '.');
+  rect(5, 3, 7, 6, 'A');
+
+  // ── Bomb B (leste): pátio do antigo posto, aberto.
+  rect(35, 11, 11, 10, '.');
+  rect(37, 13, 7, 6, 'B');
+
+  // ── Meio: acampamento da barraca, com saídas para o A, para a defesa e para o B.
+  rect(17, 12, 9, 7, 'g');
+  rect(18, 8, 3, 4, 'g');          // meio → A (sobe)
+  rect(14, 8, 4, 3, 'g');          // ... e entra no A pelo leste
+  rect(25, 6, 2, 6, 'g');          // meio → spawn da defesa (passa pelo bloco quadrado)
+  rect(26, 14, 9, 2, 'k');         // ponte de troncos sobre o rio: meio → B
+  rect(27, 11, 7, 3, 'w');         // rio da direita (por baixo e por cima da ponte)
+  rect(27, 16, 7, 4, 'w');
+
+  // ── Ataque (sul): clareira do spawn e as três rotas.
+  rect(19, 26, 10, 4, 'g');
+  rect(20, 27, 8, 2, 'T');
+  // Rota do meio: passarela grande de tábuas sobre o rio de baixo.
+  rect(21, 19, 4, 7, 'g');
+  rect(21, 20, 4, 5, 'k');
+  rect(13, 20, 8, 5, 'w');         // rio de baixo (cercado de muro)
+  rect(25, 20, 8, 5, 'w');
+  // Rota oeste: caminho alagado (raso, anda normal) até o A.
+  rect(4, 27, 15, 3, 'g');
+  rect(3, 11, 4, 19, 's');
+  rect(4, 27, 6, 2, 's');
+  rect(3, 10, 4, 1, '.');          // sai na entrada sul do A
+  // Rota leste: margem até a pontezinha do riacho, depois sobe para o B.
+  rect(29, 27, 13, 3, 'g');
+  rect(33, 22, 2, 5, 'w');         // riacho
+  rect(33, 27, 2, 3, 'k');         // pontezinha de tábuas
+  rect(40, 21, 4, 6, 'g');
+
+  // ── Lago da esquerda: dentro dos muros (só de enfeite, não se anda).
+  rect(8, 13, 7, 5, 'w');
+
+  // ── Cover (caixas e troncos caídos) nas entradas e saídas.
+  put('x', [
+    [10, 4], [6, 8],                 // A: só duas caixas
+    [39, 14], [42, 17],              // B: só duas caixas
+    [15, 3], [36, 4], [40, 8],       // corredores da defesa
+    [19, 13], [24, 17],              // meio
+    [21, 26], [27, 28],              // saída do spawn
+    [30, 28], [38, 29], [42, 23],    // rota leste e entrada do B
+    [4, 23], [5, 13],                // rota alagada
+  ]);
+  put('l', [
+    [7, 10], [8, 10],                // entrada sul do A
+    [11, 6], [11, 7],                // dentro do A
+    [43, 14], [43, 15],              // dentro do B
+    [35, 18],                        // entrada oeste do B (saída da ponte)
+    [22, 13], [23, 13],              // meio
+    [5, 18], [5, 19],                // meio da rota alagada
+    [12, 28],                        // rota oeste perto do spawn
+    [25, 8],                         // passagem meio → defesa
+  ]);
+  return g.map((row) => row.join(''));
+}
+
+/**
  * Os mapas da partida. Cada um: grade (`rows`), pontos de defesa por papel
  * (`holds`), papéis dos 5 bots da defesa (`roles`, sorteados no round),
  * campo de força (`barrier`), para onde bot parado olha (`watch`) e setas
@@ -230,6 +313,30 @@ const MAPS = Object.freeze({
       [19.5, 16.6, Math.PI, 'A'], [28.5, 16.6, 0, 'B'], [24.0, 15.0, -Math.PI / 2, 'C'],
       [6.5, 20.0, -Math.PI / 2, 'A'], [41.5, 20.0, -Math.PI / 2, 'B'],
     ],
+  }),
+  selva: Object.freeze({
+    id: 'selva', name: 'Selva', rows: buildSelvaRows,
+    holds: Object.freeze({
+      A: [{ x: 6, y: 9 }, { x: 12, y: 9 }],
+      B: [{ x: 37, y: 17 }, { x: 42, y: 19 }],
+      mid: [{ x: 25, y: 10 }],
+    }),
+    roles: ['A', 'A', 'B', 'B', 'mid'],
+    barrier: Object.freeze([
+      // Defesa (fica com os sites e o meio): saída do A para o caminho
+      // alagado, do meio para a passarela e do B para a margem leste.
+      { x1: 3, x2: 6, y: 11 }, { x1: 21, x2: 24, y: 19 }, { x1: 40, x2: 43, y: 21 },
+      // Ataque: saídas da clareira do spawn (passarela, oeste e leste).
+      { x1: 21, x2: 24, y: 25, at: 26 },
+      { x: 18, y1: 27, y2: 29, at: 19 }, { x: 29, y1: 27, y2: 29, at: 29 },
+    ]),
+    watch: { attack: { x: 24, y: 3 }, defense: { x: 24, y: 28 } },
+    arrows: [
+      [19.6, 26.6, Math.PI, 'A'], [28.4, 26.6, 0, 'B'],
+      [19.5, 12.6, -Math.PI / 2, 'A'], [24.6, 14.9, 0, 'B'],
+      [4.9, 24.0, -Math.PI / 2, 'A'], [41.9, 24.5, -Math.PI / 2, 'B'],
+    ],
+    rain: true,
   }),
 });
 const MAP_IDS = Object.freeze(Object.keys(MAPS));

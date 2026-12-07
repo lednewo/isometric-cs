@@ -15,7 +15,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 /// |--------------|--------------|--------------------------------------|
 /// | Flutter → JS | `startRound` | `{roundId, playerSide, matchRound?,` |
 /// |              |              | `playerAgent?, map?}` (map: porto,   |
-/// |              |              | canal ou refinaria; sem = sorteio)   |
+/// |              |              | canal, refinaria ou selva; sem =     |
+/// |              |              | sorteio)                             |
 /// | Flutter → JS | `startTraining` | `{playerAgent?}` (Estande de Treino) |
 /// | Flutter → JS | `pause`      | —                                    |
 /// | Flutter → JS | `resume`     | —                                    |
