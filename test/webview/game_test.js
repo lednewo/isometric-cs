@@ -13,7 +13,7 @@ vm.runInContext(
   'this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, isBlockedTile, isWaterTile, WATER_TILES, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
-    ' ICE, canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, placeDrop, pickupWeapon, nearestDrop, primaryOf, sidearmOf, equipGun, swapGun, toggleKnife, KNIFE, gunEmpty, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
+    ' ICE, shotDamage, tryFire, canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, placeDrop, pickupWeapon, nearestDrop, primaryOf, sidearmOf, equipGun, swapGun, toggleKnife, KNIFE, gunEmpty, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
     ' ensureStats, recordKill, rankSquad, killAgent,' +
     ' awardRound, startRoundEconomy,' +
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
@@ -879,7 +879,7 @@ test('cada agente tem 4 habilidades (q, e, c, x)', () => {
   for (const k of g.AGENT_KINDS) assert.deepEqual(Object.keys(g.KITS[k]), ['q', 'e', 'c', 'x'], k);
 });
 
-test('assinatura: 1 uso e recarrega em 20 s; compradas: 200 e 300, 1 carga', () => {
+test('assinatura: 1 uso e recarrega em 20 s; compradas: 200 e 500, 1 carga', () => {
   const { round, me } = abilityRound('faisca');
   assert.equal(use(round, me, 'q'), true);
   assert.equal(use(round, me, 'q'), false, 'sem carga');
@@ -889,7 +889,7 @@ test('assinatura: 1 uso e recarrega em 20 s; compradas: 200 e 300, 1 carga', () 
   assert.equal(me.ab.q, 1, 'voltou depois de 20 s');
   assert.equal(use(round, me, 'e'), false, 'precisa comprar');
   const fr = freezeRound();
-  fr.row.credits = 600;
+  fr.row.credits = 800;
   assert.equal(g.buyItem(fr.stats, fr.round, fr.player, 'ab_e'), true);
   assert.equal(g.buyItem(fr.stats, fr.round, fr.player, 'ab_c'), true);
   assert.equal(fr.row.credits, 100);
@@ -1081,8 +1081,11 @@ test('Névoa: Nevasca = Poço da Viper (50 na entrada, 10/s até 1, volta depois
   out.x = me.x + 12; out.y = me.y; out.alive = true;
   assert.equal(g.clearSight(world, round, out.x, out.y, foe.x, foe.y), false);
   assert.equal(g.clearSight(world, round, foe.x, foe.y, foe.x - 1, foe.y), true);
-  assert.equal(g.clearSight(world, round, foe.x, foe.y, me.x, me.y), false, 'inimigo a 2 m dentro já não vê');
-  assert.equal(g.clearSight(world, round, me.x, me.y, foe.x, foe.y, me), false, 'a Névoa a 2 m também não vê (igual ao inimigo)');
+  const sight = g.CONFIG.viewRange * g.ICE.stormSight;
+  assert.ok(Math.abs(g.ICE.stormSight - 0.13) < 1e-9, 'visão dentro +30% (10% → 13% do alcance)');
+  assert.equal(g.clearSight(world, round, me.x, me.y, me.x + sight * 0.95, me.y, me), true, 'vê até 13% do alcance');
+  assert.equal(g.clearSight(world, round, me.x, me.y, me.x + sight * 1.05, me.y, me), false, 'passou disso, não vê');
+  assert.equal(g.clearSight(world, round, foe.x, foe.y, foe.x + sight * 1.05, foe.y), false, 'igual para o inimigo');
   assert.equal(g.clearSight(world, round, me.x, me.y, me.x + 0.8, me.y, me), true, 'só bem perto');
   assert.equal(g.clearSight(world, round, me.x, me.y, out.x, out.y, me), false, 'e não vê fora');
   assert.equal(g.ICE.stormR, 5.15, 'raio +15%');
@@ -1617,7 +1620,7 @@ test('arma no chão: o jogador pega com PEGAR; vai para a vaga do tipo dela (a d
   me.weapon = 'sparrow'; me.ammo = 5; me.reserve = 16;
   const foe = round.agents.find((x) => x.team === 'defense');
   foe.weapon = 'leviathan'; foe.ammo = 1; foe.reserve = 2;
-  foe.x = me.x + 0.5; foe.y = me.y;
+  foe.x = me.x + 0.9; foe.y = me.y; // ao alcance de PEGAR, mas não em cima
   g.killAgent(round, foe, me.id);
   g.stepRound(world, round, 0.01, {}, seeded(1));
   assert.equal(me.weapon, 'sparrow', 'sem apertar PEGAR, nada muda');
@@ -1644,6 +1647,49 @@ test('arma no chão: o jogador pega com PEGAR; vai para a vaga do tipo dela (a d
   g.placeDrop(round, { weapon: 'tempest', ammo: 8, reserve: 8 }, me.x + 5, me.y, 99);
   g.stepRound(world, round, 0.01, { pickup: true }, seeded(1));
   assert.equal(me.weapon, 'deadeye');
+});
+
+test('só de pistola: passar por cima de uma arma principal já pega; com principal, não', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  for (const x of round.agents) if (x !== me) { x.x = 3.5; x.y = 3.5; if (x.bot) x.bot.think = 1e9; }
+  assert.equal(g.primaryOf(me), null);
+  // Pistola no chão: não pega sozinho (só arma principal).
+  g.placeDrop(round, { weapon: 'deadeye', ammo: 8, reserve: 8 }, me.x, me.y, 99);
+  g.stepRound(world, round, 0.01, {}, seeded(1));
+  assert.equal(me.weapon, 'sparrow');
+  round.drops.length = 0;
+  // Principal a 0,9 m: ainda não está em cima.
+  g.placeDrop(round, { weapon: 'warden', ammo: 30, reserve: 60 }, me.x + 0.9, me.y, 99);
+  g.stepRound(world, round, 0.01, {}, seeded(1));
+  assert.equal(me.weapon, 'sparrow');
+  // Passou por cima: pega sem apertar nada.
+  me.x += 0.6;
+  g.stepRound(world, round, 0.01, {}, seeded(1));
+  assert.equal(me.weapon, 'warden');
+  assert.equal(round.drops.length, 0);
+  // Já com principal: outra no chão embaixo dele fica lá.
+  g.placeDrop(round, { weapon: 'tempest', ammo: 25, reserve: 50 }, me.x, me.y, 99);
+  g.stepRound(world, round, 0.01, {}, seeded(1));
+  assert.equal(me.weapon, 'warden');
+  assert.equal(round.drops.length, 1);
+});
+
+test('Orchid: dano cheio até 2 m, cai em linha até 10% aos 8 m; as outras não caem', () => {
+  const w = g.WEAPONS.hurricane;
+  assert.equal(g.shotDamage(w, 1), w.damage);
+  assert.equal(g.shotDamage(w, 2), w.damage);
+  assert.ok(Math.abs(g.shotDamage(w, 5) - w.damage * 0.55) < 1e-9);
+  assert.ok(Math.abs(g.shotDamage(w, 8) - w.damage * 0.1) < 1e-9);
+  assert.ok(Math.abs(g.shotDamage(w, 14) - w.damage * 0.1) < 1e-9);
+  assert.equal(g.shotDamage(g.WEAPONS.warden, 14), g.WEAPONS.warden.damage);
+  // No tiro de verdade: alvo a ~6 m (conta até a borda dele) leva perto de 40%.
+  const { round, me, foe } = abilityRound('faisca');
+  me.weapon = 'hurricane'; me.ammo = 25; me.cooldown = 0; me.angle = 0;
+  foe.x = me.x + 6; foe.y = me.y; foe.hp = 100; foe.armor = 0;
+  g.tryFire(world, round, me, () => 0.5, 0);
+  const took = (100 - foe.hp) / w.damage;
+  assert.ok(took > 0.38 && took < 0.5, 'tirou ' + took);
 });
 
 test('arma no chão: o bot busca a de mais dano por perto e troca', () => {

@@ -12,6 +12,12 @@ function applyPlayer(world, round, a, input, dt, rng) {
     const d = nearestDrop(round, a);
     if (d) pickupWeapon(round, a, d);
   }
+  // Só de pistola: passar por cima de uma arma principal no chão já pega.
+  if ((round.phase === 'live' || round.phase === 'ended') && a.alive && !primaryOf(a)) {
+    const d = round.drops.find((o) => !isPistol(o.weapon)
+      && Math.hypot(o.x - a.x, o.y - a.y) <= CONFIG.autoPickupRange);
+    if (d) pickupWeapon(round, a, d);
+  }
   a.wantsAction = !!input.action && actionFor(world, round, a) !== null;
   if (input.reload) startReload(a);
   // TROCAR: principal ↔ pistola (com a faca na mão, volta para a arma).

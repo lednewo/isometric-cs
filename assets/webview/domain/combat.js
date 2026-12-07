@@ -133,8 +133,8 @@ function tryFire(world, round, a, rng, spread) {
         x1: a.x + shot.dx * shot.dist, y1: a.y + shot.dy * shot.dist,
       });
     }
-    if (shot.target) applyDamage(round, a, shot.target, w.damage);
-    else if (shot.device) damageDevice(world, round, shot.device, w.damage);
+    if (shot.target) applyDamage(round, a, shot.target, shotDamage(w, shot.dist));
+    else if (shot.device) damageDevice(world, round, shot.device, shotDamage(w, shot.dist));
     else hitWallTile(world, round, a.x + shot.dx * (shot.dist + 0.05), a.y + shot.dy * (shot.dist + 0.05), w.damage);
   }
   if (a.ammo === 0) startReload(a);

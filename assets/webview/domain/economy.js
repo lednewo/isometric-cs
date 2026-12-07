@@ -150,7 +150,7 @@ function buyItem(stats, round, a, itemId) {
   const price = (item) => (round.infiniteCredits ? 0 : item.price);
   const weapon = WEAPONS[itemId];
   const armor = ARMORS[itemId];
-  // Habilidades compradas: 'ab_e' (200) e 'ab_c' (300). Cada compra enche
+  // Habilidades compradas: 'ab_e' (200) e 'ab_c' (500). Cada compra enche
   // as cargas da habilidade (1, ou mais: Campo de Cura tem 2).
   if (itemId === 'ab_e' || itemId === 'ab_c') {
     const slot = itemId.slice(3);
@@ -247,7 +247,7 @@ function botBuy(stats, round) {
     if (weapon && WEAPONS[weapon].tier > (mine ? WEAPONS[mine.weapon].tier : -1)) buyItem(stats, round, a, weapon);
     if (armor) buyItem(stats, round, a, armor);
     // Com o que sobrar: as duas habilidades compradas.
-    if (round.infiniteCredits || row.credits >= 300) buyItem(stats, round, a, 'ab_c');
+    if (round.infiniteCredits || row.credits >= CONFIG.abilityPrices.c) buyItem(stats, round, a, 'ab_c');
     if (round.infiniteCredits || row.credits >= 200) buyItem(stats, round, a, 'ab_e');
   }
 }

@@ -2,7 +2,7 @@
 // Habilidades: kits dos agentes, uso, projéteis, zonas e objetos. Ordem de carga: index.html.
 
 // ── Habilidades ─────────────────────────────────────────────────────
-// Cada agente: q = assinatura (grátis, recarrega), e = 200, c = 300,
+// Cada agente: q = assinatura (grátis, recarrega), e = 200, c = 500,
 // x = ultimate (5 abates). Mira = direção para onde o agente olha.
 const KITS = Object.freeze({
   faisca: { q: 'dash', e: 'decoy', c: 'orb', x: 'voltage' },
@@ -39,7 +39,7 @@ const ABILITY_INFO = Object.freeze({
   dive: { place: true }, // toca/clica onde vai sair (dentro do alcance)
   dragonfly: { instant: true, recharge: 30 }, // destruído: volta em 50 s (VEX.droneBack)
   bigbear: { instant: true },
-  tunnel: { armed: true, recharge: 40 }, // Q equipa, Q de novo cava na mira; volta em 40 s
+  tunnel: { recharge: 40 }, // Q equipa (Q de novo desequipa); o tiro cava na mira; volta em 40 s
   sinkhole: { place: true }, // X mira no mapa; toque escolhe; X de novo solta (sinkholeControl)
 });
 
@@ -69,7 +69,7 @@ const ICE = Object.freeze({
   // aos poucos. A Névoa pode ficar 15 s fora (volta a encher quando entra).
   // Nevasca: raio +15% (era 4,48).
   stormR: 5.15, stormGrow: 2.8, stormFuel: 15, stormEntry: 50, stormDps: 10, stormFloor: 1,
-  stormLinger: 2.5, stormRegen: 10, stormSight: 0.1,
+  stormLinger: 2.5, stormRegen: 10, stormSight: 0.13,
 });
 
 // Campo de Cura (Aurora): anda com ela e cura cada aliado dentro (não ela).

@@ -1356,7 +1356,7 @@ test('Vex na cena: drone (câmera segue, visão do time), pássaro, ursa com gar
 
 test('Rebites na cena: túnel com teto, abalo com rachaduras, prisão de rocha e Sumidouro de lava com o mapa aberto', () => {
   const s = loadScene();
-  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'rebites' });
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'rebites', map: 'porto' });
   s.run('round.freeze = 0.001');
   s.pump(3);
   assert.deepEqual(lastHud(s).abilities.slots.map((x) => x.name), ['Buraco de Minhoca', 'Martelete', 'Prisão Infernal', 'Sumidouro']);
@@ -1369,7 +1369,16 @@ test('Rebites na cena: túnel com teto, abalo com rachaduras, prisão de rocha e
   assert.equal(s.run('round.agents[0].equipped'), 'q');
   s.App.input({ button: 'ability', slot: 'q' });
   s.pump(3);
-  assert.equal(s.run("round.zones.some((z) => z.kind === 'tunnel')"), true, 'o segundo toque cava');
+  assert.equal(s.run('round.agents[0].equipped'), null, 'o segundo toque desequipa');
+  assert.equal(s.run("round.zones.some((z) => z.kind === 'tunnel')"), false, 'e não cava');
+  s.App.input({ button: 'ability', slot: 'q' });
+  s.pump(2);
+  s.run('input.mouse = { x: 900, y: 600, down: true }'); // mira para leste (corredor livre)
+  s.pump(2);
+  s.run('input.mouse.down = false');
+  s.pump(2);
+  assert.equal(s.run("round.zones.some((z) => z.kind === 'tunnel')"), true, 'equipado, o tiro cava');
+  assert.equal(s.run('round.agents[0].equipped'), null);
   assert.equal(s.run("[...zoneMeshes.values()].some((m) => m.userData.rebites === 'tunnel')"), true, 'malha do túnel');
   // Martelete e Prisão Infernal pela simulação: a cena desenha sem erro.
   s.run("useAbility(world, round, round.agents[0], 'e', Math.random); useAbility(world, round, round.agents[0], 'c', Math.random)");

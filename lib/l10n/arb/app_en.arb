@@ -1096,7 +1096,7 @@
     "@agentBioRebites": {
         "description": "Isometric CS agent select text"
     },
-    "agentAbilityRebitesQ": "Tap once to equip and again to dig a straight tunnel where you aim until it hits an obstacle (3 fit side by side). Those inside can't see out and those outside can't see in; from outside it's a round-roofed tube cracked with lava. Enemies going in or out are slowed for 1.5 s; Bedrock and his allies pass freely. Lasts 8 s; returns in 40 s.",
+    "agentAbilityRebitesQ": "Tap to equip (again to unequip) and shoot to dig a straight tunnel where you aim until it hits an obstacle (3 fit side by side). Those inside can't see out and those outside can't see in; from outside it's a round-roofed tube cracked with lava. Enemies going in or out are slowed for 1.5 s; Bedrock and his allies pass freely. Lasts 8 s; returns in 40 s.",
     "@agentAbilityRebitesQ": {
         "description": "Isometric CS agent select text"
     },

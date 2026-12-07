@@ -43,6 +43,7 @@ const CONFIG = Object.freeze({
   bombGrabDelay: 4,
   // Armas no chão: alcance para pegar (jogador) e até onde o bot vai buscar.
   weaponPickupRange: 1.1,
+  autoPickupRange: 0.6, // só de pistola: passar por cima de uma arma principal já pega
   botPickupRange: 12,
   // Quem soltou a bomba não pega de volta logo em seguida.
   bombDropBlock: 1.5,
@@ -106,7 +107,7 @@ const CONFIG = Object.freeze({
   // Habilidades: a assinatura (Q) é grátis, 1 uso, e recarrega em 20 s; a
   // 2ª (E) e a 3ª (C) são compradas na loja; a ultimate (X) carrega com abates.
   signatureCooldown: 20,
-  abilityPrices: { e: 200, c: 300 },
+  abilityPrices: { e: 200, c: 500 },
   ultKills: 5,
 });
 

@@ -126,7 +126,7 @@ class AgentProfile {
           name: 'RELÂMPAGO',
           icon: 'flash',
           cost: AbilityCostKind.price,
-          price: 300,
+          price: 500,
         ),
         AgentAbilityInfo(
           slot: AbilitySlot.x,
@@ -161,7 +161,7 @@ class AgentProfile {
           name: 'DOSE RÁPIDA',
           icon: 'dose',
           cost: AbilityCostKind.price,
-          price: 300,
+          price: 500,
         ),
         AgentAbilityInfo(
           slot: AbilitySlot.x,
@@ -195,7 +195,7 @@ class AgentProfile {
           name: 'GEADA',
           icon: 'pit',
           cost: AbilityCostKind.price,
-          price: 300,
+          price: 500,
         ),
         AgentAbilityInfo(
           slot: AbilitySlot.x,
@@ -228,7 +228,7 @@ class AgentProfile {
           name: 'MINA TECTÔNICA',
           icon: 'mine',
           cost: AbilityCostKind.price,
-          price: 300,
+          price: 500,
         ),
         AgentAbilityInfo(
           slot: AbilitySlot.x,
@@ -262,7 +262,7 @@ class AgentProfile {
           name: 'MERGULHO',
           icon: 'dive',
           cost: AbilityCostKind.price,
-          price: 300,
+          price: 500,
         ),
         AgentAbilityInfo(
           slot: AbilitySlot.x,
@@ -296,7 +296,7 @@ class AgentProfile {
           name: 'URSA MENOR',
           icon: 'bear',
           cost: AbilityCostKind.price,
-          price: 300,
+          price: 500,
         ),
         AgentAbilityInfo(
           slot: AbilitySlot.x,
@@ -330,7 +330,7 @@ class AgentProfile {
           name: 'CAIXÃO DE CIMENTO',
           icon: 'cement',
           cost: AbilityCostKind.price,
-          price: 300,
+          price: 500,
         ),
         AgentAbilityInfo(
           slot: AbilitySlot.x,

@@ -30,13 +30,13 @@ void main() {
 
   test('preços e abates da ficha são os do config.js', () {
     final game = File('assets/webview/config/config.js').readAsStringSync();
-    expect(game, contains('abilityPrices: { e: 200, c: 300 }'));
+    expect(game, contains('abilityPrices: { e: 200, c: 500 }'));
     expect(game, contains('ultKills: ${AgentProfile.ultKills},'));
     for (final kind in AgentKind.values) {
       final a = AgentProfile.of(kind).abilities;
       expect(a[0].cost, AbilityCostKind.signature);
       expect(a[1].price, 200);
-      expect(a[2].price, 300);
+      expect(a[2].price, 500);
       expect(a[3].isUltimate, isTrue);
     }
   });

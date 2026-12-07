@@ -11,7 +11,8 @@ const WEAPONS = Object.freeze({
   wasp: { name: 'Hawk', cat: 'pistol', price: 450, damage: 22.4, interval: 0.1481, range: 13, mag: 10, reserve: 20, reload: 1.5, spread: 0.03, moveSpread: 1, sound: 12, tier: 1 },
   deadeye: { name: 'Deadeye', cat: 'pistol', price: 800, damage: 40, interval: 0.25, range: 60, mag: 8, reserve: 8, reload: 2, spread: 0.0349, moveSpread: 1, sound: 15, tier: 2 },
   rattler: { name: 'Sunrise', cat: 'smg', price: 950, damage: 20, interval: 0.0625, range: 9, mag: 18, reserve: 36, reload: 2, spread: 0.0349, moveSpread: 1, sound: 13, tier: 3 },
-  hurricane: { name: 'Orchid', cat: 'smg', price: 1600, damage: 18.4, interval: 0.075, range: 15, mag: 25, reserve: 50, reload: 2.2, spread: 0.0314, moveSpread: 1, sound: 14, tier: 4 },
+  hurricane: { name: 'Orchid', cat: 'smg', price: 1600, damage: 18.4, interval: 0.075, range: 15, mag: 25, reserve: 50, reload: 2.2, spread: 0.0314, moveSpread: 1, sound: 14, tier: 4,
+    falloff: [2, 8, 0.1] }, // dano cheio até 2 m, cai em linha até 10% aos 8 m (e fica nisso)
   warden: { name: 'Hálux', cat: 'rifle', price: 2900, damage: 30.4, interval: 0.0909, range: 20, mag: 30, reserve: 60, reload: 2.2, spread: 0.0314, moveSpread: 1, sound: 16, tier: 5 },
   tempest: { name: 'Tempest', cat: 'rifle', price: 2900, damage: 32, interval: 0.1026, range: 25, mag: 25, reserve: 50, reload: 2.4, spread: 0.0436, moveSpread: 1, sound: 16, tier: 6 },
   mule: { name: 'Scorpion', cat: 'shotgun', price: 900, damage: 13.6, pellets: 12, interval: 0.9091, range: 5, mag: 5, reserve: 10, reload: 2.5, spread: 0.1745, moveSpread: 1, sound: 15, tier: 2 },
@@ -26,6 +27,18 @@ const ARMORS = Object.freeze({
   heavyarmor: { price: 1000, value: 100 },
 });
 const DEFAULT_WEAPON = 'sparrow';
+
+/**
+ * Dano de um disparo a `dist` m. Arma com `falloff: [perto, longe, mínimo]`
+ * dá o dano cheio até `perto`, cai em linha até `mínimo` × dano em `longe`
+ * e fica nisso daí em diante; as outras dão sempre o dano cheio.
+ */
+function shotDamage(w, dist) {
+  if (!w.falloff) return w.damage;
+  const [near, far, min] = w.falloff;
+  const k = Math.max(0, Math.min(1, (dist - near) / (far - near)));
+  return w.damage * (1 - k * (1 - min));
+}
 
 // Faca: sempre com o agente. 50 de dano por golpe, um golpe a cada 1,5 s,
 // alcance de braço. Não está na loja e não cai no chão.
