@@ -16,7 +16,7 @@ const COLORS = { attack: 0xf0a040, defense: 0x4aa8ff, wall: 0x56606e, wallTop: 0
  * - fov: campo de visão vertical, em graus; 0 = ortográfica (sem perspectiva).
  * - view: quanto do chão cabe na altura da tela, em metros (o "zoom").
  */
-const CAMERA = { yaw: 0, pitch: 60, fov: 30, view: 15 };
+const CAMERA = { yaw: 0, pitch: 50, fov: 40, view: 18 };
 // Giro do lado do jogador (somado ao `CAMERA.yaw`): cada time olha "para a
 // frente", do próprio spawn para o do outro — o ataque nasce ao sul (0) e a
 // defesa ao norte (π, câmera virada 180°). Muda no startRound.
