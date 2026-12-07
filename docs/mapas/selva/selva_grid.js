@@ -70,9 +70,9 @@ function buildSelvaRows() {
   ]);
   put('l', [
     [7, 10], [8, 10],                // entrada sul do A
-    [15, 8], [15, 9],                // entrada leste do A
+    [11, 6], [11, 7],                // dentro do A
+    [43, 14], [43, 15],              // dentro do B
     [35, 18],                        // entrada oeste do B (saída da ponte)
-    [41, 21], [42, 21],              // entrada sul do B
     [22, 13], [23, 13],              // meio
     [5, 18], [5, 19],                // meio da rota alagada
     [12, 28],                        // rota oeste perto do spawn

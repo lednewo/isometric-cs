@@ -15,12 +15,17 @@ Para ver em 3D: abra [index.html](index.html) no navegador (usa
 
 - **Entradas e saídas livres**: tirei sacos de areia, caixas e barracas que
   fechavam as passagens.
-- **Bombs limpos**: A e B só com duas caixas cada. A cabana do rádio com
+- **Bombs limpos**: A e B só com duas caixas e um tronco caído cada. A cabana do rádio com
   painéis solares, a barraca de lona, o gerador, as caixas pesadas do B, a
   barraca do meio e os barcos foram para **trás do limite do mapa**, como nos
   outros mapas.
 - **Cover nas entradas e saídas**: caixas e troncos caídos nas bocas dos
-  bombs, no meio, na saída do spawn do ataque e ao longo das rotas.
+  bombs, no meio, na saída do spawn do ataque e ao longo das rotas — sem
+  tronco fechando a entrada sul do B nem a entrada do meio para o A.
+- **Visual**: muros de pedra com musgo; árvores e mato no miolo dos blocos
+  de muro; canoa no lago maior (o da esquerda); uma pequena cachoeira caindo
+  do muro norte no rio da ponte de troncos (meio → B); mata fechada em volta
+  do mapa.
 - **Caminho alagado** (rota oeste, do ataque para o A): água **rasa** —
   anda normal, só muda o visual (lama clara e tábuas boiando).
 - Rios e lagos de **água funda** ficam cercados de muro (só enfeite) ou
@@ -51,22 +56,22 @@ caído · `A`/`B` bombs · `T` spawn do ataque · `D` spawn da defesa.
 ###..AAAAAAA..gxggggggggDDDDDDDggggggggggg######
 ###..AAAAAxA..ggggggggggggggggggggggxggggg######
 ###..AAAAAAA..gggggggggggggggggggggggggggg######
-###..AAAAAAA..###########gg############gggg#####
-###..AAAAAAA..###########gg############gggg#####
-###..AxAAAAA..glggggg####lg############gxgg#####
-###...........glggggg####gg############gggg#####
+###..AAAAAAl..###########gg############gggg#####
+###..AAAAAAl..###########gg############gggg#####
+###..AxAAAAA..ggggggg####lg############gxgg#####
+###...........ggggggg####gg############gggg#####
 ###....ll.....ggggggg####gg############gggg#####
 ###ssss###########ggg####ggwwwwwww#...........##
 ###ssss##########ggggggggg#wwwwwww#...........##
 ###ssxs#wwwwwww##ggxggllgg#wwwwwww#..BBBBBBB..##
-###ssss#wwwwwww##gggggggggkkkkkkkkk..BBxBBBB..##
-###ssss#wwwwwww##gggggggggkkkkkkkkk..BBBBBBB..##
+###ssss#wwwwwww##gggggggggkkkkkkkkk..BBxBBBl..##
+###ssss#wwwwwww##gggggggggkkkkkkkkk..BBBBBBl..##
 ###ssss#wwwwwww##ggggggggg#wwwwwww#..BBBBBBB..##
 ###ssss#wwwwwww##gggggggxg#wwwwwww#..BBBBBxB..##
 ###ssls##########ggggggggg#wwwwwww#l.BBBBBBB..##
 ###ssls##############gggg##wwwwwww#...........##
 ###ssss######wwwwwwwwkkkkwwwwwwww##...........##
-###ssss######wwwwwwwwkkkkwwwwwwww#######gllg####
+###ssss######wwwwwwwwkkkkwwwwwwww#######gggg####
 ###ssss######wwwwwwwwkkkkwwwwwwwwww#####gggg####
 ###sxss######wwwwwwwwkkkkwwwwwwwwww#####ggxg####
 ###ssss######wwwwwwwwkkkkwwwwwwwwww#####gggg####
