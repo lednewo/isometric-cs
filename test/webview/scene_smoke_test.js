@@ -402,6 +402,24 @@ test('cada mapa tem o seu tema (céu, luz e enfeites) e o Estande volta ao padr�
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
+test('chuva da Selva: um chiado só, abafado e baixo', () => {
+  const s = loadScene({ audio: { played: [], gains: [], muffled: 0 } });
+  const r = s.run(`(() => {
+    const a = synthRain(48000);
+    let peak = 0; let finite = true; let sq = 0; let jump = 0;
+    for (let i = 0; i < a.length; i++) {
+      peak = Math.max(peak, Math.abs(a[i])); finite = finite && Number.isFinite(a[i]); sq += a[i] * a[i];
+      if (i) jump = Math.max(jump, Math.abs(a[i] - a[i - 1]));
+    }
+    return { peak, finite, rms: Math.sqrt(sq / a.length), jump, loopGap: Math.abs(a[0] - a[a.length - 1]), vol: AUDIO.rainVolume };
+  })()`);
+  assert.ok(r.finite);
+  assert.ok(Math.abs(r.peak - 0.6) < 1e-6, 'normalizado em 0,6: ' + r.peak);
+  assert.ok(r.jump < 0.12, 'sem estalos (agudo cortado): ' + r.jump);
+  assert.ok(r.loopGap < 0.1, 'laço sem tranco: ' + r.loopGap);
+  assert.ok(r.vol <= 0.05, 'volume baixo: ' + r.vol);
+});
+
 test('passos: som por piso, mais alto quanto mais perto', () => {
   const log = { played: [], gains: [], muffled: 0 };
   const s = loadScene({ audio: log });

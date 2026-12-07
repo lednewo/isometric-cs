@@ -18,7 +18,7 @@ const AUDIO = Object.freeze({
   ownStepVolume: 0.16,
   stepFalloff: 1.2,
   stepVariants: 4,
-  rainVolume: 0.13,
+  rainVolume: 0.045,
   // Bipe da bomba plantada: ouvido longe, abafado atrás de parede, e o
   // tom sobe um pouco (`beepPitchRise`) conforme o tempo acaba.
   beepVolume: 0.3,
@@ -116,41 +116,46 @@ function synthWaterStep(sampleRate, rnd) {
 }
 
 /**
- * Chuva (laço de 4 s): chiado claro e contínuo + pingos estalando soltos.
- * O começo e o fim se cruzam para o laço não dar tranco.
+ * Chuva (laço de 6 s): um chiado só, abafado e macio — ruído rosado com
+ * os agudos cortados e um vaivém lento de intensidade, como chuva fina
+ * ouvida de longe. O começo e o fim se cruzam para o laço não dar tranco.
  */
 function synthRain(sampleRate) {
-  const len = Math.floor(sampleRate * 4);
+  const len = Math.floor(sampleRate * 6);
   const out = new Float32Array(len);
   let st = 777;
   const rnd = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
-  const a = 1 - Math.exp((-2 * Math.PI * 5200) / sampleRate);
-  const aLow = 1 - Math.exp((-2 * Math.PI * 700) / sampleRate);
-  let lp = 0;
+  const lp1 = 1 - Math.exp((-2 * Math.PI * 1400) / sampleRate);
+  const lp2 = 1 - Math.exp((-2 * Math.PI * 2200) / sampleRate);
+  const hp = 1 - Math.exp((-2 * Math.PI * 180) / sampleRate);
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  let l1 = 0;
+  let l2 = 0;
   let low = 0;
   for (let i = 0; i < len; i++) {
-    lp += a * ((rnd() * 2 - 1) - lp);
-    low += aLow * (lp - low);
-    out[i] = (lp - low) * (0.75 + 0.25 * Math.sin((i / len) * Math.PI * 6));
+    // Ruído rosado (Paul Kellet, versão econômica): mais grave que o branco.
+    const w = rnd() * 2 - 1;
+    b0 = 0.99765 * b0 + w * 0.099046;
+    b1 = 0.963 * b1 + w * 0.2965164;
+    b2 = 0.57 * b2 + w * 1.0526913;
+    const pink = b0 + b1 + b2 + w * 0.1848;
+    l1 += lp1 * (pink - l1);
+    l2 += lp2 * (l1 - l2);
+    low += hp * (l2 - low);
+    const t = i / len;
+    out[i] = (l2 - low) * (0.85 + 0.15 * Math.sin(t * Math.PI * 2 * 2) * Math.sin(t * Math.PI * 2 * 3 + 1));
   }
-  for (let k = 0; k < 420; k++) { // pingos: estalos curtos e agudos
-    const i0 = Math.floor(rnd() * len);
-    const f = 1800 + rnd() * 3000;
-    const g = 0.4 + rnd() * 1.4;
-    for (let j = 0; j < sampleRate * 0.012 && i0 + j < len; j++) {
-      const u = j / sampleRate;
-      out[i0 + j] += g * Math.sin(2 * Math.PI * f * u) * Math.exp(-u / 0.0025);
-    }
-  }
-  const cross = Math.floor(sampleRate * 0.3);
+  const cross = Math.floor(sampleRate * 0.5);
   for (let i = 0; i < cross; i++) {
     const k = i / cross;
-    out[i] = out[i] * k + out[len - cross + i] * (1 - k);
+    out[i] = out[i] * Math.sqrt(k) + out[len - cross + i] * Math.sqrt(1 - k);
   }
   const loop = out.slice(0, len - cross);
   let peak = 1e-6;
   for (const v of loop) peak = Math.max(peak, Math.abs(v));
-  for (let i = 0; i < loop.length; i++) loop[i] = (loop[i] / peak) * 0.8;
+  for (let i = 0; i < loop.length; i++) loop[i] = (loop[i] / peak) * 0.6;
   return loop;
 }
 
