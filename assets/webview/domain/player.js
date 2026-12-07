@@ -80,7 +80,8 @@ function applyPlayer(world, round, a, input, dt, rng) {
   } else if (input.fire && !a.wantsAction && !a.fireLock && !a.equipped && a.beam && a.voltUntil > round.elapsed) {
     fireBeam(world, round, a, dt); // Curto Circuito: raio contínuo enquanto segura
   } else if (input.fire && !a.wantsAction && !a.fireLock && !a.equipped) {
-    tryFire(world, round, a, rng, CONFIG.playerSpread);
+    // Semiautomática (Tempest): um tiro por aperto; solta o gatilho para o próximo.
+    if (tryFire(world, round, a, rng, CONFIG.playerSpread) && !a.knifeOut && weaponOf(a).semi) a.fireLock = true;
   }
 }
 

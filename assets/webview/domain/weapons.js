@@ -3,7 +3,8 @@
 
 // ── Arsenal (loja) ─────────────────────────────────────────────────
 // Números da página do arsenal; o balanceamento fino vem depois.
-// interval = 1 / cadência; pellets > 1 = escopeta (dano por bago).
+// interval = 1 / cadência; pellets > 1 = escopeta (dano por bago);
+// semi = semiautomática (precisa soltar o gatilho entre um tiro e outro).
 const WEAPONS = Object.freeze({
   // Valores da planilha "Balanceamento das armas" (cadência → interval = 1/tiros
   // por segundo; desvio em graus → spread em radianos). O id fica; o nome muda.
@@ -11,10 +12,11 @@ const WEAPONS = Object.freeze({
   wasp: { name: 'Hawk', cat: 'pistol', price: 450, damage: 22.4, interval: 0.1481, range: 13, mag: 10, reserve: 20, reload: 1.5, spread: 0.03, moveSpread: 1, sound: 12, tier: 1 },
   deadeye: { name: 'Deadeye', cat: 'pistol', price: 800, damage: 40, interval: 0.25, range: 60, mag: 8, reserve: 8, reload: 2, spread: 0.0349, moveSpread: 1, sound: 15, tier: 2 },
   rattler: { name: 'Sunrise', cat: 'smg', price: 950, damage: 20, interval: 0.0625, range: 9, mag: 18, reserve: 36, reload: 2, spread: 0.0349, moveSpread: 1, sound: 13, tier: 3 },
-  hurricane: { name: 'Orchid', cat: 'smg', price: 1600, damage: 18.4, interval: 0.075, range: 15, mag: 25, reserve: 50, reload: 2.2, spread: 0.0314, moveSpread: 1, sound: 14, tier: 4,
-    falloff: [2, 8, 0.1] }, // dano cheio até 2 m, cai em linha até 10% aos 8 m (e fica nisso)
+  hurricane: { name: 'Orchid', cat: 'smg', price: 1600, damage: 18.4, interval: 0.075, range: 10, mag: 25, reserve: 50, reload: 2.2, spread: 0.0314, moveSpread: 1, sound: 14, tier: 4,
+    falloff: [2, 10, 0.1] }, // dano cheio até 2 m, cai em linha até 10% aos 10 m; o tiro não passa de 10 m
   warden: { name: 'Hálux', cat: 'rifle', price: 2900, damage: 30.4, interval: 0.0909, range: 20, mag: 30, reserve: 60, reload: 2.2, spread: 0.0314, moveSpread: 1, sound: 16, tier: 5 },
-  tempest: { name: 'Tempest', cat: 'rifle', price: 2900, damage: 32, interval: 0.1026, range: 25, mag: 25, reserve: 50, reload: 2.4, spread: 0.0436, moveSpread: 1, sound: 16, tier: 6 },
+  tempest: { name: 'Tempest', cat: 'rifle', price: 2000, damage: 32, interval: 0.6, range: 25, mag: 25, reserve: 50, reload: 2.4, spread: 0.0436, moveSpread: 1, sound: 16, tier: 6,
+    semi: true }, // semiautomática (tipo FAL): um tiro por aperto do gatilho, no máximo 1 a cada 0,6 s
   mule: { name: 'Scorpion', cat: 'shotgun', price: 900, damage: 13.6, pellets: 12, interval: 0.9091, range: 5, mag: 5, reserve: 10, reload: 2.5, spread: 0.1745, moveSpread: 1, sound: 15, tier: 2 },
   thunder: { name: 'Thunder', cat: 'shotgun', price: 1850, damage: 13.6, pellets: 10, interval: 0.2857, range: 6, mag: 5, reserve: 10, reload: 2.5, spread: 0.1396, moveSpread: 1, sound: 15, tier: 4 },
   falcon: { name: 'Falcon', cat: 'sniper', price: 1100, damage: 80.8, interval: 0.6667, range: 30, mag: 1, reserve: 10, reload: 2.5, spread: 0.0262, moveSpread: 1, sound: 20, tier: 3 },

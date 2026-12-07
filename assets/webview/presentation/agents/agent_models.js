@@ -1461,20 +1461,29 @@ const AgentModels = (() => {
       grip(g);
       return { tip: 53, u: 3 };
     },
+    // Tempest = fuzil de batalha tipo FAL: coronha fixa, alça de transporte
+    // no meio da caixa, guarda-mão com respiros, carregador reto, massa de
+    // mira alta perto da boca e quebra-chamas comprido.
     tempest(g) {
-      seg(g, GUN.steel(), -8, 30, 1, 9);
-      seg(g, GUN.poly(), -6, 16, -2, 1, 4.8);
-      seg(g, GUN.dark(), -6, 28, 9, 10.5, 3.4);
-      seg(g, GUN.dark(), 25, 28, 10.5, 14, 2.4);
-      seg(g, GUN.dark(), -5, -2, 10.5, 13, 2.4);
-      tube(g, GUN.dark(), 30, 42, 4, 1.3);
-      tube(g, GUN.dark(), 41, 46, 4, 2);
-      seg(g, GUN.poly(), -24, -8, -3, 8, 4.4);
-      seg(g, GUN.poly(), -26, -22, -5, 8, 4.8);
-      mag(g, 6, 11, 16, GUN.poly(), 0.08);
+      seg(g, GUN.steel(), -6, 24, 0.5, 8.5, 5); // caixa da culatra
+      seg(g, GUN.dark(), -4, 22, 8.5, 9.5, 4); // tampa
+      seg(g, GUN.dark(), 6, 16, 11.5, 12.6, 2.2); // alça de transporte
+      seg(g, GUN.dark(), 6, 7.5, 9.5, 11.5, 2);
+      seg(g, GUN.dark(), 14.5, 16, 9.5, 11.5, 2);
+      seg(g, GUN.dark(), 19, 21.5, 9.5, 12, 2.4); // alça de mira
+      seg(g, GUN.poly(), 24, 40, 1, 7.5, 5.6); // guarda-mão
+      for (const f of [27, 30.5, 34]) seg(g, GUN.dark(), f, f + 1.2, 3, 6, 5.8); // respiros
+      seg(g, GUN.dark(), 39.5, 44, 3, 7, 3.6); // bloco de gás
+      seg(g, GUN.dark(), 41, 43.5, 7, 12.5, 2.2); // massa de mira
+      tube(g, GUN.dark(), 40, 56, 4.2, 1.2); // cano
+      tube(g, GUN.dark(), 55, 61, 4.2, 1.9); // quebra-chamas
+      seg(g, GUN.poly(), -26, -6, -1, 8, 4.4); // coronha fixa
+      seg(g, GUN.poly(), -26, -14, -5, -1, 4.4);
+      seg(g, GUN.dark(), -28, -26, -5, 8.5, 4.8); // soleira
+      mag(g, 10, 15, 14, GUN.poly(), 0.04); // carregador reto
       grip(g);
-      seg(g, GUN.orange(), 16, 20, 4, 7, 1.5, 3.2);
-      return { tip: 46, u: 4 };
+      seg(g, GUN.orange(), 18, 21, 4, 6.5, 1.5, 3.2); // alavanca de manejo
+      return { tip: 61, u: 4.2 };
     },
     mule(g) {
       seg(g, GUN.steel(), -6, 12, -1, 6);

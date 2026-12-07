@@ -13,7 +13,7 @@ vm.runInContext(
   'this.g = { CONFIG, buildMapRows, createWorld, isSolidTile, isBlockedTile, isWaterTile, WATER_TILES, siteAt, findPath, lineOfSight,' +
     ' raycastWall, createRound, stepRound, actionFor, applyDamage, traceShot, screenToWorldVector,' +
     ' collides, aliveCount, DEFENSE_HOLDS, MAP_W, MAP_H, endRound, AGENT_KINDS,' +
-    ' ICE, shotDamage, tryFire, canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, placeDrop, pickupWeapon, nearestDrop, primaryOf, sidearmOf, equipGun, swapGun, toggleKnife, KNIFE, gunEmpty, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
+    ' ICE, shotDamage, applyPlayer, canSee, clearSight, visibleToTeam, visionShape, hearsSound, botsHear, fovOf, dropWeapon, placeDrop, pickupWeapon, nearestDrop, primaryOf, sidearmOf, equipGun, swapGun, toggleKnife, KNIFE, gunEmpty, killAgent, weaponScore, wallCorners, SOLID_TILES, FLOOR_TILES,' +
     ' ensureStats, recordKill, rankSquad, killAgent,' +
     ' awardRound, startRoundEconomy,' +
     ' WEAPONS, ARMORS, buyItem, botBuy, keepLoadouts, loadoutsFrom,' +
@@ -635,7 +635,7 @@ test('loja: preços do arsenal e coletes 500/50 e 1000/100', () => {
     ['Hawk', 'Sunrise', 'Orchid', 'Hálux', 'Scorpion']);
   assert.deepEqual(
     Object.fromEntries(Object.entries(g.WEAPONS).map(([k, w]) => [k, w.price])),
-    { sparrow: 0, wasp: 450, deadeye: 800, rattler: 950, hurricane: 1600, warden: 2900, tempest: 2900,
+    { sparrow: 0, wasp: 450, deadeye: 800, rattler: 950, hurricane: 1600, warden: 2900, tempest: 2000,
       mule: 900, thunder: 1850, falcon: 1100, leviathan: 4700 },
   );
   assert.deepEqual(JSON.parse(JSON.stringify(g.ARMORS)), {
@@ -647,7 +647,7 @@ test('compra: só na fase de compra, troca devolve o dinheiro, tocar de novo ven
   const { round, stats, player, row } = freezeRound();
   row.credits = 4000;
   assert.equal(g.buyItem(stats, round, player, 'tempest'), true);
-  assert.equal(row.credits, 1100);
+  assert.equal(row.credits, 2000);
   assert.equal(player.ammo, g.WEAPONS.tempest.mag);
   g.buyItem(stats, round, player, 'warden'); // troca: devolve a Tempest
   assert.equal(row.credits, 4000 - g.WEAPONS.warden.price);
@@ -745,7 +745,7 @@ test('bots compram conforme os créditos e não trocam por arma pior', () => {
   bots[3].weapon = 'leviathan';
   rowOf(bots[3]).credits = 3000;
   g.botBuy(stats, round);
-  assert.deepEqual([bots[0].weapon, bots[0].armor, rowOf(bots[0]).credits], ['tempest', 100, 100]);
+  assert.deepEqual([bots[0].weapon, bots[0].armor, rowOf(bots[0]).credits], ['warden', 100, 100]);
   assert.deepEqual([bots[1].weapon, bots[1].armor], ['sparrow', 50]);
   assert.deepEqual([bots[2].weapon, bots[2].armor], ['sparrow', 0]);
   assert.equal(bots[3].weapon, 'leviathan');
@@ -855,7 +855,7 @@ test('desempate: tudo de graça para o jogador e para os bots', () => {
   for (const a of round.agents) if (a.bot) stats[a.squad + ':' + a.slot].credits = 0;
   g.botBuy(stats, round);
   for (const a of round.agents.filter((x) => x.bot)) {
-    assert.deepEqual([a.weapon, a.armor], ['tempest', 100], a.name);
+    assert.deepEqual([a.weapon, a.armor], ['warden', 100], a.name);
   }
 });
 
@@ -1675,21 +1675,44 @@ test('só de pistola: passar por cima de uma arma principal já pega; com princi
   assert.equal(round.drops.length, 1);
 });
 
-test('Orchid: dano cheio até 2 m, cai em linha até 10% aos 8 m; as outras não caem', () => {
+test('Orchid: 10 m de alcance; dano cheio até 2 m, cai em linha até 10% aos 10 m; as outras não caem', () => {
   const w = g.WEAPONS.hurricane;
+  assert.equal(w.range, 10);
   assert.equal(g.shotDamage(w, 1), w.damage);
   assert.equal(g.shotDamage(w, 2), w.damage);
-  assert.ok(Math.abs(g.shotDamage(w, 5) - w.damage * 0.55) < 1e-9);
-  assert.ok(Math.abs(g.shotDamage(w, 8) - w.damage * 0.1) < 1e-9);
-  assert.ok(Math.abs(g.shotDamage(w, 14) - w.damage * 0.1) < 1e-9);
+  assert.ok(Math.abs(g.shotDamage(w, 6) - w.damage * 0.55) < 1e-9);
+  assert.ok(Math.abs(g.shotDamage(w, 10) - w.damage * 0.1) < 1e-9);
   assert.equal(g.shotDamage(g.WEAPONS.warden, 14), g.WEAPONS.warden.damage);
-  // No tiro de verdade: alvo a ~6 m (conta até a borda dele) leva perto de 40%.
+  // No tiro de verdade: alvo a ~6 m (conta até a borda dele) leva perto de 55%.
   const { round, me, foe } = abilityRound('faisca');
   me.weapon = 'hurricane'; me.ammo = 25; me.cooldown = 0; me.angle = 0;
   foe.x = me.x + 6; foe.y = me.y; foe.hp = 100; foe.armor = 0;
   g.tryFire(world, round, me, () => 0.5, 0);
   const took = (100 - foe.hp) / w.damage;
-  assert.ok(took > 0.38 && took < 0.5, 'tirou ' + took);
+  assert.ok(took > 0.5 && took < 0.65, 'tirou ' + took);
+  // A 11 m o tiro não chega.
+  foe.x = me.x + 11; foe.hp = 100; me.cooldown = 0;
+  g.tryFire(world, round, me, () => 0.5, 0);
+  assert.equal(foe.hp, 100, 'não passa de 10 m');
+});
+
+test('Tempest: semiautomática (tipo FAL), 1 tiro a cada 0,6 s, 2000 de preço', () => {
+  const t = g.WEAPONS.tempest;
+  assert.deepEqual([t.price, t.interval, t.semi], [2000, 0.6, true]);
+  const { round, me } = abilityRound('faisca');
+  me.weapon = 'tempest'; me.ammo = 25; me.cooldown = 0;
+  const shots = () => 25 - me.ammo;
+  // Segurando o gatilho: só o primeiro tiro sai.
+  for (let i = 0; i < 30; i++) g.applyPlayer(world, round, me, { fire: true, aim: Math.PI / 2 }, 0.05, seeded(1)), me.cooldown = Math.max(0, me.cooldown - 0.05);
+  assert.equal(shots(), 1, 'segurar não dispara de novo');
+  // Solta e aperta: sai outro (a cadência já passou).
+  g.applyPlayer(world, round, me, { aim: Math.PI / 2 }, 0.05, seeded(1));
+  g.applyPlayer(world, round, me, { fire: true, aim: Math.PI / 2 }, 0.05, seeded(1));
+  assert.equal(shots(), 2);
+  // Apertando rápido de novo antes de 0,6 s: não sai.
+  g.applyPlayer(world, round, me, { aim: Math.PI / 2 }, 0.05, seeded(1));
+  g.applyPlayer(world, round, me, { fire: true, aim: Math.PI / 2 }, 0.05, seeded(1));
+  assert.equal(shots(), 2, 'respeita os 0,6 s');
 });
 
 test('arma no chão: o bot busca a de mais dano por perto e troca', () => {

@@ -227,7 +227,7 @@ function buyItem(stats, round, a, itemId) {
  * e colete que cabem, sem trocar uma arma que já é melhor.
  */
 const BOT_BUYS = [
-  [3900, 'tempest', 'heavyarmor'],
+  [3900, 'warden', 'heavyarmor'], // a Tempest virou semiautomática: bot fica no Hálux
   [2700, 'warden', 'lightarmor'],
   [2100, 'hurricane', 'lightarmor'],
   [1450, 'rattler', 'lightarmor'],
