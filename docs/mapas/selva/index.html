@@ -388,30 +388,6 @@ for (const [x, z] of gardens) {
   g.userData.bob = true; canoeG = g;
 })();
 
-// Pequena cachoeira caindo do muro norte do rio da direita, perto da ponte.
-const fallTex = canvasTex(64, (g, s) => {
-  g.fillStyle = '#8fd0ea'; g.fillRect(0, 0, s, s);
-  for (let i = 0; i < 40; i++) { g.fillStyle = ['#ffffff', '#cfeefa', '#6fb8d8'][i % 3]; g.fillRect(R() * s, R() * s, 1 + R() * 2, 6 + R() * 14); }
-});
-fallTex.repeat.set(1, 1.5);
-// cortina de água um pouco à frente do muro, levemente inclinada
-const fall = new THREE.Mesh(new THREE.PlaneGeometry(2, WH + 0.15), new THREE.MeshLambertMaterial({ map: fallTex, transparent: true, opacity: 0.9 }));
-fall.position.set(30.5, (WH - 0.12) / 2, 11.08); fall.rotation.x = -0.08; scene.add(fall);
-// Bica de pedra no alto e a água que chega por cima do muro.
-box(2.3, 0.18, 0.6, mat(0x7d868f), 30.5, WH + 0.05, 10.7);
-const lip = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.9), new THREE.MeshLambertMaterial({ map: fallTex, transparent: true, opacity: 0.85 }));
-lip.rotation.x = -Math.PI / 2; lip.position.set(30.5, WH + 0.16, 10.55); scene.add(lip);
-for (const dx of [-1.2, 1.2]) { const r = new THREE.Mesh(blob, mat(0x6f7a74)); r.scale.set(0.3, 0.28, 0.28); r.position.set(30.5 + dx, WH + 0.15, 10.75); r.castShadow = true; scene.add(r); }
-// Espuma e borrifos onde a água bate no rio.
-const foam = [];
-for (let i = 0; i < 6; i++) {
-  const f = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.22, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
-  f.rotation.x = -Math.PI / 2; f.position.set(30.5 + (R() - 0.5) * 1.6, -0.1, 11.4 + R() * 0.5); f.userData.ph = i / 6; scene.add(f); foam.push(f);
-}
-const splash = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xe8f8ff, size: 0.09, transparent: true, opacity: 0.85 }));
-splash.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(40 * 3), 3));
-splash.frustumCulled = false; scene.add(splash);
-
 // Mais árvores em volta do mapa (segunda faixa, mais fechada).
 for (let i = 0; i < 120; i++) {
   const side = i % 4, t = R();
@@ -452,15 +428,6 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (spin && mode === 'iso') { ang += dt * 0.15; place(); }
   for (const r of ripples) { const k = (r.userData.ph + now / 2400) % 1; r.scale.setScalar(0.6 + k * 3); r.material.opacity = 0.45 * (1 - k); }
-  fallTex.offset.y = (now / 700) % 1;
-  for (const f of foam) { const k = (f.userData.ph + now / 1400) % 1; f.scale.setScalar(0.8 + k * 2.5); f.material.opacity = 0.75 * (1 - k); }
-  const sp = splash.geometry.attributes.position;
-  for (let i = 0; i < sp.count; i++) {
-    const k = ((i * 0.137) + now / 900) % 1;
-    const a = i * 2.4;
-    sp.setXYZ(i, 30.5 + Math.cos(a) * (0.15 + k * 0.5), -0.1 + Math.sin(k * Math.PI) * 0.45, 11.35 + Math.abs(Math.sin(a)) * (0.1 + k * 0.5));
-  }
-  sp.needsUpdate = true;
   if (canoeG) { canoeG.position.y = 0.12 + Math.sin(now / 900) * 0.02; canoeG.rotation.z = Math.sin(now / 1100) * 0.03; }
   renderer.render(scene, cam);
   requestAnimationFrame(loop);

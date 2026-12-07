@@ -23,9 +23,7 @@ Para ver em 3D: abra [index.html](index.html) no navegador (usa
   bombs, no meio, na saída do spawn do ataque e ao longo das rotas — sem
   tronco fechando a entrada sul do B nem a entrada do meio para o A.
 - **Visual**: muros de pedra com musgo; árvores e mato no miolo dos blocos
-  de muro; canoa no lago maior (o da esquerda); uma pequena cachoeira caindo
-  do muro norte no rio da ponte de troncos (meio → B); mata fechada em volta
-  do mapa.
+  de muro; canoa no lago maior (o da esquerda); mata fechada em volta do mapa.
 - **Caminho alagado** (rota oeste, do ataque para o A): água **rasa** —
   anda normal, só muda o visual (lama clara e tábuas boiando).
 - Rios e lagos de **água funda** ficam cercados de muro (só enfeite) ou
