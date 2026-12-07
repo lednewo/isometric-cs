@@ -66,16 +66,33 @@ const AgentModels = (() => {
     mesh.position.set(x, y, z);
     const [w, h, d] = size;
     const hull = new THREE.Mesh(geometry, outline());
-    const t = 2.4;
+    // ≈ 1 px na câmera da partida (VIEW_HEIGHT 15): mais fino que isso o
+    // contorno aparece e some conforme o boneco anda (cintila).
+    const t = 3.2;
     hull.scale.set(1 + t / w, 1 + t / h, 1 + t / d);
     mesh.add(hull);
     parent.add(mesh);
     return mesh;
   }
 
+  // Material do detalhe chapado: o mesmo, puxado para a frente no depth
+  // (polygonOffset). Decal encosta no plano da peça de baixo (topo, lateral)
+  // e, sem isso, os dois brigam no depth buffer e a cor pisca.
+  const decalMats = new Map();
+  function decalMaterial(material) {
+    if (!decalMats.has(material)) {
+      const m = material.clone();
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = -1;
+      m.polygonOffsetUnits = -4;
+      decalMats.set(material, m);
+    }
+    return decalMats.get(material);
+  }
+
   // Detalhe chapado sem contorno (visor, faixas, rosto).
   function decal(geometry, material, x, y, z, parent, rz = 0) {
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(geometry, decalMaterial(material));
     mesh.position.set(x, y, z);
     mesh.rotation.z = rz;
     parent.add(mesh);
@@ -169,7 +186,7 @@ const AgentModels = (() => {
     decal(box(25, 19, 1), C.skin, 0, 14, fz + 0.8, head);
     decal(box(26, 6, 1.2), C.hair, -2, 22, fz + 1.3, head, 0.14);
     decal(box(29, 6, 1.2), C.gear, 0, 17, fz + 1.6, head);
-    decal(box(24, 2.6, 1), C.teal, 0, 17, fz + 2.3, head);
+    decal(box(24, 3.4, 1), C.teal, 0, 17, fz + 2.3, head);
     decal(box(21, 8, 1.2), C.gear, 0, 8.5, fz + 1.4, head);
 
     let phase = 0;
@@ -270,8 +287,8 @@ const AgentModels = (() => {
     gunArm.rotation.x = -1.35;
     const orbArm = sleeve(1);
     decal(chamferBox(10.8, 4, 10.8), C.orange, 0, -4, 0, orbArm);
-    decal(box(1.5, 3, 1), C.white, 0, -4, 5.6, orbArm);
-    decal(box(3, 1.5, 1), C.white, 0, -4, 5.6, orbArm);
+    decal(box(2.2, 4.4, 1), C.white, 0, -4, 5.6, orbArm);
+    decal(box(4.4, 2.2, 1), C.white, 0, -4, 5.6, orbArm);
     solid(chamferBox(8.5, 7, 8.5), C.skin, 0, -24, 0.5, [8.5, 7, 8.5], orbArm);
     // Orbe de cura (habilidade): fica escondida; o jogo mostra quando a cura for usada.
     const orb = pivot(orbArm, 0, -26, 14);
@@ -305,8 +322,8 @@ const AgentModels = (() => {
     solid(box(6, 22, 6), C.hair, -14, 12, 9, [6, 22, 6], head);
     solid(box(6, 22, 6), C.hair, 14, 12, 9, [6, 22, 6], head);
     decal(box(22, 6, 1.2), C.hair, 3, 22.5, 13.4, head, -0.18);
-    solid(box(28, 3, 3), C.tiara, 0, 30.5, 6, [28, 3, 3], head);
-    decal(box(3, 3, 1), C.teal, 0, 30.5, 7.8, head);
+    solid(box(28, 3, 3), C.tiara, 0, 31.1, 6, [28, 3, 3], head);
+    decal(box(4, 4, 1), C.teal, 0, 31.1, 7.8, head);
     decal(box(4, 2.5, 1), C.eye, -6, 15, 13.3, head);
     decal(box(4, 2.5, 1), C.eye, 6, 15, 13.3, head);
     decal(box(5, 1.5, 1), toon(0xc4776a), 0, 7.5, 13.3, head);
@@ -398,13 +415,13 @@ const AgentModels = (() => {
     solid(box(9, 5, 10), C.skin, 0, -23, 1, [9, 5, 10], frostArm);
     [-3, -1, 1, 3].forEach((x, i) => {
       solid(box(1.8, 1.6, 7 + (i % 2) * 2), C.skin, x, -23, 8 + (i % 2), [1.8, 1.6, 8], frostArm);
-      decal(box(1.6, 1.4, 2), C.ice, x, -23, 12.6 + (i % 2) * 2, frostArm);
+      decal(box(2.4, 2.4, 2), C.ice, x, -23, 12.6 + (i % 2) * 2, frostArm);
     });
     frostArm.rotation.x = -1.25;
     // Cristais de gelo subindo da mão.
     const frost = pivot(frostArm, 0, -24, 10);
     const crystals = [0, 1, 2, 3, 4].map((i) => {
-      const c = new THREE.Mesh(new THREE.OctahedronGeometry(1.8, 0), C.iceGlow);
+      const c = new THREE.Mesh(new THREE.OctahedronGeometry(2.2, 0), C.iceGlow);
       c.userData.off = i / 5;
       frost.add(c);
       return c;
@@ -421,11 +438,11 @@ const AgentModels = (() => {
     const fz = 16;
     decal(box(24, 22, 1), C.dark, 0, 11, fz + 0.2, head);
     decal(box(19, 18, 1), C.skin, 0, 10, fz + 0.8, head);
-    decal(box(5, 2, 1), C.eye, -4.5, 13, fz + 1.4, head);
-    decal(box(5, 2, 1), C.eye, 4.5, 13, fz + 1.4, head);
+    decal(box(5, 3, 1), C.eye, -4.5, 13, fz + 1.4, head);
+    decal(box(5, 3, 1), C.eye, 4.5, 13, fz + 1.4, head);
     decal(box(6, 1.5, 1), C.inner, 0, 5, fz + 1.4, head);
-    decal(box(4, 16, 1.2), C.hair, -10, 9, fz + 1.2, head);
-    decal(box(4, 16, 1.2), C.hair, 10, 9, fz + 1.2, head);
+    decal(box(4, 16, 1.2), C.hair, -9.6, 9, fz + 1.2, head);
+    decal(box(4, 16, 1.2), C.hair, 9.6, 9, fz + 1.2, head);
     decal(box(26, 3, 3), C.ice, 0, 24, fz - 0.5, head);
     [[-9, 5], [-4.5, 8], [0, 12], [4.5, 8], [9, 5]].forEach(([x, h]) => {
       const sp = new THREE.Mesh(new THREE.ConeGeometry(1.8, h, 4), C.ice);
@@ -520,7 +537,7 @@ const AgentModels = (() => {
     robot.add(knee);
     solid(chamferBox(17, 9, 22, 0.15), C.dmetal, 0, -23.5, 2.5, [17, 9, 22], robot);
     [-5, 0, 5].forEach((x) => decal(box(3, 4, 3), C.metal, x, -26, 14.5, robot));
-    decal(box(8, 2, 1), C.teal, 0, -18, 7.6, robot);
+    decal(box(8, 3, 1), C.teal, 0, -18, 7.6, robot);
     const legs = [human, robot];
 
     // Tronco largo: metade colete (humana) e metade blindada (robô).
@@ -562,9 +579,9 @@ const AgentModels = (() => {
     decal(chamferBox(12.8, 2.5, 12.8), C.gear, 0, -27, 0, gunArm);
     solid(chamferBox(11, 9, 11), C.skin, 0, -32, 0.5, [11, 9, 11], gunArm);
     const stock = pivot(gunArm, 0, 0, 0);
-    solid(box(7, 22, 8), C.gear, 0, -42, 2, [7, 22, 8], stock);
+    solid(box(7, 22, 8), C.gear, 0, -42, 2.6, [7, 22, 8], stock);
     solid(box(8, 9, 10), C.dmetal, 0, -40, -4, [8, 9, 10], stock);
-    decal(box(7.4, 4, 1), C.orange, 0, -40, 6.2, stock);
+    decal(box(7.4, 4, 1), C.orange, 0, -40, 6.8, stock);
     gunArm.rotation.x = -1.35;
     const clawArm = pivot(torso, 28, 24, 0);
     clawArm.rotation.z = -0.12;
@@ -581,7 +598,9 @@ const AgentModels = (() => {
 
     // Cabeça: metade humana e metade robótica com olho teal.
     const head = pivot(torso, 0, 33, 0); head.userData.isHead = true;
-    solid(chamferBox(26, 10, 24), C.skin, 0, 4, 0, [26, 10, 24], head);
+    // Pescoço um pouco menor que a cabeça: com a mesma largura/fundura, as
+    // faces coincidem com as da cabeça e piscam (z-fighting).
+    solid(chamferBox(25, 10, 23), C.skin, 0, 4, 0, [25, 10, 23], head);
     solid(box(13, 26, 24), C.skin, -6.5, 17, 0, [13, 26, 24], head);
     solid(box(13, 26, 24), C.metal, 6.5, 17, 0, [13, 26, 24], head);
     solid(box(13.6, 5, 24.6), C.hair, -6.5, 28, 0, [13.6, 5, 24.6], head);
@@ -593,7 +612,7 @@ const AgentModels = (() => {
     decal(new THREE.CircleGeometry(3.8, 10), C.dark, 6.5, 18, 12.2, head);
     const eye = decal(new THREE.CircleGeometry(2.2, 10), C.teal, 6.5, 18, 12.4, head);
     [9, 7, 5].forEach((y) => decal(box(8, 1, 1), C.dark, 6.5, y, 12.3, head));
-    solid(box(3, 8, 9), C.dmetal, 14, 26, -2, [3, 8, 9], head);
+    solid(box(3, 8, 9), C.dmetal, 14, 25.4, -2, [3, 8, 9], head);
     // Vapor do ombro robótico.
     const steam = [0, 1].map((i) => {
       const p = new THREE.Mesh(new THREE.SphereGeometry(3.5, 8, 6), ghost(0xc9d2dc, 0.35));
@@ -706,8 +725,8 @@ const AgentModels = (() => {
     const torso = pivot(body, 0, hipY, 0);
     torso.rotation.x = 0.06;
     solid(chamferBox(31, 7, 21), C.shorts, 0, 2, 0, [31, 7, 21], torso);
-    decal(box(0.9, 5, 0.8), C.white, -1.6, 0, 10.9, torso, 0.15);
-    decal(box(0.9, 5, 0.8), C.white, 1.6, 0, 10.9, torso, -0.15);
+    decal(box(1.5, 5, 0.8), C.white, -1.8, 0, 10.9, torso, 0.15);
+    decal(box(1.5, 5, 0.8), C.white, 1.8, 0, 10.9, torso, -0.15);
     solid(chamferBox(28, 12, 19), C.skin, 0, 11, 0, [28, 12, 19], torso);
     solid(chamferBox(40, 15, 23, -0.08), C.skin, 0, 24, 0, [40, 15, 23], torso);
     // Desenho do músculo (linhas) no peito e no abdômen.
@@ -775,7 +794,7 @@ const AgentModels = (() => {
     }
     const gunArm = arm(-1);
     const freeArm = arm(1);
-    const armMark = decal(box(6, 1.2, 0.8), C.teal, 2, -3, 6.9, freeArm, 0.2);
+    const armMark = decal(box(6, 2.2, 0.8), C.teal, 2, -3, 6.9, freeArm, 0.2);
     gunArm.rotation.x = -1.35;
     const stock = pivot(gunArm, 0, 0, 0);
     solid(box(5, 20, 6), C.gear, 0, -42, 1, [5, 20, 6], stock);
@@ -788,12 +807,12 @@ const AgentModels = (() => {
     solid(chamferBox(23, 25, 22), C.skin, 0, 12.5, 0, [23, 25, 22], head);
     solid(chamferBox(24.5, 8, 23.5, 0.22), C.hair, 0, 26.5, -0.8, [24.5, 8, 23.5], head);
     solid(box(24, 15, 7), C.hair, 0, 18, -8.5, [24, 15, 7], head);
-    solid(box(23.5, 9, 9), C.hair, 0, 5, 6.5, [23.5, 9, 9], head);
+    solid(box(23.5, 9, 9.8), C.hair, 0, 5, 6.5, [23.5, 9, 9.8], head);
     solid(box(10, 5, 5), C.hair, 0, 1.5, 9.5, [10, 5, 5], head);
     decal(box(22, 3, 1), C.hair, 0, 23.2, 11.1, head);
     decal(box(6.5, 1.6, 1), C.hair, -5.5, 18.6, 11.2, head, -0.12);
     decal(box(6.5, 1.6, 1), C.hair, 5.5, 18.6, 11.2, head, 0.12);
-    const eyes = [-5.2, 5.2].map((x) => decal(box(5, 1.8, 1), C.teal, x, 15.8, 11.3, head));
+    const eyes = [-5.2, 5.2].map((x) => decal(box(5, 2.8, 1), C.teal, x, 15.8, 11.3, head));
     decal(box(2, 5, 1), C.skinD, 0, 12.5, 11.2, head);
     [-1, 1].forEach((side) => solid(chamferBox(3, 6, 5), C.skin, side * 12, 13, -1, [3, 6, 5], head));
 
@@ -1323,7 +1342,7 @@ const AgentModels = (() => {
     mesh.position.set(x, y, z);
     const [w, h, d] = size;
     const hull = new THREE.Mesh(geometry, outline());
-    const t = 1.5;
+    const t = 2;
     hull.scale.set(1 + t / w, 1 + t / h, 1 + t / d);
     mesh.add(hull);
     parent.add(mesh);
@@ -1347,7 +1366,8 @@ const AgentModels = (() => {
     return gpart(geo, mat, 0, -f, u, [w, r * 2, r * 2], g);
   }
   function grip(g, f = 0, mat = GUN.poly()) {
-    const m = seg(g, mat, f - 3, f + 2.5, -9, -0.5, 4.4);
+    // 4,2 e não 4,4: com a largura do guarda-mato, as laterais brigam no depth.
+    const m = seg(g, mat, f - 3, f + 2.5, -9, -0.5, 4.2);
     m.rotation.x = -0.18;
     return m;
   }
