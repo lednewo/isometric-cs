@@ -73,13 +73,19 @@ function buildMapRows() {
 }
 
 // Campo de força da fase de compra: fecha as saídas do lado da defesa para o
-// meio. Na fase de compra a defesa já anda até os sites; o ataque espera no
-// spawn. Segmentos horizontais: tiles x1..x2 da linha y.
+// meio e as saídas do spawn do ataque. Na fase de compra os dois times já
+// andam, cada um do seu lado. Segmentos horizontais {x1, x2, y} (tiles x1..x2
+// da linha y) ou verticais {x, y1, y2}; `at` é a coordenada onde o campo
+// aparece (a borda do lado de quem fica preso; sem `at`, a própria y ou x).
 const DEFENSE_BARRIER = Object.freeze([
   { x1: 4, x2: 6, y: 12 },
   { x1: 14, x2: 15, y: 12 },
   { x1: 18, x2: 19, y: 11 },
   { x1: 38, x2: 40, y: 12 },
+  // Saídas da garagem (ataque): corredor norte, beco oeste e galpão leste.
+  { x1: 22, x2: 25, y: 24, at: 25 },
+  { x: 19, y1: 27, y2: 28, at: 20 },
+  { x: 28, y1: 27, y2: 28, at: 28 },
 ]);
 
 /**
@@ -192,6 +198,8 @@ const MAPS = Object.freeze({
     barrier: Object.freeze([
       { x1: 6, x2: 8, y: 13 }, { x1: 13, x2: 14, y: 13 },
       { x1: 39, x2: 41, y: 13 }, { x1: 33, x2: 34, y: 13 },
+      // Saídas da garagem (ataque): margem oeste e galpão leste.
+      { x: 18, y1: 27, y2: 28, at: 19 }, { x: 29, y1: 27, y2: 28, at: 29 },
     ]),
     watch: { attack: { x: 24, y: 4 }, defense: { x: 24, y: 28 } },
     arrows: [
@@ -212,6 +220,9 @@ const MAPS = Object.freeze({
       { x1: 5, x2: 7, y: 16 }, { x1: 10, x2: 13, y: 16 },
       { x1: 40, x2: 42, y: 16 }, { x1: 34, x2: 37, y: 16 },
       { x1: 23, x2: 24, y: 14 },
+      // Saídas da garagem (ataque): corredor norte e as duas laterais.
+      { x1: 22, x2: 25, y: 25, at: 26 },
+      { x: 18, y1: 27, y2: 28, at: 19 }, { x: 29, y1: 27, y2: 28, at: 29 },
     ]),
     watch: { attack: { x: 24, y: 6 }, defense: { x: 24, y: 27 } },
     arrows: [

@@ -6,20 +6,32 @@
  * { move: {x, y} (mundo, |v| ≤ 1), aim: ângulo|null, fire, action, reload }.
  */
 function stepRound(world, round, dt, input, rng) {
-  if (round.phase === 'ended') return;
   input = input || {};
   const player = round.agents.find((a) => a.isPlayer);
+  if (round.phase === 'ended') {
+    // Fim do round (bomba explodiu, desarme, eliminação ou tempo): ainda dá
+    // para andar e pegar arma do chão por `postRoundTime` (5 s) até o próximo
+    // round começar. Ninguém atira nem usa habilidade.
+    world.barrierOn = false;
+    if (player && player.alive) {
+      applyPlayer(world, round, player, {
+        move: input.move, aim: input.aim, walk: input.walk, pickup: input.pickup,
+        swap: input.swap, knife: input.knife, reload: input.reload,
+      }, dt, rng);
+    }
+    return;
+  }
   if (round.phase === 'freeze') {
     if (player && player.alive && typeof input.aim === 'number' && Number.isFinite(input.aim)) player.angle = input.aim;
-    // Fase de compra: a defesa já se posiciona (presa atrás do campo de
-    // força); o ataque espera parado no spawn. Ninguém atira.
+    // Fase de compra: os dois times já andam, cada um preso atrás do seu
+    // campo de força (a defesa nas saídas para o meio, o ataque na saída do
+    // spawn). Ninguém atira.
     world.barrierOn = true;
     for (const a of round.agents) {
-      if (!a.alive || a.team !== 'defense') continue;
+      if (!a.alive) continue;
       if (a.isPlayer) applyPlayer(world, round, a, { move: input.move, aim: input.aim, walk: input.walk }, dt, rng);
       else updateBot(world, round, a, dt, rng);
     }
-    separateAgents(world, round);
     for (const a of round.agents) {
       if (!a.barrierHit) continue;
       const t = round.freeze;
@@ -77,7 +89,8 @@ function stepRound(world, round, dt, input, rng) {
     }
   }
   botsHear(world, round, soundFrom);
-  separateAgents(world, round);
+  // Sem colisão entre agentes (como no Valorant ninguém empurra ninguém):
+  // um passa pelo outro, então ninguém fica preso no começo do round.
   usePortals(world, round);
   updateAbilities(world, round, dt, rng);
   if (round.mode === 'training') updateDummies(round);

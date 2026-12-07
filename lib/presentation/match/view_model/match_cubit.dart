@@ -11,14 +11,15 @@ import 'package:isometric_cs/presentation/match/view_model/match_state.dart';
 /// Não conhece a WebView. A View envia comandos à cena quando `roundId` ou
 /// `phase` mudam e repassa para cá os eventos da cena.
 class MatchCubit extends Cubit<MatchState> {
-  MatchCubit({this.roundOverDelay = const Duration(seconds: 4)})
+  MatchCubit({this.roundOverDelay = const Duration(seconds: 5)})
     : super(
         const MatchState(
           progress: MatchProgress(startingSide: TeamSide.attack),
         ),
       );
 
-  /// Tempo do banner de fim de round antes do próximo começar.
+  /// Tempo do banner de fim de round antes do próximo começar (5 s: igual ao
+  /// `postRoundTime` da cena, em que ainda dá para andar e pegar arma do chão).
   final Duration roundOverDelay;
 
   Timer? _nextRoundTimer;

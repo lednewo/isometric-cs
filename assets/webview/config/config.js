@@ -19,6 +19,9 @@ const CONFIG = Object.freeze({
   freezeTime: 15,
   firstFreezeTime: 20,
   roundTime: 100,
+  // Depois que o round acaba: tempo para andar e pegar arma do chão antes do
+  // próximo (o Flutter espera o mesmo tanto: MatchCubit.roundOverDelay).
+  postRoundTime: 5,
   bombTime: 30,
   // Bipe da bomba plantada: intervalo entre bipes (s) com o timer cheio e
   // no fim. Encurta com o tempo que falta (curva `bombBeepCurve`).
@@ -26,10 +29,10 @@ const CONFIG = Object.freeze({
   bombBeepFast: 0.1,
   bombBeepCurve: 1.5,
   plantTime: 5,
-  defuseTime: 6,
+  defuseTime: 5,
   // Desarme em dois níveis (como no Valorant): passou da metade, parar não
-  // perde o meio feito — recomeça de 3 s.
-  defuseHalf: 3,
+  // perde o meio feito — recomeça de 2,5 s.
+  defuseHalf: 2.5,
   // Raio da explosão: 10% maior que os 7,5 m do efeito antigo. Mata qualquer
   // agente dentro dele, das duas equipes, mesmo atrás de parede.
   bombRadius: 8.25,

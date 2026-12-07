@@ -46,6 +46,12 @@ function chooseBotGoal(world, round, a, rng) {
   // Tática do time (stage/execute, lurk, rotação, cura; `tactics.js`).
   const tactic = tacticalGoal(world, round, a);
   if (tactic && b.urgent) return tactic;
+  // Quem leva a bomba vai plantar: não para para buscar arma nem procurar
+  // inimigo; espera o time no ponto de reunião só enquanto sobra tempo.
+  if (a.team === 'attack' && a.hasBomb && bomb.state === 'carried') {
+    if (tactic && round.time > TACTICS.plantRush) return tactic;
+    return { x: b.siteGoal.x + 0.5, y: b.siteGoal.y + 0.5 };
+  }
   const drop = mustDefuse ? null : botDropGoal(round, a);
   b.dropGoal = drop ? drop.id : null;
   if (drop) return { x: drop.x, y: drop.y };
@@ -150,6 +156,19 @@ function updateBot(world, round, a, dt, rng) {
   const target = b.targetId != null && round.phase === 'live' ? round.agents[b.targetId] : null;
   a.wantsAction = false;
   botArm(a);
+  // Bomba: já começou a plantar → termina (5 s) mesmo vendo inimigo; parar
+  // zeraria o progresso e o ataque não plantava nunca.
+  if (round.phase === 'live' && a.hasBomb && round.bomb.plantProgress > 0 && actionFor(world, round, a) === 'plant') {
+    a.wantsAction = true;
+    a.moving = false;
+    return;
+  }
+  // Bomba plantada perto de explodir: sem tempo de desarmar, corre para fora
+  // do raio (não para para atirar).
+  if (round.phase === 'live' && bombFlee(round, a)) {
+    followPath(world, round, a, dt);
+    return;
+  }
   // Ursa Menor inimiga: começou a atirar, atira até ela morrer (segue com a
   // mira mesmo quando ela sai do campo de visão). Colada (até 6 m), vem antes
   // do inimigo à vista — é ela que está arranhando.
@@ -325,24 +344,3 @@ function botObjectTarget(world, round, a) {
   return best;
 }
 
-function separateAgents(world, round) {
-  const min = CONFIG.agentRadius * 2;
-  const list = round.agents;
-  for (let i = 0; i < list.length; i++) {
-    const p = list[i];
-    if (!p.alive) continue;
-    for (let j = i + 1; j < list.length; j++) {
-      const q = list[j];
-      if (!q.alive) continue;
-      const dx = q.x - p.x;
-      const dy = q.y - p.y;
-      const d = Math.hypot(dx, dy);
-      if (d >= min) continue;
-      const nx = d > 1e-4 ? dx / d : 1;
-      const ny = d > 1e-4 ? dy / d : 0;
-      const push = (min - d) / 2;
-      if (!p.wantsAction) moveAgent(world, p, -nx * push, -ny * push);
-      if (!q.wantsAction) moveAgent(world, q, nx * push, ny * push);
-    }
-  }
-}

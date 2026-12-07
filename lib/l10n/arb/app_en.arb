@@ -281,7 +281,7 @@
     "@menuRuleAttack": {
         "description": "Isometric CS game text"
     },
-    "menuRuleDefense": "Defenders must stop the plant or defuse the bomb (6 seconds; past the halfway mark, stopping keeps the first 3 s).",
+    "menuRuleDefense": "Defenders must stop the plant or defuse the bomb (5 seconds; past the halfway mark, stopping keeps the first 2.5 s).",
     "@menuRuleDefense": {
         "description": "Isometric CS game text"
     },

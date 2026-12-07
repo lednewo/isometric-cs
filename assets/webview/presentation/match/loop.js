@@ -47,7 +47,7 @@ function scheduleStandaloneRound() {
   clearTimeout(standaloneTimer);
   standaloneTimer = setTimeout(() => {
     startRound({ roundId: round.id + 1, playerSide: round.playerSide === 'attack' ? 'defense' : 'attack' });
-  }, 3500);
+  }, CONFIG.postRoundTime * 1000);
 }
 
 /**

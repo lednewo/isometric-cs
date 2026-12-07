@@ -10,7 +10,7 @@ runScripts(sandbox, simulationScripts());
 vm.runInContext(
   'this.g = { CONFIG, VEX, FERROLHO, KITS, ABILITY_NAMES, createWorld, buildMapRows, createRound, stepRound, useAbility,' +
     ' recastAbility, droneOf, visibleToTeam, applyDamage, damageDevice, traceShot, tryFire, speedMul, applyPlayer,' +
-    ' isSolidTile, canUseAbility };',
+    ' isSolidTile, canUseAbility, collides, raycastWall };',
   sandbox,
 );
 const g = sandbox.g;
@@ -249,4 +249,27 @@ test('bots atiram na Ursa Menor inimiga até ela morrer: colada vem antes do ini
     alive += 0.05;
   }
   assert.equal(round.devices.includes(bear), false, 'a ursa morreu a tiro antes dos 10 s (durou ' + alive.toFixed(1) + ' s)');
+});
+
+test('Ursa Menor colada na parede: nasce no chão livre, empurra o Vex e não fica presa', () => {
+  const { round, me, foe } = vexRound();
+  // Vex encostado numa parede, olhando para ela.
+  let found = false;
+  for (let y = 3; y < 29 && !found; y++) {
+    for (let x = 3; x < 45 && !found; x++) {
+      if (g.isSolidTile(world, x, y) || !g.isSolidTile(world, x + 1, y)) continue;
+      me.x = x + 0.68; me.y = y + 0.5; me.angle = 0;
+      if (!g.collides(world, me.x, me.y, g.CONFIG.agentRadius)) found = true;
+    }
+  }
+  assert.ok(found);
+  assert.equal(g.useAbility(world, round, me, 'c', seeded(1)), true);
+  const bear = round.devices.find((d) => d.kind === 'bear');
+  assert.equal(g.collides(world, bear.x, bear.y, 0.45), false, 'nasce fora da parede');
+  assert.ok(Math.hypot(me.x - bear.x, me.y - bear.y) >= 0.45 + g.CONFIG.agentRadius - 0.05, 'empurrou o Vex');
+  foe.x = me.x - 6; foe.y = me.y;
+  if (g.isSolidTile(world, Math.floor(foe.x), Math.floor(foe.y))) { foe.x = me.x; foe.y = me.y + 4; }
+  const b0 = { x: bear.x, y: bear.y };
+  step(round, 1);
+  assert.ok(Math.hypot(bear.x - b0.x, bear.y - b0.y) > 0.5, 'andou atrás do inimigo');
 });

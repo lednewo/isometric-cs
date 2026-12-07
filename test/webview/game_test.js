@@ -20,7 +20,7 @@ vm.runInContext(
     ' DEFENSE_BARRIER, chooseBotGoal, DEFENSE_HOLDS: DEFENSE_HOLDS,' +
     ' economyFor, resetEconomy,' +
     ' stormReach, KITS, useAbility, updateAbilities, tryFire, speedMul, damageDevice, recastAbility, inEnemyStorm, diveSpot, canSeeAgent, revealedTo, ABILITY_NAMES, chargesOf,' +
-    ' buildTrainingRows, createTrainingRound, MAPS, MAP_IDS, SITE_TILES, usePortals, bombBeepInterval };',
+    ' buildTrainingRows, createTrainingRound, MAPS, MAP_IDS, SITE_TILES, usePortals, bombBeepInterval, bombFlee, fleePoint };',
   sandbox,
 );
 const g = sandbox.g;
@@ -318,10 +318,10 @@ function defuseSetup() {
   return { round, p };
 }
 
-test('desarme: segurar 6 s vence pela defesa', () => {
+test('desarme: segurar 5 s vence pela defesa', () => {
   const { round } = defuseSetup();
-  for (let t = 0; t < 4; t += 0.05) g.stepRound(world, round, 0.05, { action: true }, seeded(1));
-  assert.equal(round.phase, 'live', 'com 4 s ainda não');
+  for (let t = 0; t < 3.5; t += 0.05) g.stepRound(world, round, 0.05, { action: true }, seeded(1));
+  assert.equal(round.phase, 'live', 'com 3,5 s ainda não');
   for (let t = 0; t < 2.2 && round.phase !== 'ended'; t += 0.05) {
     g.stepRound(world, round, 0.05, { action: true }, seeded(1));
   }
@@ -329,17 +329,17 @@ test('desarme: segurar 6 s vence pela defesa', () => {
   assert.equal(round.reason, 'defuse');
 });
 
-test('desarme em dois níveis: antes da metade zera; depois da metade volta de 3 s', () => {
+test('desarme em dois níveis: antes da metade zera; depois da metade volta de 2,5 s', () => {
   const { round } = defuseSetup();
   g.stepRound(world, round, 2, { action: true }, seeded(1));
   g.stepRound(world, round, 0.05, { action: false }, seeded(1));
   assert.equal(round.bomb.defuseProgress, 0, 'antes da metade: zera');
   g.stepRound(world, round, 3.5, { action: true }, seeded(1));
-  assert.ok(round.bomb.defuseProgress >= 3);
+  assert.ok(round.bomb.defuseProgress >= 2.5);
   g.stepRound(world, round, 0.05, { action: false }, seeded(1));
-  assert.equal(round.bomb.defuseProgress, 3, 'passou da metade: guarda 3 s');
+  assert.equal(round.bomb.defuseProgress, 2.5, 'passou da metade: guarda 2,5 s');
   g.stepRound(world, round, 0.05, { action: true }, seeded(1));
-  assert.ok(round.bomb.defuseProgress > 3 && round.bomb.defuseProgress < 3.1, 'volta de onde parou (metade)');
+  assert.ok(round.bomb.defuseProgress > 2.5 && round.bomb.defuseProgress < 2.6, 'volta de onde parou (metade)');
 });
 
 test('desarme concluído no mesmo tick da explosão: defesa vence', () => {
@@ -1865,4 +1865,79 @@ test('Leviathan: 250 de dano e o tiro atravessa quem está enfileirado', () => {
   assert.equal(g.tryFire(world, round, me, () => 0.5, 0), true);
   assert.equal(foes[0].alive, false, 'o primeiro morre (até com colete)');
   assert.equal(foes[1].alive, false, 'o de trás também');
+});
+
+test('fim do round: ainda dá para andar e pegar arma do chão (sem atirar)', () => {
+  const round = liveRound('attack');
+  const me = player(round);
+  for (const x of round.agents) if (x.bot) x.bot.think = 1e9;
+  kill(round, 'defense');
+  g.stepRound(world, round, 0.01, {}, seeded(1));
+  assert.equal(round.phase, 'ended');
+  assert.equal(g.CONFIG.postRoundTime, 5);
+  const x0 = me.x;
+  const y0 = me.y;
+  for (let i = 0; i < 10; i++) g.stepRound(world, round, 0.05, { move: { x: 1, y: 0 } }, seeded(1));
+  for (let i = 0; i < 10; i++) g.stepRound(world, round, 0.05, { move: { x: -1, y: 0 } }, seeded(1));
+  for (let i = 0; i < 10; i++) g.stepRound(world, round, 0.05, { move: { x: 0, y: 1 } }, seeded(1));
+  assert.ok(Math.hypot(me.x - x0, me.y - y0) > 0.3, 'andou depois do fim');
+  g.placeDrop(round, { weapon: 'warden', ammo: 30, reserve: 60 }, me.x, me.y, 99);
+  g.stepRound(world, round, 0.01, { pickup: true }, seeded(1));
+  assert.equal(me.weapon, 'warden', 'pegou a arma do chão');
+  const ammo = me.ammo;
+  me.cooldown = 0;
+  g.stepRound(world, round, 0.05, { fire: true, aim: 0 }, seeded(1));
+  assert.equal(me.ammo, ammo, 'não atira depois do fim');
+});
+
+test('bomba quase explodindo: ataque corre com 6 s, defesa com 5 s (a não ser que o desarme ainda dê tempo)', () => {
+  const { round, p } = defuseSetup();
+  const atk = round.agents.find((a) => a.team === 'attack');
+  atk.alive = true; atk.hp = 100;
+  const def = round.agents.find((a) => a.team === 'defense' && a.bot);
+  round.bomb.timer = 6.5;
+  assert.equal(g.bombFlee(round, atk), false);
+  round.bomb.timer = 6;
+  assert.equal(g.bombFlee(round, atk), true, 'ataque: 6 s');
+  assert.equal(g.bombFlee(round, def), false, 'defesa ainda dá para desarmar');
+  round.bomb.timer = 5;
+  assert.equal(g.bombFlee(round, def), true, 'defesa: 5 s');
+  // Quem já está desarmando com 2 s feitos fica até faltar menos de 3 s.
+  round.bomb.defuserId = def.id; round.bomb.defuseProgress = 2;
+  round.bomb.timer = 3.5;
+  assert.equal(g.bombFlee(round, def), false);
+  round.bomb.timer = 3;
+  assert.equal(g.bombFlee(round, def), true);
+  // O ponto de fuga fica fora do raio, em chão livre.
+  const f = g.fleePoint(world, round, def);
+  assert.ok(Math.hypot(f.x - round.bomb.x, f.y - round.bomb.y) > g.CONFIG.bombRadius);
+  assert.equal(g.isSolidTile(world, Math.floor(f.x), Math.floor(f.y)), false);
+  // O bot corre de verdade (para longe da bomba).
+  round.bomb.defuserId = null; round.bomb.defuseProgress = 0; round.bomb.timer = 4.5;
+  def.x = round.bomb.x + 1; def.y = round.bomb.y; def.bot.think = 0;
+  p.alive = false;
+  const d0 = Math.hypot(def.x - round.bomb.x, def.y - round.bomb.y);
+  for (let i = 0; i < 30; i++) g.stepRound(world, round, 0.05, {}, seeded(1));
+  assert.ok(Math.hypot(def.x - round.bomb.x, def.y - round.bomb.y) > d0 + 2, 'defesa correu para longe');
+});
+
+test('quem leva a bomba termina de plantar mesmo vendo inimigo', () => {
+  const round = liveRound('defense');
+  const carrier = round.agents.find((a) => a.hasBomb);
+  teleport(carrier, world.sites.B[3]);
+  const foe = player(round);
+  foe.x = carrier.x + 3; foe.y = carrier.y;
+  for (const a of round.agents) if (a.bot && a !== carrier) a.bot.think = 1e9;
+  round.bomb.plantProgress = 0.5;
+  for (let i = 0; i < 100 && round.bomb.state !== 'planted'; i++) g.stepRound(world, round, 0.05, {}, seeded(1));
+  assert.equal(round.bomb.state, 'planted');
+});
+
+test('sem colisão entre agentes: dois no mesmo lugar não se empurram', () => {
+  const round = liveRound('attack');
+  for (const a of round.agents) if (a.bot) { a.bot.think = 1e9; a.bot.path = null; }
+  const [a, b] = round.agents.filter((x) => x.team === 'attack' && x.bot);
+  b.x = a.x; b.y = a.y;
+  g.stepRound(world, round, 0.05, {}, seeded(1));
+  assert.equal(Math.hypot(a.x - b.x, a.y - b.y), 0);
 });

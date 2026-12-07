@@ -24,7 +24,9 @@ function createWorld(rows, map = MAPS.porto) {
   for (let i = 0; i + 1 < portalTiles.length; i += 2) portals.push([portalTiles[i], portalTiles[i + 1]]);
   const barrier = new Uint8Array(width * height);
   for (const seg of map.barrier) {
-    for (let x = seg.x1; x <= seg.x2; x++) barrier[seg.y * width + x] = 1;
+    // Horizontal {x1, x2, y} ou vertical {x, y1, y2}.
+    if (seg.y1 != null) for (let y = seg.y1; y <= seg.y2; y++) barrier[y * width + seg.x] = 1;
+    else for (let x = seg.x1; x <= seg.x2; x++) barrier[seg.y * width + x] = 1;
   }
   // barrierOn: o campo de força bloqueia o movimento (só na fase de compra).
   return {

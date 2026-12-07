@@ -20,6 +20,7 @@
 const TACTICS = Object.freeze({
   stageBack: 9, // m antes do site (pelo caminho) onde o ataque se junta
   executeAt: 28, // s de round: o ataque entra mesmo sem todos juntos
+  plantRush: 40, // faltando isto (s) no round, quem leva a bomba vai direto plantar
   gatherR: 4.5, // raio para contar quem já chegou no stage
   siteR: 9, // m do centro do site: morte ou inimigo ali chama rotação
   callMemory: 25, // s que o chamado de rotação vale
@@ -169,6 +170,12 @@ function tacticalGoal(world, round, a) {
     const d = Math.hypot(a.x - sink.x, a.y - sink.y) || 1;
     return { x: sink.x + ((a.x - sink.x) / d) * (sink.r + 1.5), y: sink.y + ((a.y - sink.y) / d) * (sink.r + 1.5) };
   }
+  // Bomba quase explodindo e sem tempo de desarmar: todo mundo corre para
+  // fora do raio (o ataque 1 s antes da defesa, que ainda tenta o desarme).
+  if (bombFlee(round, a)) {
+    b.urgent = true;
+    return fleePoint(world, round, a);
+  }
   // Suporte: cura primeiro (fora de briga).
   const ally = healTarget(round, a);
   if (ally && b.targetId == null) return { x: ally.x, y: ally.y };
@@ -211,6 +218,44 @@ function tacticalGoal(world, round, a) {
     return h ? { x: h.x + 0.5, y: h.y + 0.5 } : siteCenter(world, call.site);
   }
   return null;
+}
+
+/**
+ * Correr da bomba? Desarmar leva `defuseTime` (5 s). O ataque corre quando
+ * faltam defuseTime + 1 s (6 s): ninguém mais tem tempo de começar um
+ * desarme. A defesa corre quando o tempo que falta não dá para terminar o
+ * desarme (5 s para quem ainda não começou; quem já está desarmando usa o
+ * que falta do próprio desarme).
+ */
+function bombFlee(round, a) {
+  const bomb = round.bomb;
+  if (!a.alive || bomb.state !== 'planted') return false;
+  const left = bomb.timer;
+  if (a.team === 'attack') return left <= CONFIG.defuseTime + 1;
+  const done = bomb.defuserId === a.id ? bomb.defuseProgress || 0 : bomb.defuseSaved || 0;
+  return left <= CONFIG.defuseTime - done;
+}
+
+/** Ponto livre fora do raio da explosão, o mais perto possível de quem foge. */
+function fleePoint(world, round, a) {
+  const bomb = round.bomb;
+  const R = CONFIG.bombRadius + 1.5;
+  let best = null;
+  let bestD = Infinity;
+  for (let k = 0; k < 24; k++) {
+    const ang = (k / 24) * Math.PI * 2;
+    for (const extra of [0, 1.5, 3]) {
+      const x = bomb.x + Math.cos(ang) * (R + extra);
+      const y = bomb.y + Math.sin(ang) * (R + extra);
+      if (isSolidTile(world, Math.floor(x), Math.floor(y))) continue;
+      const d = Math.hypot(x - a.x, y - a.y);
+      if (d < bestD) { bestD = d; best = { x, y }; }
+      break;
+    }
+  }
+  if (best) return best;
+  const d = Math.hypot(a.x - bomb.x, a.y - bomb.y) || 1;
+  return { x: bomb.x + ((a.x - bomb.x) / d) * R, y: bomb.y + ((a.y - bomb.y) / d) * R };
 }
 
 /** Retake: o site está limpo para desarmar? (ou não dá mais para esperar) */

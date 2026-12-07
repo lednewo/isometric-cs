@@ -136,7 +136,7 @@
     "menuSubtitle": "Tiro tático 5x5 em visão isométrica",
     "menuRulesTitle": "Como funciona",
     "menuRuleAttack": "O ataque precisa plantar a bomba no site A ou B e protegê-la até detonar.",
-    "menuRuleDefense": "A defesa precisa impedir o plant ou desarmar a bomba (6 segundos; passando da metade, se parar, volta dos 3 s).",
+    "menuRuleDefense": "A defesa precisa impedir o plant ou desarmar a bomba (5 segundos; passando da metade, se parar, volta dos 2,5 s).",
     "menuRuleElimination": "O round também acaba quando uma equipe inteira é eliminada.",
     "menuRuleScore": "7 rounds no ataque e depois 7 na defesa. Vence quem chegar a 8. No 7x7 vai para o DESEMPATE: as equipes alternam ataque e defesa a cada round, e vence quem ganhar 2 rounds seguidos. Cada round do desempate começa com 5000 créditos, sem nada comprado, e todo mundo a 2 abates da ultimate.",
     "menuControls": "Dedo esquerdo: andar · Dedo direito: mirar e atirar · Botões Q, E, C e X: habilidades · Segure o botão amarelo para plantar ou desarmar.",

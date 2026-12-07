@@ -692,9 +692,19 @@ const ABILITY_FX = {
     return true;
   },
   // Ursa Menor: joga a bola no chão e sai o holograma do urso robô, que
-  // caça o inimigo mais perto e ataca com as garras (25/s). 800 de vida; 10 s em campo.
+  // caça o inimigo mais perto e ataca com as garras (25/s). 340 de vida; 10 s em campo.
   bear(world, round, a) {
-    const p = aimPoint(world, a, 1.6);
+    // Perto da parede: a ursa nasce no chão livre mais perto (nunca dentro
+    // da parede) e, se cair em cima do Vex, empurra ele para trás.
+    const p = freeSpot(world, aimPoint(world, a, 1.6), BEAR_BODY, a, BEAR_BODY + CONFIG.agentRadius);
+    const away = Math.hypot(a.x - p.x, a.y - p.y);
+    const gap = BEAR_BODY + CONFIG.agentRadius;
+    if (away < gap) {
+      // Para trás, na direção oposta à mira (ou para longe da ursa).
+      const ux = away > 1e-3 ? (a.x - p.x) / away : -Math.cos(a.angle);
+      const uy = away > 1e-3 ? (a.y - p.y) / away : -Math.sin(a.angle);
+      moveAgent(world, a, ux * (gap - away), uy * (gap - away));
+    }
     round.devices.push({
       id: round.nextObjId++, kind: 'bear', team: a.team, ownerId: a.id, x: p.x, y: p.y, angle: a.angle,
       hp: VEX.bearHp, born: round.elapsed, until: round.elapsed + VEX.bearTime, path: null, pathIdx: 0, repath: 0, targetId: null,
@@ -790,8 +800,49 @@ function endBigBear(round, a) {
 }
 
 /** Ursa Menor: caça o inimigo vivo mais perto e arranha quem estiver colado. */
+// Corpo da ursa para colidir com parede (o raio de acerto é VEX.bearR).
+const BEAR_BODY = 0.45;
+
+/**
+ * Ponto livre (sem parede num raio r) mais perto de `p`: primeiro voltando
+ * na direção de `from` (quem lançou), depois em anéis em volta. Com `gap`,
+ * evita ficar a menos disso de `from` (para não nascer em cima do Vex); se
+ * não achar assim, aceita o mais perto livre.
+ */
+function freeSpot(world, p, r, from, gap) {
+  const ok = (x, y, strict) => !collides(world, x, y, r)
+    && (!strict || !from || !gap || Math.hypot(x - from.x, y - from.y) >= gap);
+  for (const strict of [true, false]) {
+    if (ok(p.x, p.y, strict)) return { x: p.x, y: p.y };
+    if (from) {
+      const d = Math.hypot(from.x - p.x, from.y - p.y);
+      for (let t = 0.1; t <= d; t += 0.1) {
+        const x = p.x + ((from.x - p.x) / d) * t;
+        const y = p.y + ((from.y - p.y) / d) * t;
+        if (ok(x, y, strict)) return { x, y };
+      }
+    }
+    for (let rr = 0.2; rr <= 3; rr += 0.2) {
+      for (let k = 0; k < 16; k++) {
+        const x = p.x + Math.cos((k / 16) * Math.PI * 2) * rr;
+        const y = p.y + Math.sin((k / 16) * Math.PI * 2) * rr;
+        if (ok(x, y, strict)) return { x, y };
+      }
+    }
+  }
+  return { x: p.x, y: p.y };
+}
+
 function updateBear(world, round, dv, dt) {
   const now = round.elapsed;
+  // Ficou dentro da parede (nasceu colado, Calafetar subiu em cima): sai para
+  // o chão livre mais perto.
+  if (collides(world, dv.x, dv.y, BEAR_BODY)) {
+    const f = freeSpot(world, dv, BEAR_BODY, round.agents[dv.ownerId]);
+    dv.x = f.x;
+    dv.y = f.y;
+    dv.path = null;
+  }
   let target = null;
   let bestD = Infinity;
   for (const e of round.agents) {
@@ -826,9 +877,9 @@ function updateBear(world, round, dv, dt) {
   const step = Math.min(d, CONFIG.playerSpeed * VEX.bearSpeed * dt);
   const nx = dv.x + ((wp.x - dv.x) / d) * step;
   const ny = dv.y + ((wp.y - dv.y) / d) * step;
-  if (!collides(world, nx, ny, 0.3)) { dv.x = nx; dv.y = ny; dv.moving = true; }
-  else if (!collides(world, nx, dv.y, 0.3)) { dv.x = nx; dv.moving = true; }
-  else if (!collides(world, dv.x, ny, 0.3)) { dv.y = ny; dv.moving = true; }
+  if (!collides(world, nx, ny, BEAR_BODY)) { dv.x = nx; dv.y = ny; dv.moving = true; }
+  else if (!collides(world, nx, dv.y, BEAR_BODY)) { dv.x = nx; dv.moving = true; }
+  else if (!collides(world, dv.x, ny, BEAR_BODY)) { dv.y = ny; dv.moving = true; }
   else dv.repath = 0;
   dv.angle = Math.atan2(wp.y - dv.y, wp.x - dv.x);
 }

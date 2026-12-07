@@ -33,11 +33,17 @@ function createBarrier() {
   const hex = hexTexture();
   const H = 1.7;
   for (const seg of world.map.barrier) {
-    const w = seg.x2 - seg.x1 + 1;
-    const cx = (seg.x1 + seg.x2 + 1) / 2;
+    // Vertical {x, y1, y2}: o mesmo campo girado 90°.
+    const vertical = seg.y1 != null;
+    const w = vertical ? seg.y2 - seg.y1 + 1 : seg.x2 - seg.x1 + 1;
+    const cx = vertical ? (seg.at != null ? seg.at : seg.x) : (seg.x1 + seg.x2 + 1) / 2;
+    const cz = vertical ? (seg.y1 + seg.y2 + 1) / 2 : (seg.at != null ? seg.at : seg.y);
+    const part = new THREE.Group();
+    part.position.set(cx, 0, cz);
+    if (vertical) part.rotation.y = Math.PI / 2;
     const fieldMat = new THREE.MeshBasicMaterial({ color: 0x2f8fff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
     const field = new THREE.Mesh(new THREE.PlaneGeometry(w, H), fieldMat);
-    field.position.set(cx, H / 2, seg.y);
+    field.position.set(0, H / 2, 0);
     const map = hex.clone();
     map.needsUpdate = true;
     map.repeat.set(w * 1.6, H * 1.6);
@@ -46,14 +52,15 @@ function createBarrier() {
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const grid = new THREE.Mesh(new THREE.PlaneGeometry(w, H), gridMat);
-    grid.position.set(cx, H / 2, seg.y + 0.01);
+    grid.position.set(0, H / 2, 0.01);
     // Bordas acesas embaixo e em cima.
     const edgeMat = new THREE.MeshBasicMaterial({ color: 0xa8e4ff });
     const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 0.06), edgeMat);
-    top.position.set(cx, H, seg.y);
+    top.position.set(0, H, 0);
     const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, 0.12), edgeMat);
-    base.position.set(cx, 0.05, seg.y);
-    barrierGroup.add(field, grid, top, base);
+    base.position.set(0, 0.05, 0);
+    part.add(field, grid, top, base);
+    barrierGroup.add(part);
     barrierSegs.push({ seg, fieldMat, gridMat, map, flash: 0 });
   }
   scene.add(barrierGroup);
@@ -76,7 +83,11 @@ function spawnBarrierFx(ev) {
   fx.position.set(ev.x, 0.85, ev.y);
   fx.userData.life = 0.5;
   for (const b of barrierSegs) {
-    if (ev.x >= b.seg.x1 - 0.5 && ev.x <= b.seg.x2 + 1.5 && Math.abs(ev.y - b.seg.y) < 1.1) b.flash = 1;
+    const s = b.seg;
+    const hit = s.y1 != null
+      ? ev.y >= s.y1 - 0.5 && ev.y <= s.y2 + 1.5 && Math.abs(ev.x - (s.at != null ? s.at : s.x)) < 1.1
+      : ev.x >= s.x1 - 0.5 && ev.x <= s.x2 + 1.5 && Math.abs(ev.y - (s.at != null ? s.at : s.y)) < 1.1;
+    if (hit) b.flash = 1;
   }
 }
 

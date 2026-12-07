@@ -8,7 +8,7 @@ function applyPlayer(world, round, a, input, dt, rng) {
   }
   if (input.drop) dropBomb(round, a, true);
   // Pegar a arma do chão (botão PEGAR / tecla V): troca pela que tem na mão.
-  if (input.pickup && round.phase === 'live') {
+  if (input.pickup && (round.phase === 'live' || round.phase === 'ended')) {
     const d = nearestDrop(round, a);
     if (d) pickupWeapon(round, a, d);
   }

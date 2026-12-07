@@ -25,7 +25,7 @@ function moveAgent(world, a, dx, dy) {
   if (!collides(world, nx, a.y, r)) a.x = nx;
   if (!collides(world, a.x, ny, r)) a.y = ny;
   // Bateu no campo de força? Guarda o ponto de contato para o efeito visual.
-  if (world.barrierOn && (a.x !== nx || a.y !== ny)) {
+  if (world.barrierOn && a.y !== ny) {
     const tx = Math.floor(nx);
     const ty = Math.floor(ny + Math.sign(dy) * r);
     for (const y of [ty, Math.floor(ny)]) {
@@ -34,6 +34,11 @@ function moveAgent(world, a, dx, dy) {
         break;
       }
     }
+  }
+  if (world.barrierOn && a.x !== nx && !a.barrierHit) {
+    const tx = Math.floor(nx + Math.sign(dx) * r);
+    const ty = Math.floor(a.y);
+    if (isBarrierTile(world, tx, ty)) a.barrierHit = { x: dx > 0 ? tx : tx + 1, y: a.y };
   }
 }
 
