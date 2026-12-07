@@ -150,10 +150,38 @@ const lastState = (s, type) => s.sent.filter((m) => m.type === type).pop()?.stat
 /** Eventos do HUD (`hudEvent`) de um tipo, na ordem. */
 const hudEvents = (s, kind) => s.sent.filter((m) => m.type === 'hudEvent' && m.event.kind === kind).map((m) => m.event);
 
+test('câmera estilo Brawl Stars: de trás olhando para o norte, ajustável em jogo', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', map: 'porto' });
+  s.pump(3);
+  const cam = JSON.parse(s.run(`JSON.stringify({ p: camera.isPerspectiveCamera === true, x: camera.position.x - cameraTarget.x,
+    y: camera.position.y, z: camera.position.z - cameraTarget.z, fov: camera.fov, cam: CAMERA })`));
+  assert.equal(cam.p, true, 'perspectiva');
+  assert.ok(Math.abs(cam.x) < 1e-6, 'sem giro: a câmera fica bem ao sul do alvo');
+  assert.ok(cam.z > 0 && cam.y > cam.z, 'atrás e mais alto que longe (inclinação > 45°)');
+  assert.ok(Math.abs(Math.atan2(cam.y, cam.z) * 180 / Math.PI - cam.cam.pitch) < 0.01, 'inclinação = pitch');
+  // Joystick para cima anda para o norte (−y do mundo); para a direita, leste.
+  const up = s.run('JSON.stringify(screenToWorldVector(0, -1, CAMERA.yaw))');
+  assert.deepEqual(JSON.parse(up), { x: 0, y: -1 });
+  // Minimapa recebe o giro (0 = norte para cima).
+  assert.equal(s.run('minimapStateOf(performance.now() / 1000).yaw'), 0);
+  // Ajuste em jogo: volta para a isométrica ortográfica antiga.
+  const v = s.App.camera({ yaw: Math.PI / 4, fov: 0 });
+  assert.equal(v.fov, 0);
+  s.pump(2);
+  assert.equal(s.run('camera.isOrthographicCamera === true'), true);
+  const iso = JSON.parse(s.run('JSON.stringify(screenToWorldVector(1, 0, CAMERA.yaw))'));
+  assert.ok(Math.abs(iso.x - Math.SQRT1_2) < 1e-9 && Math.abs(iso.y + Math.SQRT1_2) < 1e-9);
+  s.App.camera({ yaw: 0, fov: 30, pitch: 70, view: 18 });
+  s.pump(2);
+  assert.equal(s.run('camera.isPerspectiveCamera === true'), true);
+  assert.equal(s.run('CAMERA.pitch'), 70);
+});
+
 test('cena inicia, envia ready e expõe window.App', () => {
   const s = loadScene();
   assert.deepEqual(s.sent.map((m) => m.type), ['ready']);
-  assert.deepEqual(Object.keys(s.App).sort(), ['buy', 'input', 'pause', 'resume', 'setPlayerName', 'startRound', 'startTraining']);
+  assert.deepEqual(Object.keys(s.App).sort(), ['buy', 'camera', 'input', 'pause', 'resume', 'setPlayerName', 'startRound', 'startTraining']);
 });
 
 test('um round com bots termina com exatamente um roundEnded', () => {
@@ -1327,7 +1355,7 @@ test('Vex na cena: drone (câmera segue, visão do time), pássaro, ursa com gar
   assert.equal(s.run("round.devices.some((d) => d.kind === 'dragonfly' && d.ownerId === 0)"), false);
   assert.ok(s.run('round.agents[0].ab.qCd') > 28);
   // Pássaro, ursa e Ursa Maior pela simulação: a cena desenha sem erro.
-  s.run("const v = round.agents[0]; v.ab.e = 1; v.ab.c = 1; v.ult = 5; useAbility(world, round, v, 'e', Math.random); useAbility(world, round, v, 'c', Math.random)");
+  s.run("const v = round.agents[0]; v.ab.e = 1; v.ab.c = 1; v.ult = 5; useAbility(world, round, v, 'e', () => 0.5); useAbility(world, round, v, 'c', () => 0.5)");
   s.pump(4);
   assert.ok(s.run("round.projectiles.some((p) => p.kind === 'bird')"));
   s.run("recastAbility(world, round, round.agents[0], 'e')");
@@ -1339,7 +1367,8 @@ test('Vex na cena: drone (câmera segue, visão do time), pássaro, ursa com gar
   assert.equal(s.run("agentModels.get('attack:vex').userData.ult"), true, 'tentáculos erguem o Vex');
   assert.ok(s.run('vexAuras.size') >= 1, 'aura do urso');
   // A ursa chega no inimigo e arranha (evento claw anima as garras).
-  s.run("(() => { const b = round.devices.find((d) => d.kind === 'bear' && d.ownerId === 0); const e = round.agents.find((a) => a.team === 'defense' && a.alive); b.x = e.x + 0.5; b.y = e.y; })()");
+  // Inimigo parado colado na ursa (bots congelados: sem sorte no resultado).
+  s.run("(() => { for (const a of round.agents) if (a.bot) a.bot.think = 1e9; const b = round.devices.find((d) => d.kind === 'bear' && d.ownerId === 0); const e = round.agents.find((a) => a.team === 'defense' && a.alive); e.x = b.x + 0.6; e.y = b.y; e.hp = 100; })()");
   s.pump(10);
   assert.ok(s.run("round.devices.some((d) => d.kind === 'bear' && d.ownerId === 0 && d.clawAt > 0)"));
   // Silenciado: a barra mostra a contagem.
@@ -1373,7 +1402,8 @@ test('Rebites na cena: túnel com teto, abalo com rachaduras, prisão de rocha e
   assert.equal(s.run("round.zones.some((z) => z.kind === 'tunnel')"), false, 'e não cava');
   s.App.input({ button: 'ability', slot: 'q' });
   s.pump(2);
-  s.run('input.mouse = { x: 900, y: 600, down: true }'); // mira para leste (corredor livre)
+  // Mouse à direita do jogador, na mesma altura da tela: mira para leste (corredor livre).
+  s.run('(() => { const r = container.getBoundingClientRect(); const p = worldToScreen(round.agents[0].x + 4, 0, round.agents[0].y); input.mouse = { x: r.left + p.x * r.width, y: r.top + p.y * r.height, down: true }; })()');
   s.pump(2);
   s.run('input.mouse.down = false');
   s.pump(2);

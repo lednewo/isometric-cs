@@ -663,8 +663,9 @@ function playWorldSound(name, x, y, listener, range, volume, falloff = 1.6, maxV
   node = g;
   if (ctx.createStereoPanner) {
     const pan = ctx.createStereoPanner();
-    // Mundo → tela: x da tela = (x − y)/√2 (inverso de screenToWorldVector).
-    pan.pan.value = Math.max(-1, Math.min(1, ((dx - dy) / Math.SQRT2) / 10));
+    // Mundo → tela (inverso de screenToWorldVector): x da tela = x·cos − y·sin do giro.
+    const sx = dx * Math.cos(CAMERA.yaw) - dy * Math.sin(CAMERA.yaw);
+    pan.pan.value = Math.max(-1, Math.min(1, sx / 10));
     node.connect(pan);
     node = pan;
   }
@@ -693,7 +694,7 @@ function initializeScene() {
   world = createWorld(buildMapRows());
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x101820);
-  camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 100);
+  camera = makeCamera();
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -788,16 +789,64 @@ function initializeScene() {
   }, 400);
 }
 
+/** Câmera conforme CAMERA: perspectiva (fov > 0) ou ortográfica (fov 0). */
+function makeCamera() {
+  return CAMERA.fov > 0
+    ? new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.5, 300)
+    : new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 300);
+}
+
+/** Altura do quadro no chão (metros): em pé (retrato) cabe 40% a mais. */
+function frameHeight(aspect) {
+  return aspect < 1 ? CAMERA.view * 1.4 : CAMERA.view;
+}
+
+/**
+ * Posição da câmera em relação ao alvo: atrás (pelo `yaw`) e acima (pelo
+ * `pitch`). Na perspectiva, a distância faz o quadro ter `view` metros.
+ */
+function cameraOffset() {
+  const aspect = container && container.clientHeight ? container.clientWidth / container.clientHeight : 16 / 9;
+  const frame = frameHeight(aspect);
+  const pitch = (Math.max(10, Math.min(90, CAMERA.pitch)) * Math.PI) / 180;
+  const dist = CAMERA.fov > 0 ? frame / 2 / Math.tan((CAMERA.fov * Math.PI) / 360) : 30;
+  const flat = Math.cos(pitch) * dist;
+  // yaw 0: câmera ao sul (+z) olhando para o norte; π/4: a sudeste (isométrica).
+  return { x: Math.sin(CAMERA.yaw) * flat, y: Math.sin(pitch) * dist, z: Math.cos(CAMERA.yaw) * flat };
+}
+
+/**
+ * Ajusta a câmera em jogo (`App.camera` / painel da prévia): qualquer parte
+ * de { yaw, pitch, fov, view }. Trocar entre perspectiva e ortográfica
+ * recria a câmera.
+ */
+function setCameraView(v) {
+  const wasPersp = CAMERA.fov > 0;
+  for (const k of ['yaw', 'pitch', 'fov', 'view']) if (v && Number.isFinite(v[k])) CAMERA[k] = v[k];
+  if (camera && wasPersp !== CAMERA.fov > 0) {
+    const zoom = camera.zoom;
+    camera = makeCamera();
+    camera.zoom = zoom;
+  }
+  resize();
+  return Object.assign({}, CAMERA);
+}
+
 function resize() {
   const { clientWidth: w, clientHeight: h } = container;
   if (!w || !h) return; // iOS pode nascer com tamanho 0
   renderer.setSize(w, h, false);
   const aspect = w / h;
-  const viewH = aspect < 1 ? VIEW_HEIGHT * 1.4 : VIEW_HEIGHT;
-  camera.left = (-viewH * aspect) / 2;
-  camera.right = (viewH * aspect) / 2;
-  camera.top = viewH / 2;
-  camera.bottom = -viewH / 2;
+  if (camera.isPerspectiveCamera) {
+    camera.fov = CAMERA.fov;
+    camera.aspect = aspect;
+  } else {
+    const viewH = frameHeight(aspect);
+    camera.left = (-viewH * aspect) / 2;
+    camera.right = (viewH * aspect) / 2;
+    camera.top = viewH / 2;
+    camera.bottom = -viewH / 2;
+  }
   camera.updateProjectionMatrix();
   renderOnce();
 }

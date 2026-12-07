@@ -132,7 +132,13 @@ function usePortals(world, round) {
   }
 }
 
-/** Converte um vetor de tela (x→direita, y→baixo) em vetor do mundo isométrico. */
-function screenToWorldVector(sx, sy) {
-  return { x: (sx + sy) / Math.SQRT2, y: (sy - sx) / Math.SQRT2 };
+/**
+ * Converte um vetor de tela (x→direita, y→baixo) em vetor do mundo, para a
+ * câmera girada `yaw` em volta do alvo (0 = olhando para o norte, como no
+ * Brawl Stars; π/4 = isométrica: x = (sx + sy)/√2, y = (sy − sx)/√2).
+ */
+function screenToWorldVector(sx, sy, yaw = Math.PI / 4) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  return { x: sx * c + sy * s, y: sy * c - sx * s };
 }

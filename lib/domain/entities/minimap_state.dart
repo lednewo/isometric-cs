@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
 /// O mapa visto de cima, uma letra por tile (mensagem `mapInfo`, uma vez por
@@ -156,6 +158,7 @@ class MinimapState {
   const MinimapState({
     required this.focusX,
     required this.focusY,
+    this.yaw = math.pi / 4,
     this.dark = false,
     this.player,
     this.allies = const [],
@@ -169,6 +172,11 @@ class MinimapState {
   /// Quem a câmera segue (o centro do minimapa).
   final double focusX;
   final double focusY;
+
+  /// Giro da câmera em radianos: o minimapa gira igual (0 = norte para
+  /// cima, câmera estilo Brawl Stars; π/4 = isométrica). Sem `yaw` no
+  /// retrato, π/4.
+  final double yaw;
 
   /// Dentro da Nevasca: minimapa todo preto.
   final bool dark;
@@ -196,6 +204,7 @@ class MinimapState {
     return MinimapState(
       focusX: fx,
       focusY: fy,
+      yaw: _num(json['yaw']) ?? math.pi / 4,
       dark: json['dark'] == true,
       player: MinimapAgent.fromWire(json['player']),
       allies: [

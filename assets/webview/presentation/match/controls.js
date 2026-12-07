@@ -129,7 +129,7 @@ function readInput() {
   for (const p of input.pointers.values()) {
     if (p.role === 'move') { sx = p.vx; sy = p.vy; }
     if (p.role === 'aim' && Math.hypot(p.vx, p.vy) > 0.2) {
-      const v = screenToWorldVector(p.vx, p.vy);
+      const v = screenToWorldVector(p.vx, p.vy, CAMERA.yaw);
       aim = Math.atan2(v.y, v.x);
       fire = Math.hypot(p.vx, p.vy) > 0.55;
     }
@@ -159,7 +159,7 @@ function readInput() {
   }
   // Toque na tela com habilidade de posicionar preparada: usa ali.
   if (input.tapPoint) { point = input.tapPoint; fire = true; }
-  const move = screenToWorldVector(sx, sy);
+  const move = screenToWorldVector(sx, sy, CAMERA.yaw);
   const mag = Math.hypot(move.x, move.y);
   if (mag > 1) { move.x /= mag; move.y /= mag; }
   // Teclado: Q/E/C/X habilidades; F planta/desarma.

@@ -477,7 +477,7 @@ function syncCoffin(m, dv, t) {
 /** Ponto da câmera e zoom: na mira do Sumidouro, abre o mapa inteiro. */
 function rebitesCamera(focus) {
   const aiming = focus && focus.isPlayer && focus.sinkAim;
-  const want = aiming ? Math.min(1, VIEW_HEIGHT / ((world.width + world.height) * 0.62)) : 1;
+  const want = aiming ? Math.min(1, CAMERA.view / ((world.width + world.height) * 0.62)) : 1;
   rebZoom += (want - rebZoom) * 0.12;
   if (Math.abs(rebZoom - want) < 0.002) rebZoom = want;
   if (camera.zoom !== rebZoom) { camera.zoom = rebZoom; camera.updateProjectionMatrix(); }

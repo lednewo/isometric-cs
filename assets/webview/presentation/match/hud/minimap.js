@@ -75,7 +75,8 @@ function minimapStateOf(now) {
   if (!focus) return null;
   const side = player ? player.team : round.playerSide;
   const p2 = round2;
-  const state = { fx: p2(focus.x), fy: p2(focus.y) };
+  // yaw: o minimapa gira igual à câmera (0 = norte para cima).
+  const state = { fx: p2(focus.x), fy: p2(focus.y), yaw: p2(CAMERA.yaw) };
   const stormHere = player && player.alive && blizzardAt(round, player.x, player.y);
   if (stormHere && stormHere.until > round.elapsed) {
     // Dentro da Nevasca (de quem for, a Névoa também): minimap todo preto.

@@ -7,8 +7,16 @@
 // ════════════════════════════════════════════════════════════════════
 
 const COLORS = { attack: 0xf0a040, defense: 0x4aa8ff, wall: 0x56606e, wallTop: 0x6e7a8a, crate: 0x8a6a3e };
-const CAMERA_OFFSET = { x: 9, y: 15, z: 9 };
-const VIEW_HEIGHT = 15;
+/**
+ * Câmera da partida (ajustável em jogo com setCameraView):
+ * - yaw: giro em volta do alvo, em radianos. 0 = olhando para o norte, de
+ *   cima e de trás, como no Brawl Stars (o mapa fica "em pé" na tela);
+ *   π/4 = a isométrica antiga (diagonal).
+ * - pitch: inclinação, em graus acima do chão (90 = de cima, reto).
+ * - fov: campo de visão vertical, em graus; 0 = ortográfica (sem perspectiva).
+ * - view: quanto do chão cabe na altura da tela, em metros (o "zoom").
+ */
+const CAMERA = { yaw: 0, pitch: 60, fov: 30, view: 15 };
 
 let renderer, scene, camera, container, world;
 let round = null;

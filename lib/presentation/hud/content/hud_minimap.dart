@@ -148,7 +148,7 @@ class MinimapPainter extends CustomPainter {
     canvas
       ..save()
       ..translate(side / 2, side / 2)
-      ..rotate(math.pi / 4)
+      ..rotate(state.yaw)
       ..translate(-state.focusX * scale, -state.focusY * scale)
       ..drawPicture(base);
     _storm(canvas);
@@ -330,9 +330,12 @@ class MinimapPainter extends CustomPainter {
     for (final site in map.sites) {
       final dx = (site.x - state.focusX) * scale;
       final dy = (site.y - state.focusY) * scale;
+      // Mesmo giro do plano (`state.yaw`), mas a letra fica em pé.
+      final c = math.cos(state.yaw);
+      final s = math.sin(state.yaw);
       final point = Offset(
-        side / 2 + (dx - dy) / math.sqrt2,
-        side / 2 + (dx + dy) / math.sqrt2,
+        side / 2 + dx * c - dy * s,
+        side / 2 + dx * s + dy * c,
       );
       const base = TextStyle(
         fontFamily: 'ChakraPetch',

@@ -40,6 +40,7 @@ void main() {
       final s = MinimapState.fromWire({
         'fx': 10.5,
         'fy': 4,
+        'yaw': 0,
         'player': {'x': 10.5, 'y': 4, 'a': 1.57},
         'allies': [
           {'x': 1, 'y': 2, 'a': 0},
@@ -54,6 +55,7 @@ void main() {
         'steps': {'r': 9, 'fade': 0.5},
       })!;
       expect(s.focusX, 10.5);
+      expect(s.yaw, 0);
       expect(s.player!.angle, 1.57);
       expect(s.allies, hasLength(1));
       expect(s.bomb!.blink, 0.7);
@@ -67,6 +69,7 @@ void main() {
     test('Nevasca: só o foco e dark; inválido vira null', () {
       final s = MinimapState.fromWire({'fx': 1, 'fy': 2, 'dark': true})!;
       expect(s.dark, isTrue);
+      expect(s.yaw, closeTo(0.785, 0.001), reason: 'sem yaw: isométrica');
       expect(s.player, isNull);
       expect(s.stepRange, isNull);
       expect(MinimapState.fromWire({'fx': 1}), isNull);

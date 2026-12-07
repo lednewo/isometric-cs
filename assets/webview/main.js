@@ -4,7 +4,7 @@
 // ── Mantenha SEMPRE nesta forma (ver guia, seção 10) ──
 try {
   initializeScene();
-  window.App = Object.freeze({ startRound, startTraining, pause, resume, setPlayerName, input: playerInput, buy });
+  window.App = Object.freeze({ startRound, startTraining, pause, resume, setPlayerName, input: playerInput, buy, camera: setCameraView });
   postMessage('ready');
 } catch (error) {
   postMessage('error', { message: String(error) });
