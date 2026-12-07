@@ -176,6 +176,18 @@ test('câmera estilo Brawl Stars: de trás olhando para o norte, ajustável em j
   s.pump(2);
   assert.equal(s.run('camera.isPerspectiveCamera === true'), true);
   assert.equal(s.run('CAMERA.pitch'), 70);
+  // Defesa: câmera virada 180° (ao norte do alvo, olhando para o sul), para
+  // o time também olhar "para a frente"; joystick para cima anda para o sul.
+  s.App.startRound({ roundId: 2, playerSide: 'defense', map: 'porto' });
+  s.pump(3);
+  const def = JSON.parse(s.run('JSON.stringify({ yaw: cameraYaw(), z: camera.position.z - cameraTarget.z, mm: minimapStateOf(performance.now() / 1000).yaw })'));
+  assert.ok(Math.abs(def.yaw - Math.PI) < 1e-9);
+  assert.ok(def.z < 0, 'câmera ao norte do alvo');
+  assert.ok(Math.abs(def.mm - 3.14) < 0.01, 'minimapa gira junto');
+  const upDef = JSON.parse(s.run('JSON.stringify(screenToWorldVector(0, -1, cameraYaw()))'));
+  assert.ok(Math.abs(upDef.x) < 1e-9 && Math.abs(upDef.y - 1) < 1e-9, 'para cima = sul');
+  s.App.startRound({ roundId: 3, playerSide: 'attack', map: 'porto' });
+  assert.equal(s.run('cameraYaw()'), 0, 'ataque volta a 0°');
 });
 
 test('cena inicia, envia ready e expõe window.App', () => {
@@ -640,10 +652,10 @@ test('bonecos seguram a arma comprada e o tiro sai da ponta do cano', () => {
 
 test('campo de força aparece na fase de compra e reage quando a defesa encosta', () => {
   const s = loadScene();
-  s.App.startRound({ roundId: 1, playerSide: 'defense', matchRound: 1 });
+  s.App.startRound({ roundId: 1, playerSide: 'defense', matchRound: 1, map: 'porto' });
   s.run('setShop(false)');
   s.run('round.agents.forEach((a) => { if (a.bot) a.bot.think = 1e9; }); const p = round.agents.find((a) => a.isPlayer); p.x = 18.9; p.y = 10.4;');
-  s.run("input.keys.add('KeyS'); input.keys.add('KeyA')"); // S+A = para baixo no mapa (rumo ao meio)
+  s.run("input.keys.add('KeyW')"); // defesa (câmera virada): W = para o sul, rumo ao meio
   s.pump(30);
   assert.equal(s.run('barrierGroup.visible'), true);
   assert.equal(s.run('barrierSegs.length'), s.run('world.map.barrier.length'));
@@ -660,7 +672,7 @@ test('fase de compra: o ataque também anda, preso pelo campo de força na saíd
   s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, map: 'porto' });
   s.run('setShop(false)');
   s.run('round.agents.forEach((a) => { if (a.bot) a.bot.think = 1e9; }); const p = round.agents.find((a) => a.isPlayer); p.x = 23.5; p.y = 26.5;');
-  s.run("input.keys.add('KeyW'); input.keys.add('KeyD')"); // W+D = para cima no mapa (rumo ao meio)
+  s.run("input.keys.add('KeyW')"); // ataque: W = para o norte, rumo ao meio
   s.pump(40);
   assert.equal(s.run('round.phase'), 'freeze');
   const y = s.run('round.agents.find((a) => a.isPlayer).y');

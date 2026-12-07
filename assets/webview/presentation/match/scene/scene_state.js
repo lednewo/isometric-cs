@@ -17,6 +17,24 @@ const COLORS = { attack: 0xf0a040, defense: 0x4aa8ff, wall: 0x56606e, wallTop: 0
  * - view: quanto do chão cabe na altura da tela, em metros (o "zoom").
  */
 const CAMERA = { yaw: 0, pitch: 60, fov: 30, view: 15 };
+// Giro do lado do jogador (somado ao `CAMERA.yaw`): cada time olha "para a
+// frente", do próprio spawn para o do outro — o ataque nasce ao sul (0) e a
+// defesa ao norte (π, câmera virada 180°). Muda no startRound.
+let sideYaw = 0;
+
+/** Giro de verdade da câmera: o do lado + o ajuste. */
+function cameraYaw() {
+  return sideYaw + CAMERA.yaw;
+}
+
+/** Giro do lado: 0 se o spawn do time fica ao sul do spawn do outro, π se ao norte. */
+function sideYawOf(w, side) {
+  const my = w && w.spawns && w.spawns[side];
+  const other = w && w.spawns && w.spawns[side === 'attack' ? 'defense' : 'attack'];
+  if (!my || !my.length || !other || !other.length) return 0;
+  const avg = (l) => l.reduce((s, p) => s + p.y, 0) / l.length;
+  return avg(my) >= avg(other) ? 0 : Math.PI;
+}
 
 let renderer, scene, camera, container, world;
 let round = null;

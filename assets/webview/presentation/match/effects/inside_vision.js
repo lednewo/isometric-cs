@@ -36,7 +36,7 @@ function syncInsideVision() {
   const cy = orb ? orb.y : me.y;
   const r = orb ? orb.r : CONFIG.viewRange * ICE.stormSight;
   const c = toScreen(cx, 0.6, cy, rect);
-  const right = screenToWorldVector(1, 0, CAMERA.yaw); // direção "direita da tela" no chão
+  const right = screenToWorldVector(1, 0, cameraYaw()); // direção "direita da tela" no chão
   const e1 = toScreen(cx + r * right.x, 0.6, cy + r * right.y, rect); // ponto na horizontal da tela
   const radius = Math.max(20, Math.hypot(e1.x - c.x, e1.y - c.y));
   const grad = g.createRadialGradient(c.x, c.y, radius * 0.82, c.x, c.y, radius * 1.12);

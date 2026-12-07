@@ -71,6 +71,7 @@ function startRound(payload) {
   if (newMatch) flashBanner('map', { map: currentMapId }, 2200); // nome do mapa sorteado
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);
   clearInput();
+  sideYaw = sideYawOf(world, side); // o time olha para a frente (defesa: 180°)
   const focus = focusAgent();
   if (focus) cameraTarget.set(focus.x, 0, focus.y);
   paused = false;
@@ -99,6 +100,7 @@ function startTraining(payload) {
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);
   setShop(false);
   clearInput();
+  sideYaw = 0; // estande: câmera padrão
   const focus = focusAgent();
   if (focus) cameraTarget.set(focus.x, 0, focus.y);
   paused = false;

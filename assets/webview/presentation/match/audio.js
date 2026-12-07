@@ -664,7 +664,7 @@ function playWorldSound(name, x, y, listener, range, volume, falloff = 1.6, maxV
   if (ctx.createStereoPanner) {
     const pan = ctx.createStereoPanner();
     // Mundo → tela (inverso de screenToWorldVector): x da tela = x·cos − y·sin do giro.
-    const sx = dx * Math.cos(CAMERA.yaw) - dy * Math.sin(CAMERA.yaw);
+    const sx = dx * Math.cos(cameraYaw()) - dy * Math.sin(cameraYaw());
     pan.pan.value = Math.max(-1, Math.min(1, sx / 10));
     node.connect(pan);
     node = pan;
@@ -697,6 +697,7 @@ function initializeScene() {
   camera = makeCamera();
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.localClippingEnabled = true; // corte do exterior do lado da câmera (map_art.js)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   container.prepend(renderer.domElement);
 
@@ -812,7 +813,7 @@ function cameraOffset() {
   const dist = CAMERA.fov > 0 ? frame / 2 / Math.tan((CAMERA.fov * Math.PI) / 360) : 30;
   const flat = Math.cos(pitch) * dist;
   // yaw 0: câmera ao sul (+z) olhando para o norte; π/4: a sudeste (isométrica).
-  return { x: Math.sin(CAMERA.yaw) * flat, y: Math.sin(pitch) * dist, z: Math.cos(CAMERA.yaw) * flat };
+  return { x: Math.sin(cameraYaw()) * flat, y: Math.sin(pitch) * dist, z: Math.cos(cameraYaw()) * flat };
 }
 
 /**

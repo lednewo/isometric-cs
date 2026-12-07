@@ -2516,8 +2516,49 @@ var MapArt = (function () {
     const rain = theme.rain ? buildRain(T, scene, world, theme, heightAt, waterAt, puddles, pr) : null;
 
     // Exterior do tema (cais, canal, refinaria...).
+    const before = scene.children.length;
     const exteriorUpdate = theme.exterior(kit);
     if (exteriorUpdate) updaters.push(exteriorUpdate);
+    // Corte do lado da câmera: o que fica fora do mapa, entre a câmera e a
+    // borda, e é alto a ponto de tapar a borda (guindaste, torre...) é
+    // cortado por um plano inclinado na linha de visão. Só vale para o
+    // exterior e só do lado da câmera (dois planos com clipIntersection:
+    // corta onde está fora do mapa E alto demais).
+    const cutPlanes = [new T.Plane(), new T.Plane()];
+    const cutMats = new Set();
+    for (const o of scene.children.slice(before)) {
+      o.traverse((m) => {
+        if (!m.material) return;
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) cutMats.add(mat);
+      });
+    }
+    for (const mat of cutMats) {
+      mat.clippingPlanes = cutPlanes;
+      mat.clipIntersection = true;
+    }
+    const cutKey = { yaw: NaN, pitch: NaN };
+    /** Ajusta o corte para a câmera (giro em radianos, inclinação em graus). */
+    function cut(yaw, pitch) {
+      if (cutKey.yaw === yaw && cutKey.pitch === pitch) return;
+      cutKey.yaw = yaw;
+      cutKey.pitch = pitch;
+      const ux = Math.sin(yaw); // do alvo para a câmera, no chão
+      const uz = Math.cos(yaw);
+      const cx = W / 2;
+      const cz = H / 2;
+      const edge = Math.abs(ux) * (W / 2) + Math.abs(uz) * (H / 2); // borda do mapa nessa direção
+      const k = cx * ux + cz * uz + edge;
+      const tan = Math.tan((Math.max(15, Math.min(89, pitch)) * Math.PI) / 180);
+      const margin = 1.2; // até 1,2 m de altura nunca corta (muro baixo, chão, barco)
+      // Fica onde y ≤ (distância para fora da borda) · tan(inclinação) + margem.
+      cutPlanes[0].normal.set(tan * ux, -1, tan * uz);
+      cutPlanes[0].constant = margin - tan * k;
+      cutPlanes[0].normalize();
+      // ...ou onde ainda está do lado de dentro da borda.
+      cutPlanes[1].normal.set(-ux, 0, -uz);
+      cutPlanes[1].constant = k;
+      cutPlanes[1].normalize();
+    }
 
     // Ventoinhas (giram), luminárias e antenas (brilho aditivo, sem luzes reais).
     const m4 = new T.Matrix4();
@@ -2709,7 +2750,7 @@ var MapArt = (function () {
       if (best) best.flash = 1;
     }
 
-    return { update, portalFlash, ambience: theme.ambience };
+    return { update, portalFlash, cut, ambience: theme.ambience };
   }
 
   return Object.freeze({ build, hash, themes: Object.freeze(Object.keys(THEMES)) });
