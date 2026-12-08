@@ -154,6 +154,7 @@ function buyItem(stats, round, a, itemId) {
   // as cargas da habilidade (1, ou mais: Campo de Cura tem 2).
   if (itemId === 'ab_e' || itemId === 'ab_c') {
     const slot = itemId.slice(3);
+    if (!KITS[a.kind] || !KITS[a.kind][slot]) return false; // agente sem essa habilidade
     const cost = round.infiniteCredits ? 0 : CONFIG.abilityPrices[slot];
     const full = chargesOf(a.kind, slot);
     if (a.bought[slot] > 0) {

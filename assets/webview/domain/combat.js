@@ -35,7 +35,7 @@ function traceShot(world, round, shooter, angle) {
   const r2 = CONFIG.hitRadius * CONFIG.hitRadius;
   const along = []; // todos os inimigos na linha até a parede (para o tiro que atravessa)
   for (const t of round.agents) {
-    if (!t.alive || t.team === shooter.team) continue;
+    if (!t.alive || t.team === shooter.team || phased(round, t)) continue; // o tiro passa pelo Xereta fora de fase
     const ox = t.x - shooter.x;
     const oy = t.y - shooter.y;
     const proj = ox * dx + oy * dy;
@@ -74,7 +74,7 @@ function knifeSlash(world, round, a) {
   let best = null;
   let bestD = reach;
   for (const t of round.agents) {
-    if (!t.alive || t.team === a.team) continue;
+    if (!t.alive || t.team === a.team || phased(round, t)) continue;
     const d = Math.hypot(t.x - a.x, t.y - a.y);
     if (d > bestD) continue;
     if (d > 0.5 && Math.abs(angleDiff(a.angle, Math.atan2(t.y - a.y, t.x - a.x))) > 0.8) continue;
@@ -102,6 +102,7 @@ function knifeSlash(world, round, a) {
 function tryFire(world, round, a, rng, spread) {
   if (round.phase !== 'live') return false;
   if (!a.alive || a.cooldown > 0) return false;
+  if (phased(round, a)) return false; // Passo Fantasma: não atira nem esfaqueia
   if (a.knifeOut) return knifeSlash(world, round, a);
   if (a.reload > 0) return false;
   if (a.ammo <= 0) { startReload(a); return false; }

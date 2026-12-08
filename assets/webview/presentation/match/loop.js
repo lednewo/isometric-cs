@@ -126,6 +126,10 @@ function drainEvents() {
       // Ursa Menor sai da bola rugindo (urso menor: rugido um pouco mais agudo).
       playWorldSound('roar', ev.x, ev.y, focusAgent(), 28, 0.9, 1.1, AUDIO.maxVoices + 2, 1.15);
       playWorldSound('chime', ev.x, ev.y, focusAgent(), 18, 0.35, 1.2, AUDIO.maxVoices, 0.7);
+    } else if (ev.type === 'phase') {
+      // Passo Fantasma: um sopro baixo ao sair e ao voltar (só quem está perto ouve).
+      playWorldSound('wind', ev.x, ev.y, focusAgent(), 12, 0.5, 1.2, AUDIO.maxVoices, ev.on ? 1.6 : 0.9);
+      playWorldSound('chime', ev.x, ev.y, focusAgent(), 12, 0.3, 1.2, AUDIO.maxVoices, ev.on ? 0.6 : 0.8);
     } else if (ev.type === 'bigBear' && ev.on) {
       playWorldSound('roar', ev.x, ev.y, focusAgent(), 30, 0.9, 1.1, AUDIO.maxVoices + 2, 0.85);
     } else if (ev.type === 'tunnel') {

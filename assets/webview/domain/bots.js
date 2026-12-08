@@ -153,7 +153,9 @@ function updateBot(world, round, a, dt, rng) {
   }
 
   // Na fase de compra o bot só se posiciona: não persegue nem mira ninguém.
-  const target = b.targetId != null && round.phase === 'live' ? round.agents[b.targetId] : null;
+  // Passo Fantasma: o alvo fora de fase some, e o bot fora de fase não briga (só anda).
+  const target = b.targetId != null && round.phase === 'live' && !phased(round, a)
+    && !phased(round, round.agents[b.targetId]) ? round.agents[b.targetId] : null;
   a.wantsAction = false;
   botArm(a);
   // Bomba: já começou a plantar → termina (5 s) mesmo vendo inimigo; parar

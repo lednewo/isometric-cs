@@ -68,6 +68,12 @@ class ProfileAvatar {
       'assets/images/agents/mini_rebites.svg',
     ),
     ProfileAvatar._(
+      'agent:xereta',
+      'Xereta',
+      ProfileAvatarGroup.agents,
+      'assets/images/agents/mini_xereta.svg',
+    ),
+    ProfileAvatar._(
       'weapon:sparrow',
       'Sparrow',
       ProfileAvatarGroup.weapons,

@@ -86,7 +86,7 @@
       if (ab) {
         parts.push(`<div class="abil">${ab.slots.map((s) => {
           let sub;
-          if (s.slot === 'x') sub = s.active ? (s.beam ? 'ATIVA' : 'TOQUE: RAIO') : s.ready ? 'PRONTA' : `FALTAM ${s.needed - s.kills}`;
+          if (s.slot === 'x') sub = s.active ? (s.cooldown ? s.cooldown + 's' : s.beam ? 'ATIVA' : 'TOQUE: RAIO') : s.ready ? 'PRONTA' : `FALTAM ${s.needed - s.kills}`;
           else sub = s.ready ? (s.charges > 1 ? `PRONTA ×${s.charges}` : 'PRONTA') : s.cooldown ? s.cooldown + 's' : '—';
           return `<button data-b="ab-${s.slot}" class="${s.ready && !ab.silenced ? 'on' : ''} ${s.equipped ? 'eq' : ''} ${s.slot === 'x' ? 'ult' : ''}">
             <span>${s.slot.toUpperCase()}</span><b>${esc(s.name)}</b><i>${esc(sub)}</i></button>`;

@@ -25,6 +25,9 @@ enum AbilityCostKind {
 
   /// Ultimate: se carrega com abates.
   ultimate,
+
+  /// Ainda não existe no jogo (vaga reservada: "EM BREVE").
+  soon,
 }
 
 /// Uma habilidade na ficha do agente. O nome é próprio (igual em todos os
@@ -62,6 +65,9 @@ class AgentAbilityInfo {
   final int uses;
 
   bool get isUltimate => cost == AbilityCostKind.ultimate;
+
+  /// Vaga sem habilidade ainda (o jogo não tem nada nessa tecla).
+  bool get isSoon => cost == AbilityCostKind.soon;
 }
 
 /// Ficha de um agente na seleção. Os números (preços, recarga, abates da
@@ -97,6 +103,7 @@ class AgentProfile {
     AgentKind.arpao,
     AgentKind.vex,
     AgentKind.rebites,
+    AgentKind.xereta,
   ];
 
   static AgentProfile of(AgentKind kind) => _profiles[kind]!;
@@ -336,6 +343,38 @@ class AgentProfile {
           slot: AbilitySlot.x,
           name: 'SUMIDOURO',
           icon: 'sinkhole',
+          cost: AbilityCostKind.ultimate,
+        ),
+      ],
+    ),
+    // Por enquanto só a ultimate (como a do Yoru); Q, E e C chegam depois.
+    AgentKind.xereta: AgentProfile(
+      kind: AgentKind.xereta,
+      number: '08',
+      role: AgentRole.assassin,
+      abilities: [
+        AgentAbilityInfo(
+          slot: AbilitySlot.q,
+          name: 'EM BREVE',
+          icon: 'soon',
+          cost: AbilityCostKind.soon,
+        ),
+        AgentAbilityInfo(
+          slot: AbilitySlot.e,
+          name: 'EM BREVE',
+          icon: 'soon',
+          cost: AbilityCostKind.soon,
+        ),
+        AgentAbilityInfo(
+          slot: AbilitySlot.c,
+          name: 'EM BREVE',
+          icon: 'soon',
+          cost: AbilityCostKind.soon,
+        ),
+        AgentAbilityInfo(
+          slot: AbilitySlot.x,
+          name: 'PASSO FANTASMA',
+          icon: 'phase',
           cost: AbilityCostKind.ultimate,
         ),
       ],

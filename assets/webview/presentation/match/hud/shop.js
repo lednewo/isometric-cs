@@ -73,7 +73,12 @@ function shopStateOf() {
     credits: infinite ? null : row.credits,
     infinite,
     nextMinimum: infinite ? null : nextRoundMinimum(row),
-    categories: SHOP_CATS.map(([cat, ids]) => ({ cat, items: ids.map(item) })),
+    // Agente sem a habilidade da vaga (Xereta: só a ultimate) não vê o item;
+    // sem nenhuma, a categoria some.
+    categories: SHOP_CATS.map(([cat, ids]) => ({
+      cat,
+      items: ids.filter((id) => !id.startsWith('ab_') || KITS[player.kind][id.slice(3)]).map(item),
+    })).filter((c) => c.items.length > 0),
   };
 }
 

@@ -79,7 +79,7 @@ function stepRound(world, round, dt, input, rng) {
     else if (a.bot) updateBot(world, round, a, dt, rng);
     // Passos: quem corre faz barulho (só o deslocamento próprio, não o
     // empurrão). Andando devagar (Shift / ANDAR) não sai som.
-    if (a.moving && !a.walking) {
+    if (a.moving && !a.walking && !phased(round, a)) { // fora de fase: passos sem som
       a.stepAcc += Math.hypot(a.x - px, a.y - py);
       if (a.stepAcc >= CONFIG.stepDistance) {
         a.stepAcc -= CONFIG.stepDistance;

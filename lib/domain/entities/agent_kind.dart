@@ -21,7 +21,11 @@ enum AgentKind {
 
   /// Especialista Bedrock, monstro de concreto e lava (túnel, abalo, prisão
   /// de rocha e lava). O id `rebites` ficou do nome antigo.
-  rebites('rebites', 'Bedrock');
+  rebites('rebites', 'Bedrock'),
+
+  /// Assassino batedor: gato ninja (por enquanto só a ultimate, Passo
+  /// Fantasma).
+  xereta('xereta', 'Xereta');
 
   AgentKind(this.wireName, this.title);
 

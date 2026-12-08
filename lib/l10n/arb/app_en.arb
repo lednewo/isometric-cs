@@ -1370,5 +1370,9 @@
     "agentVoteSideAttack": "YOU START ON ATTACK",
     "agentVoteSideDefense": "YOU START ON DEFENSE",
     "agentVoteSideDrawn": "THE STARTING SIDE WILL BE DRAWN",
-    "agentVoteSideOptional": "PICK A SIDE OR LET THE GAME DRAW IT"
+    "agentVoteSideOptional": "PICK A SIDE OR LET THE GAME DRAW IT",
+    "agentBioXereta": "A street cat turned ninja scout. Moves across rooftops without a sound, gets in where no one else can, and comes back knowing where everyone is.",
+    "agentAbilitySoon": "Ability still in development.",
+    "agentTagSoon": "COMING SOON",
+    "agentAbilityXeretaX": "Leaves this dimension for 12 s: no one can see Xereta (not allies, not enemies), he moves 30% faster with silent footsteps, and nothing can hit him. He also can't shoot, use the knife or abilities, plant, defuse or pick anything up: he only watches, and what he sees the team sees. Tap again to come back early. Once back, he can be seen and killed."
 }

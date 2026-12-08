@@ -133,7 +133,12 @@ function syncScene(dt) {
       const inHand = a.knifeOut ? 'knife' : a.weapon;
       if (!a.dummy && model.userData.weaponId !== inHand && AgentModels.equip) AgentModels.equip(model, inHand);
     }
-    const visible = a.team === myTeam || !a.alive || teamBlind || visibleToTeam(world, round, myTeam, a);
+    // Passo Fantasma (Xereta): some para todos; só o próprio jogador se vê,
+    // como um fantasma violeta.
+    const ghost = phased(round, a);
+    const visible = ghost ? a.isPlayer
+      : a.team === myTeam || !a.alive || teamBlind || visibleToTeam(world, round, myTeam, a);
+    if (m.userData.setPhase) m.userData.setPhase(ghost);
     m.visible = visible;
     const ring = teamRings[i];
     ring.visible = visible && a.alive && !a.isPlayer;

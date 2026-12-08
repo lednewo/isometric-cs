@@ -11,7 +11,7 @@ function updateBomb(world, round, dt) {
   const bomb = round.bomb;
   if (bomb.state === 'dropped') {
     for (const a of round.agents) {
-      if (!a.alive || a.team !== 'attack') continue;
+      if (!a.alive || a.team !== 'attack' || phased(round, a)) continue;
       if (a.id === bomb.blockId && round.elapsed < bomb.blockUntil) continue;
       if (Math.hypot(a.x - bomb.x, a.y - bomb.y) <= CONFIG.pickupRange) {
         a.hasBomb = true;
@@ -77,7 +77,7 @@ function updateBomb(world, round, dt) {
     bomb.state = 'exploded';
     round.events.push({ type: 'exploded', x: bomb.x, y: bomb.y, radius: CONFIG.bombRadius });
     for (const a of round.agents) {
-      if (a.alive && Math.hypot(a.x - bomb.x, a.y - bomb.y) <= CONFIG.bombRadius) killAgent(round, a, null);
+      if (a.alive && !phased(round, a) && Math.hypot(a.x - bomb.x, a.y - bomb.y) <= CONFIG.bombRadius) killAgent(round, a, null);
     }
     endRound(round, 'attack', 'bomb');
   }

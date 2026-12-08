@@ -103,7 +103,7 @@ function updateCement(world, round, p, dt) {
     p.x = nx;
     p.y = ny;
     p.traveled += step;
-    const hit = round.agents.find((e) => e.alive && e.team !== p.team && !e.encasedBy
+    const hit = round.agents.find((e) => e.alive && e.team !== p.team && !e.encasedBy && !phased(round, e)
       && Math.hypot(e.x - p.x, e.y - p.y) < CONFIG.hitRadius + 0.15);
     if (hit) {
       round.projectiles = round.projectiles.filter((q) => q !== p);
@@ -261,7 +261,7 @@ function updateRebites(world, round, dt) {
   const now = round.elapsed;
   const hasTunnel = round.zones.some((z) => z.kind === 'tunnel');
   for (const a of round.agents) {
-    if (!a.alive) { a.inTunnel = false; a.sinkStill = 0; continue; }
+    if (!a.alive || phased(round, a)) { a.inTunnel = false; a.sinkStill = 0; continue; }
     // Túnel: só o inimigo que entra ou sai fica lento por 1,5 s (o Rebites e
     // os aliados dele passam livres).
     const zt = hasTunnel ? tunnelAt(round, a.x, a.y) : null;

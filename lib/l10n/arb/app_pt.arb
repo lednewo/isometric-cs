@@ -408,5 +408,9 @@
     "agentVoteSideAttack": "VOCÊ COMEÇA NO ATAQUE",
     "agentVoteSideDefense": "VOCÊ COMEÇA NA DEFESA",
     "agentVoteSideDrawn": "O LADO DO COMEÇO SERÁ SORTEADO",
-    "agentVoteSideOptional": "ESCOLHA O LADO OU DEIXE O JOGO SORTEAR"
+    "agentVoteSideOptional": "ESCOLHA O LADO OU DEIXE O JOGO SORTEAR",
+    "agentBioXereta": "Gato de rua que virou ninja batedor. Anda pelos telhados sem fazer barulho, entra onde ninguém entra e volta sabendo onde está todo mundo.",
+    "agentAbilitySoon": "Habilidade ainda em desenvolvimento.",
+    "agentTagSoon": "EM BREVE",
+    "agentAbilityXeretaX": "Sai desta dimensão por 12 s: ninguém vê o Xereta (nem os aliados, nem os inimigos), ele anda 30% mais rápido, sem som de passo, e nada o acerta. Também não atira, não usa faca nem habilidade, não planta, não desarma e não pega nada: só olha, e o que ele vê o time vê. Toque de novo para voltar antes. Quando volta, pode ser visto e morto."
 }

@@ -84,10 +84,23 @@ button:focus-visible{outline:2px solid #3FD0C9;outline-offset:3px}
 .placeholder svg{width:240px;height:240px}
 .placeholder p{margin:0;font:600 13px/1 'Chakra Petch',sans-serif;letter-spacing:.24em;color:#6E7886}
 #stage .char{display:none}
-#stage[data-agent="faisca"] .char[data-art="faisca"],#stage[data-agent="aurora"] .char[data-art="aurora"],#stage[data-agent="nevoa"] .char[data-art="nevoa"],#stage[data-agent="ferrolho"] .char[data-art="ferrolho"],#stage[data-agent="arpao"] .char[data-art="arpao"],#stage[data-agent="vex"] .char[data-art="vex"],#stage[data-agent="rebites"] .char[data-art="rebites"]{display:block}
+#stage[data-agent="faisca"] .char[data-art="faisca"],#stage[data-agent="aurora"] .char[data-art="aurora"],#stage[data-agent="nevoa"] .char[data-art="nevoa"],#stage[data-agent="ferrolho"] .char[data-art="ferrolho"],#stage[data-agent="arpao"] .char[data-art="arpao"],#stage[data-agent="vex"] .char[data-art="vex"],#stage[data-agent="rebites"] .char[data-art="rebites"],#stage[data-agent="xereta"] .char[data-art="xereta"]{display:block}
 #stage.noart .char{display:none}
 #stage.noart .placeholder{display:flex}
 
+/* Xereta: rabo e capa balançando, orelhas que mexem; no travar some num
+   brilho violeta (Passo Fantasma) e volta */
+.xt-tail{transform-box:view-box;transform-origin:352px 640px;animation:xttail 2.8s ease-in-out infinite}
+@keyframes xttail{50%{transform:rotate(-6deg)}}
+.xt-cape{transform-box:view-box;transform-origin:300px 300px;animation:xtcape 3.4s ease-in-out infinite}
+@keyframes xtcape{50%{transform:skewX(-2deg)}}
+.xt-ears{transform-box:view-box;transform-origin:300px 170px;animation:xtears 5s ease-in-out infinite}
+@keyframes xtears{0%,90%,100%{transform:none}94%{transform:scaleY(.92)}}
+.xt-aura{opacity:0}
+.char.xt-phase .art{animation:xtphase 1.6s ease-in-out}
+.char.xt-phase .xt-aura{animation:xtaura 1.6s ease-in-out}
+@keyframes xtphase{0%,100%{opacity:1;filter:none}30%,70%{opacity:.35;filter:drop-shadow(0 0 16px #A98BFF) drop-shadow(0 0 4px #A98BFF)}}
+@keyframes xtaura{0%,100%{opacity:0}30%,70%{opacity:1}}
 /* Vex: tentáculos ondulando, holograma flutuando, fogo verde da pedra */
 .vx-tent{transform-box:view-box;animation:vxsway 3.6s ease-in-out infinite}
 .vx-t1{transform-origin:272px 345px}.vx-t2{transform-origin:328px 345px;animation-delay:-1.8s}
@@ -323,9 +336,9 @@ button:focus-visible{outline:2px solid #3FD0C9;outline-offset:3px}
 @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 
 /* elenco */
-.roster{position:absolute;right:40px;top:84px;display:flex;flex-direction:column;gap:6px}
-.ag{width:120px;height:68px;background:#161A21;border:1px solid #2A303A;position:relative;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding-bottom:8px;overflow:hidden}
-.ag svg{width:36px;height:36px}
+.roster{position:absolute;right:40px;top:84px;display:flex;flex-direction:column;gap:5px}
+.ag{width:120px;height:60px;background:#161A21;border:1px solid #2A303A;position:relative;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;padding-bottom:6px;overflow:hidden}
+.ag svg{width:32px;height:32px}
 .ag b{font:600 12px/1 'Chakra Petch',sans-serif;letter-spacing:.12em}
 .ag em{position:absolute;top:6px;left:8px;font:600 10px/1 'Chakra Petch',sans-serif;font-style:normal;letter-spacing:.14em;color:#6E7886}
 .ag[aria-pressed="true"]{border-color:#F26A21;background:#1D1A18}
@@ -2626,6 +2639,79 @@ button:focus-visible{outline:2px solid #3FD0C9;outline-offset:3px}
 <circle cx="380" cy="620" r="1.5" fill="#FFB23D"/>
 </g>
 </svg></div>
+  <div class="char" data-art="xereta"><svg class="art" viewBox="40 60 540 800" role="img" aria-label="Xereta, campeão assassino: gato malhado ninja em pé, de capuz escuro com as orelhas para fora, cachecol, capa com barra laranja, alça laranja no peito, cinto de couro, calça larga, caneleiras, katana nas costas e rabo listrado">
+<defs>
+<radialGradient id="xtg"><stop offset="0" stop-color="#A98BFF" stop-opacity=".38"/><stop offset="1" stop-color="#A98BFF" stop-opacity="0"/></radialGradient>
+</defs>
+<g stroke="#0B0D10" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<ellipse cx="300" cy="460" rx="250" ry="330" fill="url(#xtg)" stroke="none" class="xt-aura"/>
+<g class="xt-tail">
+<path d="M352 640 C 420 650 470 620 480 560 C 488 512 470 480 448 470" fill="none" stroke="#0B0D10" stroke-width="34"/>
+<path d="M352 640 C 420 650 470 620 480 560 C 488 512 470 480 448 470" fill="none" stroke="#8A6F5A" stroke-width="24"/>
+<path d="M352 640 C 420 650 470 620 480 560 C 488 512 470 480 448 470" fill="none" stroke="#4A3A30" stroke-width="24" stroke-dasharray="16 18" stroke-linecap="butt"/>
+<circle cx="446" cy="470" r="12" fill="#E8DCCE"/>
+</g>
+<g class="xt-cape">
+<polygon points="212,300 388,300 412,520 430,700 392,680 360,712 318,690 250,720 214,690 176,716 150,690 176,520" fill="#363A44"/>
+<polyline points="150,690 176,716 214,690 250,720 318,690 360,712 392,680 430,700" fill="none" stroke="#E4572E" stroke-width="8"/>
+<polyline points="176,520 150,690" fill="none" stroke="#E4572E" stroke-width="6"/>
+</g>
+<g class="xt-sword">
+<polygon points="196,232 214,222 400,540 382,550" fill="#1E2229"/>
+<polygon points="204,252 232,236 238,246 210,262" fill="#E4572E"/>
+<polygon points="168,184 186,174 210,226 192,236" fill="#4A3A30"/>
+<rect x="160" y="168" width="22" height="16" rx="3" fill="#E4572E" transform="rotate(-30 171 176)"/>
+<circle cx="171" cy="176" r="3.5" fill="#EEF1F4" stroke-width="2"/>
+</g>
+<polygon points="214,612 290,612 284,700 220,700" fill="#22252C"/>
+<polygon points="310,612 386,612 380,700 316,700" fill="#22252C"/>
+<polygon points="222,694 282,694 278,786 228,786" fill="#2A2D34"/>
+<polygon points="318,694 378,694 372,786 324,786" fill="#2A2D34"/>
+<rect x="236" y="706" width="30" height="18" fill="#E4572E" stroke-width="4"/>
+<rect x="334" y="706" width="30" height="18" fill="#E4572E" stroke-width="4"/>
+<path d="M216 786 Q252 772 290 786 L296 818 Q254 834 210 818 Z" fill="#8A6F5A"/>
+<path d="M310 786 Q348 772 386 786 L392 818 Q350 834 304 818 Z" fill="#8A6F5A"/>
+<path d="M224 820 v-12 M240 824 v-14 M258 824 v-14 M274 820 v-12 M320 820 v-12 M336 824 v-14 M354 824 v-14 M370 820 v-12" stroke-width="3.5"/>
+<polygon points="206,498 394,498 404,620 330,630 300,600 270,630 196,620" fill="#2E323A"/>
+<path d="M300 600 L300 530" stroke-width="4"/>
+<polygon points="216,292 384,292 400,470 396,512 204,512 200,470" fill="#2E323A"/>
+<path d="M248 300 L300 360 L352 300" fill="none" stroke-width="4"/>
+<polygon points="222,296 246,296 378,478 354,478" fill="#E4572E"/>
+<rect x="300" y="376" width="26" height="18" fill="#7A808A" stroke-width="4" transform="rotate(54 313 385)"/>
+<rect x="200" y="492" width="200" height="26" fill="#5A3E2B"/>
+<rect x="284" y="488" width="32" height="34" rx="3" fill="#7A808A"/>
+<rect x="293" y="497" width="14" height="16" fill="#2E323A" stroke-width="3"/>
+<polygon points="218,296 176,312 156,420 180,500 214,496 218,410" fill="#2E323A"/>
+<polygon points="382,296 424,312 444,420 420,500 386,496 382,410" fill="#2E323A"/>
+<polygon points="160,420 214,418 210,500 176,502" fill="#2A2D34"/>
+<polygon points="386,418 440,420 424,502 390,500" fill="#2A2D34"/>
+<path d="M164 440 L212 438 M168 468 L210 466 M388 438 L436 440 M390 466 L432 468" stroke="#E4572E" stroke-width="5"/>
+<path d="M172 500 Q170 540 196 546 Q222 546 216 500 Z" fill="#8A6F5A"/>
+<path d="M384 500 Q378 546 404 546 Q430 540 428 500 Z" fill="#8A6F5A"/>
+<path d="M186 530 v12 M200 532 v12 M398 532 v12 M412 530 v12" stroke-width="3"/>
+<path d="M200 268 Q300 236 400 268 L414 312 Q360 330 300 334 Q240 330 186 312 Z" fill="#2A2D34"/>
+<path d="M232 310 L216 360 L250 340" fill="#2A2D34"/>
+<g class="xt-ears">
+<polygon points="206,176 220,86 280,140" fill="#2E323A"/>
+<polygon points="394,176 380,86 320,140" fill="#2E323A"/>
+<polygon points="222,150 228,108 260,138" fill="#C98F84" stroke-width="3"/>
+<polygon points="378,150 372,108 340,138" fill="#C98F84" stroke-width="3"/>
+</g>
+<path d="M192 280 C 184 200 222 130 300 124 C 378 130 416 200 408 280 Q300 300 192 280 Z" fill="#2E323A"/>
+<path d="M218 266 C 214 206 248 160 300 158 C 352 160 386 206 382 266 Q300 290 218 266 Z" fill="#8A6F5A"/>
+<path d="M276 164 L282 196 M300 160 L300 194 M324 164 L318 196" stroke="#4A3A30" stroke-width="7"/>
+<path d="M228 214 L250 220 M372 214 L350 220" stroke="#4A3A30" stroke-width="5"/>
+<path d="M240 226 Q258 212 280 228 Q262 240 240 226 Z" fill="#C9D36A" stroke-width="4"/>
+<path d="M360 226 Q342 212 320 228 Q338 240 360 226 Z" fill="#C9D36A" stroke-width="4"/>
+<path d="M238 222 Q258 210 282 224" fill="none" stroke-width="5"/>
+<path d="M362 222 Q342 210 318 224" fill="none" stroke-width="5"/>
+<path d="M260 222 v10 M340 222 v10" stroke-width="4"/>
+<path d="M262 244 Q300 232 338 244 L332 276 Q300 290 268 276 Z" fill="#E8DCCE" stroke-width="4"/>
+<polygon points="290,244 310,244 300,256" fill="#C46B6B" stroke-width="3"/>
+<path d="M300 256 L300 264 M290 270 Q300 276 310 270" fill="none" stroke-width="3"/>
+<path d="M262 256 L196 246 M262 264 L192 268 M338 256 L404 246 M338 264 L408 268" stroke="#E8DCCE" stroke-width="2.5"/>
+</g>
+</svg></div>
   <div class="placeholder" id="placeholder" aria-hidden="true"><svg viewBox="0 0 200 200"><polygon points="100,8 180,54 180,146 100,192 20,146 20,54" fill="#161A21" stroke="#2A303A" stroke-width="3"/><g id="phIcon" transform="translate(64 64) scale(3)" fill="none" stroke="#3A414C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></g></svg><p>ARTE EM PRODUÇÃO</p></div>
   <div id="motes" aria-hidden="true"></div>
   <div id="fx" aria-hidden="true"></div>
@@ -2678,7 +2764,9 @@ const ICON = {
   quake:'<rect x="5" y="2" width="7" height="6" rx="1"/><path d="M8.5 8v4l-2 3h4l-2-3"/><path d="M2 21h20M7 21l2-3-1-2M14 21l-1-3 2-3M19 21l-2-2"/><path d="M15 3a4 4 0 0 1 0 6M18 1.5a7 7 0 0 1 0 9"/>',
   cement:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M7 8h10M7 13h10M12 8v5M10 13v8M14 13v8"/><path d="M3 18l2-2M21 18l-2-2"/>',
   sinkhole:'<ellipse cx="12" cy="16" rx="10" ry="5"/><ellipse cx="12" cy="16" rx="4" ry="2"/><path d="M9 3v7M15 4v7M7 8l2 2.5L11 8M13 9l2 2.5L17 9"/>',
-  bigbear:'<path d="M12 2c3 4 7 5 7 11a7 7 0 0 1-14 0c0-6 4-7 7-11z"/><circle cx="9" cy="10" r="1.5"/><circle cx="15" cy="10" r="1.5"/><path d="M8 15a4 3 0 0 0 8 0"/>'
+  bigbear:'<path d="M12 2c3 4 7 5 7 11a7 7 0 0 1-14 0c0-6 4-7 7-11z"/><circle cx="9" cy="10" r="1.5"/><circle cx="15" cy="10" r="1.5"/><path d="M8 15a4 3 0 0 0 8 0"/>',
+  phase:'<path d="M5 20c-2-6 0-13 7-15 7 2 9 9 7 15l-2.5-2-2.5 2.5L12 18l-2 2.5L7.5 18z" stroke-dasharray="3 2"/><path d="M7 7L6 2l4 3M17 7l1-5-4 3"/><path d="M9 11h1M14 11h1"/>',
+  soon:'<rect x="5" y="10" width="14" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/>'
 };
 const svgI = (k, c) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 
@@ -2724,7 +2812,13 @@ const AGENTS = [
   ab:[['tunnel','BURACO DE MINHOCA','ASSINATURA · 40 s','Toque para equipar (de novo, desequipa) e atire para cavar um túnel reto na mira até bater num obstáculo (cabem 3 lado a lado). Quem está dentro não vê fora e quem está fora não vê dentro; de fora é um tubo de teto redondo rachado de lava. Inimigo que entra ou sai fica lento por 1,5 s; o Bedrock e os aliados passam livres. Dura 8 s; volta em 40 s.'],
       ['quake','MARTELETE','200','Pisa forte com o martelete e manda um abalo sísmico na direção em que olha, atravessando paredes, e abre rachaduras grossas de lava no chão. Quem pega fica 5 s com náusea, metade da precisão e a mira invertida. Não causa dano.'],
       ['cement','PRISÃO INFERNAL','500','Joga uma rocha vulcânica na mira (velocidade do Relâmpago) que ricocheteia uma vez; no segundo obstáculo se despedaça. Quem ela pega fica preso numa rocha de lava (300 de vida) e queima 10 por segundo: 5 s direto ou 8 s depois do ricochete. O time do Bedrock mata o preso atirando nele; os aliados do preso atiram na rocha para soltar.'],
-      ['sinkhole','SUMIDOURO','ULT · 5 PONTOS','X abre o mapa inteiro (os inimigos continuam escondidos) e o Bedrock fica parado mirando: toque no mapa para escolher o lugar (tocar de novo muda) e X de novo para soltar; X sem lugar cancela. O chão derrete e vira lava borbulhando por 8 s: dentro, os inimigos andam 10% mais devagar e precisam correr para fora; quem para afunda até a cintura, fica preso até o fim e leva 15 por segundo.']]}
+      ['sinkhole','SUMIDOURO','ULT · 5 PONTOS','X abre o mapa inteiro (os inimigos continuam escondidos) e o Bedrock fica parado mirando: toque no mapa para escolher o lugar (tocar de novo muda) e X de novo para soltar; X sem lugar cancela. O chão derrete e vira lava borbulhando por 8 s: dentro, os inimigos andam 10% mais devagar e precisam correr para fora; quem para afunda até a cintura, fica preso até o fim e leva 15 por segundo.']]},
+ {id:'xereta', num:'08', name:'XERETA', cls:'ASSASSINO', ico:'assassino', art:true,
+  bio:'Gato de rua que virou ninja batedor. Anda pelos telhados sem fazer barulho, entra onde ninguém entra e volta sabendo onde está todo mundo.',
+  ab:[['soon','EM BREVE','ASSINATURA','Habilidade ainda em desenvolvimento.'],
+      ['soon','EM BREVE','200','Habilidade ainda em desenvolvimento.'],
+      ['soon','EM BREVE','500','Habilidade ainda em desenvolvimento.'],
+      ['phase','PASSO FANTASMA','ULT · 5 PONTOS','Sai desta dimensão por 12 s: ninguém vê o Xereta (nem os aliados, nem os inimigos), ele anda 30% mais rápido, sem som de passo, e nada o acerta. Também não atira, não usa faca nem habilidade, não planta, não desarma e não pega nada: só olha, e o que ele vê o time vê. Toque de novo para voltar antes. Quando volta, pode ser visto e morto.']]},
 ];
 
 const $ = id => document.getElementById(id);
@@ -2737,13 +2831,14 @@ const ferrolhoMini = '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon point
 const arpaoMini = '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="14,22 16,10 26,4 38,4 48,10 50,24 44,18 32,16 22,20" fill="#1E1A18" stroke="#0B0D10" stroke-width="3" stroke-linejoin="round"/><polygon points="18,20 46,20 50,36 44,52 20,52 14,36" fill="#A8724F" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/><polygon points="14,38 24,44 32,46 40,44 50,38 44,54 32,60 20,54" fill="#1E1A18" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/><path d="M20 30l8 0M36 30l8 0" stroke="#9FF7F1" stroke-width="3"/><path d="M8 4v56M3 10l5-8 5 8" stroke="#6A7482" stroke-width="3" fill="none"/></svg>';
 const vexMini = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="14" cy="26" r="6" fill="#55402F" stroke="#0B0D10" stroke-width="2.5"/><circle cx="13" cy="18" r="6.5" fill="#3A2A22" stroke="#0B0D10" stroke-width="2.5"/><circle cx="18" cy="11" r="7" fill="#3A2A22" stroke="#0B0D10" stroke-width="2.5"/><circle cx="26" cy="7" r="7.5" fill="#55402F" stroke="#0B0D10" stroke-width="2.5"/><circle cx="35" cy="6" r="7.5" fill="#3A2A22" stroke="#0B0D10" stroke-width="2.5"/><circle cx="44" cy="9" r="7" fill="#3A2A22" stroke="#0B0D10" stroke-width="2.5"/><circle cx="50" cy="16" r="6.5" fill="#55402F" stroke="#0B0D10" stroke-width="2.5"/><circle cx="51" cy="24" r="6" fill="#3A2A22" stroke="#0B0D10" stroke-width="2.5"/><circle cx="24" cy="15" r="6" fill="#3A2A22" stroke="#0B0D10" stroke-width="2.5"/><circle cx="33" cy="13" r="6.5" fill="#55402F" stroke="#0B0D10" stroke-width="2.5"/><circle cx="42" cy="16" r="6" fill="#3A2A22" stroke="#0B0D10" stroke-width="2.5"/><polygon points="18,20 46,20 48,38 42,52 22,52 16,38" fill="#D9A98A" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/><rect x="18" y="27" width="12" height="8" rx="2" fill="#56F08A" stroke="#0B0D10" stroke-width="2.5"/><rect x="34" y="27" width="12" height="8" rx="2" fill="#56F08A" stroke="#0B0D10" stroke-width="2.5"/><path d="M30 31h4" stroke="#0B0D10" stroke-width="2.5"/><path d="M27 45 Q32 48 37 45" fill="none" stroke="#0B0D10" stroke-width="2"/><polygon points="16,56 48,56 52,62 12,62" fill="#2A3340" stroke="#0B0D10" stroke-width="2.5"/><rect x="28" y="56" width="8" height="5" fill="#56F08A" stroke="#0B0D10" stroke-width="1.5"/></svg>';
 const rebitesMini = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M20 22 Q4 22 6 4 Q9 14 22 15 Z" fill="#3A3531" stroke="#0B0D10" stroke-width="2.2" stroke-linejoin="round"/><path d="M44 22 Q60 22 58 4 Q55 14 42 15 Z" fill="#3A3531" stroke="#0B0D10" stroke-width="2.2" stroke-linejoin="round"/><path d="M11 17 L14 14 M8 12 L11 10 M53 17 L50 14 M56 12 L53 10" stroke="#615A53" stroke-width="1.4" stroke-linecap="round"/><polygon points="16,20 22,11 32,9 42,11 48,20 51,36 49,50 42,57 22,57 15,50 13,36" fill="#B8381A" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/><polygon points="18,21 23,13 30.5,11.5 30.5,29 15.5,29" fill="#97938B"/><polygon points="33.5,11.5 41,13 46,21 48.5,29 33.5,29" fill="#88847D"/><polygon points="15.5,37 48.5,37 47.5,49 16.5,49" fill="#7E7A73"/><polygon points="18,51 46,51 41,55.5 23,55.5" fill="#97938B"/><polygon points="14,29 32,35 50,29 51,35 32,41 13,35" fill="#AAA69E" stroke="#0B0D10" stroke-width="1.8" stroke-linejoin="round"/><path d="M18 37 L29 41 L27 45 L20 44 Z M46 37 L35 41 L37 45 L44 44 Z" fill="#16120E"/><path d="M20 38.5 L28 41.5 L26.5 43.5 L21 43 Z M44 38.5 L36 41.5 L37.5 43.5 L43 43 Z" fill="#FFB23D"/><rect x="30" y="42" width="4" height="5" fill="#AAA69E" stroke="#0B0D10" stroke-width="1.2"/><path d="M22 48 L42 48 L39 55 L25 55 Z" fill="#16120E" stroke="#0B0D10" stroke-width="1.6" stroke-linejoin="round"/><path d="M25 50.5 L39 50.5 L37.5 53.5 L26.5 53.5 Z" fill="#FF8A2A"/><path d="M23 48 L26 52 L29 48 L32 52 L35 48 L38 52 L41 48 Z" fill="#C9C5BC" stroke="#0B0D10" stroke-width=".9" stroke-linejoin="round"/><path d="M26 55 L28.5 52 L31 55 L33.5 52 L36 55 L38 52.5 L39 55 Z" fill="#B5B1A8" stroke="#0B0D10" stroke-width=".9" stroke-linejoin="round"/><path d="M33 11 L30 17 L34 22 L31 29 M20 44 L18 49 M45 14 L41 20" fill="none" stroke="#FF5A1F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M33 11 L30 17 L34 22 L31 29 M20 44 L18 49 M45 14 L41 20" fill="none" stroke="#FFE7A0" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="25" r="1" fill="#5E5A54"/><circle cx="42" cy="25" r="1.2" fill="#5E5A54"/></svg>';
-const MINI = () => ({faisca: faiscaMini, aurora: auroraMini, nevoa: nevoaMini, ferrolho: ferrolhoMini, arpao: arpaoMini, vex: vexMini, rebites: rebitesMini});
+const xeretaMini = '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="10,30 13,4 27,17" fill="#3A3E47" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/><polygon points="54,30 51,4 37,17" fill="#3A3E47" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/><polygon points="15,25 15.5,11 23,18" fill="#C98F84"/><polygon points="49,25 48.5,11 41,18" fill="#C98F84"/><path d="M8 40 C8 22 18 14 32 14 C46 14 56 22 56 40 L50 56 L14 56 Z" fill="#2E323A" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/><path d="M16 36 C16 26 23 21 32 21 C41 21 48 26 48 36 L46 48 L18 48 Z" fill="#8A6F5A" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/><path d="M26 22 L28 28 M32 21 L32 27 M38 22 L36 28" stroke="#4A3A30" stroke-width="2.4" stroke-linecap="round"/><path d="M20 33 Q25 29 29 34 Q25 37 20 33 Z" fill="#C9D36A" stroke="#0B0D10" stroke-width="2"/><path d="M44 33 Q39 29 35 34 Q39 37 44 33 Z" fill="#C9D36A" stroke="#0B0D10" stroke-width="2"/><path d="M25 33 L25 33 M39 33 L39 33" stroke="#0B0D10" stroke-width="2.6" stroke-linecap="round"/><path d="M22 40 Q32 37 42 40 L40 48 L24 48 Z" fill="#E8DCCB" stroke="#0B0D10" stroke-width="2" stroke-linejoin="round"/><polygon points="30,39 34,39 32,42" fill="#C46B6B" stroke="#0B0D10" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 50 L54 50 L58 62 L6 62 Z" fill="#23262D" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/><path d="M14 54 L50 54" stroke="#E4572E" stroke-width="3"/></svg>';
+const MINI = () => ({faisca: faiscaMini, aurora: auroraMini, nevoa: nevoaMini, ferrolho: ferrolhoMini, arpao: arpaoMini, vex: vexMini, rebites: rebitesMini, xereta: xeretaMini});
 const faiscaMini = '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,4 48,10 56,26 56,44 46,56 18,56 8,44 8,26 16,10" fill="#313843" stroke="#0B0D10" stroke-width="3" stroke-linejoin="round"/><polygon points="20,22 44,22 48,38 42,52 22,52 16,38" fill="#B9825F" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/><polygon points="17,18 45,16 50,26 38,24 28,30 18,30" fill="#D9DEE4" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/><rect x="16" y="31" width="33" height="7" fill="#1E2229" stroke="#0B0D10" stroke-width="2.5"/><rect x="19" y="33" width="27" height="3" fill="#3FD0C9"/><polygon points="20,42 44,42 40,54 24,54" fill="#1E2229" stroke="#0B0D10" stroke-width="2.5" stroke-linejoin="round"/></svg>';
 
 
 const CX = 800, CY = 348;
 const R = (a, b) => a + Math.random() * (b - a);
-const FXCOL = {faisca:{flash:'#DFFFFD', accent:'#3FD0C9'}, aurora:{flash:'#C9FFF4', accent:'#7FEDE6'}, nevoa:{flash:'#EAFDFE', accent:'#CFF6F8'}, ferrolho:{flash:'#FFE2CF', accent:'#F26A21'}, arpao:{flash:'#DFF6FF', accent:'#FF9558'}, vex:{flash:'#DFFFE8', accent:'#56F08A'}, rebites:{flash:'#FFE6C8', accent:'#FF5A1F'}};
+const FXCOL = {faisca:{flash:'#DFFFFD', accent:'#3FD0C9'}, aurora:{flash:'#C9FFF4', accent:'#7FEDE6'}, nevoa:{flash:'#EAFDFE', accent:'#CFF6F8'}, ferrolho:{flash:'#FFE2CF', accent:'#F26A21'}, arpao:{flash:'#DFF6FF', accent:'#FF9558'}, vex:{flash:'#DFFFE8', accent:'#56F08A'}, rebites:{flash:'#FFE6C8', accent:'#FF5A1F'}, xereta:{flash:'#EDE6FF', accent:'#A98BFF'}};
 function add(html){ const fx = $('fx'); fx.insertAdjacentHTML('beforeend', html); }
 // Um só temporizador: trocar de campeão não pode apagar o efeito do novo.
 function clearFx(ms){ clearTimeout(window._fxT); window._fxT = setTimeout(() => { $('fx').innerHTML = ''; }, ms); }
@@ -2857,6 +2952,16 @@ FX.vex = function(big){
     h += `<span class="ripple" style="left:800px;top:600px;width:${160 + i * 90}px;height:${50 + i * 26}px;border-color:#56F08A;opacity:0;animation-delay:${(0.1 + i * 0.14).toFixed(2)}s"></span>`;
   add(h);
   if (big) setTimeout(shake, 300);
+  clearFx(1800);
+};
+FX.xereta = function(big){
+  // Passo Fantasma: o gato some num brilho violeta e volta.
+  const ch = document.querySelector('.char[data-art="xereta"]');
+  if (ch) { ch.classList.remove('xt-phase'); void ch.offsetWidth; ch.classList.add('xt-phase'); }
+  let h = '';
+  for (let i = 0; i < (big ? 3 : 1); i++)
+    h += `<span class="ripple" style="left:800px;top:600px;width:${180 + i * 90}px;height:${56 + i * 26}px;border-color:#A98BFF;opacity:0;animation-delay:${(0.1 + i * 0.16).toFixed(2)}s"></span>`;
+  add(h);
   clearFx(1800);
 };
 FX.rebites = function(big){
@@ -3037,7 +3142,7 @@ window.setMode = function (mode) {
 function showTeam(){
   if (gameMode === 'training') return;
   const minis = MINI();
-  const order = ['faisca', 'arpao', 'aurora', 'nevoa', 'ferrolho', 'vex', 'rebites'];
+  const order = ['faisca', 'arpao', 'aurora', 'nevoa', 'ferrolho', 'vex', 'rebites', 'xereta'];
   const team = [current, ...order.map((id) => AGENTS.find((a) => a.id === id)).filter((a) => a !== current)].slice(0, 5);
   $('teamList').innerHTML = team.map((a, i) =>
     `<li class="${i === 0 ? 'me' : ''}" style="animation-delay:${0.35 + i * 0.09}s">${minis[a.id] || ''}<b>${i === 0 ? 'VOCÊ' : 'BOT'}</b></li>`

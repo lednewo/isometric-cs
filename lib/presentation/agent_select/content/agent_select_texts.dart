@@ -12,6 +12,7 @@ String agentBio(AppLocalizations l, AgentKind kind) => switch (kind) {
   AgentKind.arpao => l.agentBioArpao,
   AgentKind.vex => l.agentBioVex,
   AgentKind.rebites => l.agentBioRebites,
+  AgentKind.xereta => l.agentBioXereta,
 };
 
 /// Descrição da habilidade [index] (0 a 3 = Q, E, C, X).
@@ -59,6 +60,12 @@ String agentAbilityText(AppLocalizations l, AgentKind kind, int index) {
       l.agentAbilityRebitesC,
       l.agentAbilityRebitesX,
     ],
+    AgentKind.xereta => [
+      l.agentAbilitySoon,
+      l.agentAbilitySoon,
+      l.agentAbilitySoon,
+      l.agentAbilityXeretaX,
+    ],
   };
   return texts[index];
 }
@@ -87,6 +94,8 @@ String agentAbilityTag(AppLocalizations l, AgentAbilityInfo ability) {
           : l.agentTagPrice('${ability.price}');
     case AbilityCostKind.ultimate:
       return l.agentTagUltimate('${AgentProfile.ultKills}');
+    case AbilityCostKind.soon:
+      return l.agentTagSoon;
   }
 }
 

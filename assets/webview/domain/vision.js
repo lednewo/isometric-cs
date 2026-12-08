@@ -42,7 +42,7 @@ function visibleEnemies(world, round, a, useFov) {
   // Cego (Clarão Estático, Frente Fria): não vê ninguém.
   if (a.blindUntil > round.elapsed) return out;
   for (const e of round.agents) {
-    if (!e.alive || e.team === a.team) continue;
+    if (!e.alive || e.team === a.team || phased(round, e)) continue;
     if (canSeeAgent(world, round, a, e, useFov ? CONFIG.botFov : null)) out.push({ e, d: Math.hypot(e.x - a.x, e.y - a.y) });
   }
   out.sort((p, q) => p.d - q.d);
@@ -54,6 +54,8 @@ function visibleEnemies(world, round, a, useFov) {
  * equipe, cada um com o seu cone (usado pela névoa de guerra da cena).
  */
 function visibleToTeam(world, round, team, target) {
+  // Passo Fantasma: ninguém vê o Xereta (nem aliado nem inimigo).
+  if (phased(round, target)) return false;
   // Marcado pelo Pulso Revelador: o time de quem marcou vê, só enquanto dura.
   if (target.team !== team && revealedTo(round, team, target)) return true;
   for (const a of round.agents) {

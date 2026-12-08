@@ -89,7 +89,7 @@ function coplanarPairs(THREE, model) {
 }
 
 const { THREE, AgentModels } = loadModels();
-const KINDS = ['faisca', 'arpao', 'aurora', 'nevoa', 'ferrolho', 'dummy', 'trabuco'];
+const KINDS = ['faisca', 'arpao', 'aurora', 'nevoa', 'ferrolho', 'xereta', 'dummy', 'trabuco'];
 
 for (const kind of KINDS) {
   test(`modelo ${kind}: sem faces coplanares que piscam`, () => {

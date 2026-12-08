@@ -37,6 +37,9 @@ class HudAbilityBar extends StatelessWidget {
   static String subtitle(AppLocalizations l10n, HudAbility a) {
     if (a.isUltimate) {
       if (a.active) {
+        // Passo Fantasma: segundos até voltar para esta dimensão.
+        final left = a.cooldown;
+        if (left != null) return '${left}s';
         return a.beam ? l10n.hudAbilityActive : l10n.hudAbilityTapForBeam;
       }
       if (a.ready) return l10n.hudAbilityReady;

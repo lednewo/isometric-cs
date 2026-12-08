@@ -447,6 +447,7 @@ const List<AgentKind> _botFaces = [
   AgentKind.arpao,
   AgentKind.vex,
   AgentKind.rebites,
+  AgentKind.xereta,
 ];
 
 /// Um time da sala: 5 vagas (ocupadas ou livres).

@@ -118,7 +118,8 @@ function minimapStateOf(now) {
     };
   }
   state.allies = round.agents
-    .filter((a) => a.alive && !a.isPlayer && !a.dummy && a.team === side && !inEnemyStorm(round, a)) // dentro da Nevasca inimiga: some
+    .filter((a) => a.alive && !a.isPlayer && !a.dummy && a.team === side && !inEnemyStorm(round, a) // dentro da Nevasca inimiga: some
+      && !phased(round, a)) // Passo Fantasma: nem o time vê
     .map((a) => ({ x: p2(a.x), y: p2(a.y), a: p2(a.angle) }));
   if (player && player.alive) state.player = { x: p2(player.x), y: p2(player.y), a: p2(player.angle) };
   return state;

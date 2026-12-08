@@ -8,12 +8,13 @@ function applyPlayer(world, round, a, input, dt, rng) {
   }
   if (input.drop) dropBomb(round, a, true);
   // Pegar a arma do chão (botão PEGAR / tecla V): troca pela que tem na mão.
-  if (input.pickup && (round.phase === 'live' || round.phase === 'ended')) {
+  const ghost = phased(round, a); // Passo Fantasma: só anda e olha
+  if (input.pickup && !ghost && (round.phase === 'live' || round.phase === 'ended')) {
     const d = nearestDrop(round, a);
     if (d) pickupWeapon(round, a, d);
   }
   // Só de pistola: passar por cima de uma arma principal no chão já pega.
-  if ((round.phase === 'live' || round.phase === 'ended') && a.alive && !primaryOf(a)) {
+  if (!ghost && (round.phase === 'live' || round.phase === 'ended') && a.alive && !primaryOf(a)) {
     const d = round.drops.find((o) => !isPistol(o.weapon)
       && Math.hypot(o.x - a.x, o.y - a.y) <= CONFIG.autoPickupRange);
     if (d) pickupWeapon(round, a, d);
@@ -88,6 +89,7 @@ function applyPlayer(world, round, a, input, dt, rng) {
 /** A habilidade do slot pode ser usada agora? */
 function canUseAbility(round, a, slot) {
   if (!a.alive || round.phase !== 'live' || a.silencedUntil > round.elapsed || a.detainedUntil > round.elapsed) return false;
+  if (phased(round, a)) return false;
   if (!KITS[a.kind] || !KITS[a.kind][slot]) return false;
   return slot === 'x' ? a.ult >= CONFIG.ultKills : a.ab[slot] > 0;
 }

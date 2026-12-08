@@ -52,6 +52,8 @@ function createAgent(id, team, tile, isPlayer, name, kind, squad, slot, loadout)
     quakeUntil: 0, rootedUntil: 0, encasedBy: null, sinkAim: null, inTunnel: null, sinkStill: 0,
     // Curto Circuito: fim da ultimate e se o raio está na mão (no lugar da arma).
     voltUntil: 0, dashReadyAt: 0, beam: false, beamAt: -1, beamEnd: null,
+    // Passo Fantasma (Xereta): fim da ultimate e se ainda está fora.
+    phaseUntil: 0, phaseOn: false,
     // Habilidade preparada (o próximo tiro a usa) e trava do gatilho.
     equipped: null, fireLock: false,
     alive: true,
@@ -183,6 +185,7 @@ function aliveCount(round, team) {
 /** 'plant', 'defuse' ou null: a ação de objetivo disponível para o agente. */
 function actionFor(world, round, a) {
   if (!a.alive || round.phase !== 'live') return null;
+  if (phased(round, a)) return null; // fora de fase: não planta nem desarma
   // Paralisado (Pacificador): não planta nem desarma.
   if (a.silencedUntil > round.elapsed || a.detainedUntil > round.elapsed) return null;
   const bomb = round.bomb;
@@ -194,6 +197,7 @@ function actionFor(world, round, a) {
 
 function applyDamage(round, shooter, target, amount) {
   if (!target.alive) return;
+  if (phased(round, target)) return; // Passo Fantasma: nada acerta
   let dmg = amount == null ? weaponOf(shooter).damage : amount;
   // Clone de Água (ultimate do Arpão): se o clone morreria, só ele morre e o
   // Arpão volta para onde ativou.

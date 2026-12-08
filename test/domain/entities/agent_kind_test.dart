@@ -34,9 +34,10 @@ void main() {
     expect(game, contains('ultKills: ${AgentProfile.ultKills},'));
     for (final kind in AgentKind.values) {
       final a = AgentProfile.of(kind).abilities;
-      expect(a[0].cost, AbilityCostKind.signature);
-      expect(a[1].price, 200);
-      expect(a[2].price, 500);
+      // Vaga "EM BREVE" (Xereta: só a ultimate por enquanto) não tem preço.
+      if (!a[0].isSoon) expect(a[0].cost, AbilityCostKind.signature);
+      if (!a[1].isSoon) expect(a[1].price, 200);
+      if (!a[2].isSoon) expect(a[2].price, 500);
       expect(a[3].isUltimate, isTrue);
     }
   });

@@ -344,7 +344,7 @@ test('startRound aceita o agente do jogador e ignora agente inválido', () => {
   s.App.startRound({ roundId: 4, playerSide: 'attack', playerAgent: 'chefao' });
   s.pump(100);
   assert.equal(s.run('round.agents.find((a) => a.isPlayer).kind'), 'arpao', 'mantém o último agente válido');
-  assert.equal(s.run('agentModels.size'), 14); // 7 campeões × 2 equipes
+  assert.equal(s.run('agentModels.size'), 16); // 8 campeões × 2 equipes
   assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });
 
@@ -1344,8 +1344,9 @@ test('ícones: cada habilidade de cada campeão e cada arma da loja têm SVG', (
   const path = require('node:path');
   const s = loadScene();
   const root = path.join(__dirname, '..', '..', 'assets', 'images');
-  const abilities = s.run('Object.values(KITS).flatMap((k) => Object.values(k))');
-  assert.equal(abilities.length, 28);
+  // Vagas sem habilidade (o Xereta só tem a ultimate por enquanto) ficam de fora.
+  const abilities = s.run('Object.values(KITS).flatMap((k) => Object.values(k)).filter(Boolean)');
+  assert.equal(abilities.length, 29);
   for (const id of abilities) assert.ok(fs.existsSync(path.join(root, 'abilities', `${id}.svg`)), id);
   for (const id of s.run('Object.keys(WEAPONS)')) {
     if (id === 'knife') continue;
@@ -1534,4 +1535,24 @@ test('todos os agentes com a mesma altura (pescoço na mesma linha)', () => {
     return p.y;
   })`);
   for (const y of ys) assert.ok(Math.abs(y - 0.75) < 1e-6, 'pescoço em ' + y);
+});
+
+test('Xereta na cena: só a ultimate na barra, sem habilidade na loja e fantasma no Passo Fantasma', () => {
+  const s = loadScene();
+  s.App.startRound({ roundId: 1, playerSide: 'attack', matchRound: 1, playerAgent: 'xereta', map: 'porto' });
+  s.pump(2);
+  const shop = s.run('shopStateOf()');
+  assert.equal(shop.categories.some((c) => c.cat === 'abilities'), false, 'nada de habilidade para comprar');
+  s.run('round.freeze = 0.001');
+  s.pump(3);
+  assert.deepEqual(Array.from(lastHud(s).abilities.slots.map((x) => x.slot)), ['x']);
+  s.run('round.agents[0].ult = CONFIG.ultKills');
+  s.App.input({ button: 'ability', slot: 'x' });
+  s.pump(3);
+  assert.equal(s.run('phased(round, round.agents[0])'), true);
+  const x = lastHud(s).abilities.slots[0];
+  assert.equal(x.active, true);
+  assert.ok(x.cooldown > 0 && x.cooldown <= 12);
+  assert.equal(s.run("agentModels.get('attack:xereta').userData.phased"), true, 'o jogador se vê como fantasma');
+  assert.equal(s.sent.some((m) => m.type === 'error'), false);
 });

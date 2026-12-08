@@ -12,6 +12,8 @@ const KITS = Object.freeze({
   arpao: { q: 'surge', e: 'waterbomb', c: 'dive', x: 'clone' },
   vex: { q: 'dragonfly', e: 'inhibitor', c: 'bear', x: 'bigbear' },
   rebites: { q: 'tunnel', e: 'quake', c: 'cement', x: 'sinkhole' },
+  // Xereta: por enquanto só a ultimate (Q, E e C chegam depois).
+  xereta: { q: null, e: null, c: null, x: 'phase' },
 });
 const ABILITY_NAMES = Object.freeze({
   dash: 'Investida', decoy: 'Impedância', orb: 'Relâmpago', voltage: 'Curto Circuito',
@@ -21,6 +23,7 @@ const ABILITY_NAMES = Object.freeze({
   surge: 'Ressaca', waterbomb: 'Hidrocanhão', dive: 'Mergulho', clone: 'Clone de Água',
   dragonfly: 'Drone Libélula', inhibitor: 'Pássaro Inibidor', bear: 'Ursa Menor', bigbear: 'Ursa Maior',
   tunnel: 'Buraco de Minhoca', quake: 'Martelete', cement: 'Prisão Infernal', sinkhole: 'Sumidouro',
+  phase: 'Passo Fantasma',
 });
 
 /**
@@ -41,6 +44,7 @@ const ABILITY_INFO = Object.freeze({
   bigbear: { instant: true },
   tunnel: { recharge: 40 }, // Q equipa (Q de novo desequipa); o tiro cava na mira; volta em 40 s
   sinkhole: { place: true }, // X mira no mapa; toque escolhe; X de novo solta (sinkholeControl)
+  phase: { instant: true }, // X liga na hora; X de novo volta antes (recastAbility)
 });
 
 // Arpão: Ressaca (sonar que empurra), Hidrocanhão (a onda da Frente Fria,
@@ -93,7 +97,8 @@ function abilityInfo(id) {
 }
 function chargesOf(kind, slot) {
   const id = KITS[kind] && KITS[kind][slot];
-  return (id && abilityInfo(id).charges) || 1;
+  if (!id) return 0; // vaga sem habilidade (Xereta: só a ultimate)
+  return abilityInfo(id).charges || 1;
 }
 
 // Curto Circuito (ultimate da Faísca): 10 s, +30% de velocidade, raio na mão.
@@ -110,6 +115,7 @@ function speedMul(round, a) {
   if (a.detainedUntil > round.elapsed) return 0; // Pacificador: paralisado
   const base = a.slowUntil > round.elapsed ? a.slowMul : 1;
   return base * (a.voltUntil > round.elapsed ? VOLTAGE.speed : 1) * (a.bigBear ? VEX.bigSpeed : 1)
+    * (phased(round, a) ? XERETA.phaseSpeed : 1) // Passo Fantasma: +30%
     * (sinkholeAt(round, a) ? REBITES.sinkSlow : 1); // Sumidouro: 10% mais lento
 }
 
@@ -127,7 +133,7 @@ function aimPoint(world, a, maxDist) {
 }
 
 function enemiesOf(round, a) {
-  return round.agents.filter((e) => e.alive && e.team !== a.team);
+  return round.agents.filter((e) => e.alive && e.team !== a.team && !phased(round, e));
 }
 
 function fx(round, data) {
@@ -292,6 +298,7 @@ function blizzardBlocks(round, x0, y0, x1, y1) {
 
 /** Frente Fria pegou o agente: tiro mais lento, -20 de vida que volta em 5 s. */
 function chill(round, e) {
+  if (phased(round, e)) return;
   const now = round.elapsed;
   e.fireSlowUntil = Math.max(e.fireSlowUntil || 0, now + ICE.chillTime);
   e.frostUntil = Math.max(e.frostUntil || 0, now + ICE.chillTime);
@@ -329,6 +336,8 @@ function detonateOrb(world, round, p) {
  * Retorna true se usou o toque.
  */
 function recastAbility(world, round, a, slot) {
+  // Passo Fantasma: X de novo volta para esta dimensão antes do tempo.
+  if (slot === 'x' && phased(round, a)) { endPhase(round, a); a.equipped = null; return true; }
   const orb = round.projectiles.find((p) => p.kind === 'orb' && p.ownerId === a.id && p.slot === slot);
   if (orb) { detonateOrb(world, round, orb); return true; }
   // Pássaro Inibidor no ar: o segundo toque explode.
@@ -420,6 +429,7 @@ function useAbility(world, round, a, slot, rng) {
   const kit = KITS[a.kind];
   const id = kit && kit[slot];
   if (!id || !a.alive || round.phase !== 'live') return false;
+  if (phased(round, a)) return false; // fora de fase: nada de habilidade
   if (a.silencedUntil > round.elapsed || a.detainedUntil > round.elapsed) return false; // paralisado
   if (voltDash(round, a, id)) {
     if (round.elapsed < (a.dashReadyAt || 0)) return false;
@@ -442,6 +452,10 @@ function useAbility(world, round, a, slot, rng) {
 }
 
 const ABILITY_FX = {
+  // ── Xereta ── (domain/xereta.js)
+  phase(world, round, a) {
+    return startPhase(round, a);
+  },
   // ── Faísca ──
   // Investida: dash de 8 m na mira com choques; deixa círculos de
   // curto-circuito no caminho (dano em quem pisar, 2 s).
@@ -859,7 +873,7 @@ function updateBear(world, round, dv, dt) {
   let target = null;
   let bestD = Infinity;
   for (const e of round.agents) {
-    if (!e.alive || e.team === dv.team) continue;
+    if (!e.alive || e.team === dv.team || phased(round, e)) continue;
     const d = Math.hypot(e.x - dv.x, e.y - dv.y);
     if (d < bestD) { bestD = d; target = e; }
   }
@@ -1120,7 +1134,7 @@ function updateBlizzards(round, dt) {
   for (const e of round.agents) {
     if (!e.alive) { e.blizDecay = 0; e.blizIn = false; e.blizShow = 0; continue; }
     const z = blizzardAt(round, e.x, e.y);
-    if (z && stormLive(round, z) && e.team !== z.team) {
+    if (z && stormLive(round, z) && e.team !== z.team && !phased(round, e)) {
       e.frostUntil = Math.max(e.frostUntil || 0, now + 0.4);
       let take = ICE.stormDps * dt;
       let entry = 0;
@@ -1176,6 +1190,7 @@ function updateAbilities(world, round, dt, rng) {
       a.chillDebt = 0;
     }
   }
+  updatePhases(round);
   updateProjectiles(world, round, dt);
   updateRebites(world, round, dt);
   // Ursa Maior: rastro de fogo verde por onde o Vex passa.
@@ -1245,7 +1260,7 @@ function updateAbilities(world, round, dt, rng) {
       let target = null;
       let bestD = FERROLHO.turretRange;
       for (const e of round.agents) {
-        if (!e.alive || e.team === dv.team) continue;
+        if (!e.alive || e.team === dv.team || phased(round, e)) continue;
         const d = Math.hypot(e.x - dv.x, e.y - dv.y);
         // Só no arco de 180° para onde o Trabuco foi posto.
         if (Math.abs(angleDiff(dv.facing, Math.atan2(e.y - dv.y, e.x - dv.x))) > FERROLHO.turretArc) continue;
@@ -1281,7 +1296,7 @@ function updateAbilities(world, round, dt, rng) {
       }
       // O que o drone vê, o time vê (e os bots do time ficam sabendo).
       for (const e of round.agents) {
-        if (e.alive && e.team !== dv.team && droneSees(world, round, dv, e.x, e.y)) round.intel[dv.team] = { x: e.x, y: e.y, t: now };
+        if (e.alive && e.team !== dv.team && !phased(round, e) && droneSees(world, round, dv, e.x, e.y)) round.intel[dv.team] = { x: e.x, y: e.y, t: now };
       }
     } else if (dv.kind === 'bear') {
       if (now >= dv.until) {
@@ -1300,7 +1315,7 @@ function updateAbilities(world, round, dt, rng) {
       // paralisado por 10 s, sem arma na mão.
       let count = 0;
       for (const e of round.agents) {
-        if (!e.alive || e.team === dv.team || Math.hypot(e.x - dv.x, e.y - dv.y) > dv.r) continue;
+        if (!e.alive || e.team === dv.team || phased(round, e) || Math.hypot(e.x - dv.x, e.y - dv.y) > dv.r) continue;
         e.detainedUntil = now + FERROLHO.peaceTime;
         e.equipped = null;
         e.beam = false;
@@ -1378,6 +1393,12 @@ function botAbilities(world, round, a, target, rng) {
       a.angle = Math.atan2(a.bot.heard.y - a.y, a.bot.heard.x - a.x);
       try_('e');
     }
+    return;
+  }
+  if (a.kind === 'xereta') {
+    // Passo Fantasma: sem ninguém à vista, sai na frente para olhar; com
+    // pouca vida diante de um inimigo, some para escapar.
+    if (a.ult >= CONFIG.ultKills && round.phase === 'live' && ((!target && rng() < 0.3) || (target && a.hp < 40))) try_('x');
     return;
   }
   if (a.kind === 'vex') {

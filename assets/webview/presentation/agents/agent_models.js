@@ -993,6 +993,206 @@ const AgentModels = (() => {
     return root;
   }
 
+  // ── Xereta (gato ninja batedor) ─────────────────────────────────
+  // Gato malhado em pé, de capuz com orelhas de fora, cachecol, capa com
+  // barra laranja, katana nas costas e rabo listrado. No Passo Fantasma
+  // (`ud.setPhase(true)`) vira um fantasma violeta translúcido.
+  function xereta() {
+    const C = {
+      cloth: toon(0x2e323a), cloth2: toon(0x22252c), cape: toon(0x363a44), wrap: toon(0x2a2d34),
+      fur: toon(0x8a6f5a), furDark: toon(0x4a3a30), cream: toon(0xe8dcce), earIn: toon(0xc98f84),
+      nose: toon(0xc46b6b), belt: toon(0x5a3e2b), metal: toon(0x7a808a), gear: toon(0x1e2229),
+      orange: toon(0xe4572e), eye: glow(0xd4e070), pupil: glow(0x101114), shoe: toon(0x1d2026),
+      pack: toon(0xc0392b),
+    };
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.scale.setScalar(UNIT);
+    root.add(body);
+
+    // Pernas: calça larga de ninja, caneleira com faixa laranja e pata de gato.
+    const legs = [-1, 1].map((side) => {
+      const leg = pivot(body, side * 8.5, 26, 0);
+      solid(chamferBox(14, 15, 14), C.cloth2, 0, -7.5, 0, [14, 15, 14], leg);
+      solid(chamferBox(11, 9, 11), C.wrap, 0, -18, 0, [11, 9, 11], leg);
+      decal(box(11.6, 2.2, 1), C.orange, 0, -15.5, 5.6, leg);
+      solid(chamferBox(12, 6, 16, 0.15), C.fur, 0, -23, 2, [12, 6, 16], leg);
+      // Dedinhos claros da pata.
+      [-3.4, 0, 3.4].forEach((x) => {
+        const toe = new THREE.Mesh(new THREE.SphereGeometry(2, 8, 6), C.cream);
+        toe.position.set(x, -24.6, 9.6);
+        leg.add(toe);
+      });
+      return leg;
+    });
+
+    const torso = pivot(body, 0, 26, 0);
+    torso.rotation.x = 0.06;
+    solid(chamferBox(28, 24, 19), C.cloth, 0, 13, 0, [28, 24, 19], torso);
+    // Barra da túnica (cobre o quadril).
+    solid(chamferBox(31, 9, 21, 0.05), C.cloth2, 0, -1, 0, [31, 9, 21], torso);
+    // Cinto de couro com fivela.
+    solid(box(30, 4.5, 20.5), C.belt, 0, 4, 0, [30, 4.5, 20.5], torso);
+    solid(box(6, 5.5, 2), C.metal, 0, 4, 10.8, [6, 5.5, 2], torso);
+    // Alça laranja na diagonal do peito.
+    decal(box(4, 30, 1), C.orange, 0, 15, 9.9, torso, 0.75);
+    decal(box(4, 30, 1), C.orange, 0, 15, -9.9, torso, -0.75);
+
+    // Capa: presa nos ombros, balança atrás; barra laranja embaixo.
+    const capePivot = pivot(torso, 0, 25, -10.5);
+    solid(box(32, 38, 2.4), C.cape, 0, -19, -1, [32, 38, 2.4], capePivot);
+    decal(box(32.4, 3.2, 1), C.orange, 0, -36, -2.4, capePivot);
+    decal(box(32.4, 3.2, 1), C.orange, 0, -36, 0.4, capePivot);
+
+    // Katana nas costas, na diagonal (cabo por cima do ombro direito).
+    const sword = pivot(torso, 2, 16, -14);
+    sword.rotation.z = -0.7;
+    solid(box(4, 34, 3.5), C.gear, 0, -4, 0, [4, 34, 3.5], sword);
+    solid(box(7.5, 2.2, 5.5), C.orange, 0, 14, 0, [7.5, 2.2, 5.5], sword);
+    solid(box(3.2, 12, 3.2), C.furDark, 0, 21, 0, [3.2, 12, 3.2], sword);
+    solid(box(4.2, 2.6, 4.2), C.orange, 0, 28, 0, [4.2, 2.6, 4.2], sword);
+
+    // Braços: manga escura, faixa no antebraço e mão de gato.
+    function arm(side) {
+      const a = pivot(torso, side * 17.5, 22, 0);
+      a.rotation.z = -side * 0.1;
+      solid(chamferBox(10, 12, 10), C.cloth, 0, -5, 0, [10, 12, 10], a);
+      solid(chamferBox(9, 11, 9), C.wrap, 0, -15.5, 0, [9, 11, 9], a);
+      decal(chamferBox(9.6, 1.6, 9.6), C.orange, 0, -12, 0, a);
+      solid(chamferBox(8, 6.4, 8), C.fur, 0, -24, 0.5, [8, 6.4, 8], a);
+      return a;
+    }
+    const gunArm = arm(-1);
+    const stock = pivot(gunArm, 0, 0, 0);
+    pistol(stock, C);
+    gunArm.rotation.x = -1.35;
+    const freeArm = arm(1);
+
+    // Rabo listrado (sai das costas, embaixo da capa), em gomos.
+    const tail = [];
+    let parent = pivot(torso, 0, 1, -9);
+    parent.rotation.x = -1.75;
+    for (let i = 0; i < 5; i++) {
+      const seg = pivot(parent, 0, i === 0 ? 0 : 7.2, 0);
+      const r = 3.4 - i * 0.35;
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r, 9, 8), i % 2 ? C.furDark : C.fur);
+      m.position.y = 4.5;
+      m.castShadow = true;
+      seg.add(m);
+      seg.rotation.x = i === 0 ? 0 : 0.32; // curva para cima
+      tail.push(seg);
+      parent = seg;
+    }
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(1.9, 8, 6), C.cream);
+    tip.position.y = 9.4;
+    parent.add(tip);
+
+    // Cachecol grosso no pescoço.
+    solid(chamferBox(26, 6.4, 23), C.wrap, 0, 27.2, 0, [26, 6.4, 23], torso);
+
+    // Cabeça de gato com capuz (orelhas para fora).
+    const head = pivot(torso, 0, 30, 0); head.userData.isHead = true;
+    solid(chamferBox(24, 21, 21), C.fur, 0, 11.5, 1.5, [24, 21, 21], head);
+    // Capuz: cobre topo, lados e nuca; o rosto fica de fora.
+    solid(chamferBox(29, 17, 24, 0.25), C.cloth, 0, 16, -2.5, [29, 17, 24], head);
+    solid(chamferBox(29, 9, 10), C.cloth, 0, 6, -7.5, [29, 9, 10], head);
+    // Orelhas atravessando o capuz.
+    const ears = [-1, 1].map((side) => {
+      const e = pivot(head, side * 9, 23, 0);
+      e.rotation.z = -side * 0.28;
+      const outer = new THREE.Mesh(new THREE.ConeGeometry(5, 11, 4), C.cloth);
+      outer.rotation.y = Math.PI / 4;
+      outer.position.y = 4.5;
+      e.add(outer);
+      const hull = new THREE.Mesh(outer.geometry, outline());
+      hull.scale.setScalar(1.12);
+      outer.add(hull);
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(2.6, 7, 4), C.earIn);
+      inner.rotation.y = Math.PI / 4;
+      inner.position.set(0, 3.6, 2.6);
+      e.add(inner);
+      return e;
+    });
+    // Rosto: listras na testa, olhos amarelados de pupila fina, focinho claro.
+    [-4.5, 0, 4.5].forEach((x) => decal(box(1.6, 5, 1), C.furDark, x, 17.5, 12.2, head, x * -0.05));
+    [-1, 1].forEach((side) => {
+      decal(box(6, 3.8, 1), C.eye, side * 5.4, 12.6, 12.3, head, side * -0.18);
+      decal(box(1.1, 3.4, 1), C.pupil, side * 5.4, 12.6, 12.5, head);
+      decal(box(5, 1, 1), C.furDark, side * 9, 7.5, 12.2, head, side * 0.2);
+    });
+    solid(chamferBox(12, 7, 6), C.cream, 0, 6, 11.8, [12, 7, 6], head);
+    decal(box(3.4, 2, 1), C.nose, 0, 9, 15, head);
+    // Bigodes.
+    [-1, 1].forEach((side) => [0, 1].forEach((k) => {
+      decal(box(9, 0.5, 0.5), C.cream, side * 10.5, 6.5 - k * 1.8, 14.4, head, side * (0.12 - k * 0.2));
+    }));
+
+    const pack = solid(box(18, 18, 6), C.pack, 0, 14, -16, [18, 18, 6], torso);
+    pack.visible = false;
+
+    // Fenda violeta no chão (só no Passo Fantasma).
+    const rift = new THREE.Mesh(new THREE.RingGeometry(18, 26, 28), ghost(0xa98bff, 0.5));
+    rift.rotation.x = -Math.PI / 2;
+    rift.position.y = 0.6;
+    rift.visible = false;
+    body.add(rift);
+
+    let phase = 0;
+    let t = 0;
+    const ud = { kind: 'xereta', pack, legs, phased: false };
+    function animate(dt, speed, alive) {
+      if (!alive) return;
+      t += dt;
+      const walking = speed > 0.3;
+      phase += walking ? speed * dt * 4.4 : 0;
+      const s = walking ? Math.sin(phase) : 0;
+      const bob = walking ? 1.4 * Math.abs(Math.sin(phase)) : 0.4 * Math.sin(t * 2);
+      legs[0].rotation.x = 0.55 * s;
+      legs[1].rotation.x = -0.55 * s;
+      torso.position.y = 26 + bob;
+      gunArm.rotation.x = -1.35 + 0.06 * s;
+      freeArm.rotation.x = 0.45 * s;
+      capePivot.rotation.x = 0.1 + (walking ? 0.25 + 0.08 * s : 0.03 * Math.sin(t * 1.6));
+      tail.forEach((seg, i) => {
+        seg.rotation.z = (0.16 + 0.05 * i) * Math.sin(t * 2.2 - i * 0.6 + (walking ? phase * 0.5 : 0));
+      });
+      // Orelha que mexe de vez em quando.
+      const twitch = Math.max(0, Math.sin(t * 0.9) - 0.93) * 6;
+      ears[0].rotation.z = 0.28 + twitch * 0.4;
+      head.rotation.z = 0.03 * Math.sin(t * 1.1);
+      if (ud.phased) {
+        rift.visible = true;
+        rift.rotation.z = t * 1.2;
+        rift.scale.setScalar(1 + 0.08 * Math.sin(t * 5));
+      } else rift.visible = false;
+    }
+    // Passo Fantasma: tudo vira um fantasma violeta translúcido (sem contorno).
+    const phantom = ghost(0xa98bff, 0.32);
+    function setPhase(on) {
+      // Ligado: repassa todo quadro (a arma trocada na mão também vira fantasma).
+      if (ud.phased === on && !on) return;
+      ud.phased = on;
+      root.traverse((o) => {
+        if (!o.isMesh || o === rift) return;
+        if (o.material === outline()) { o.visible = !on; return; }
+        if (on) {
+          if (o.material === phantom) return;
+          o.userData.baseMat = o.material;
+          o.material = phantom;
+        } else if (o.userData.baseMat) {
+          o.material = o.userData.baseMat;
+          o.userData.baseMat = null;
+        }
+      });
+    }
+    ud.animate = animate;
+    ud.setPhase = setPhase;
+    root.userData = ud;
+    rigWeapon(root, { gunArm, freeArm, stock, gripY: -29 });
+    animate(0, 0, true);
+    return root;
+  }
+
   // ── Ursa Menor (holograma de urso robô do Vex) ───────────────────
   // Urso robô de 4 patas, translúcido e verde, com orelhas redondas e
   // viseira. Anda nas 4 patas; no ataque se apoia em 3 e golpeia com a
@@ -1737,7 +1937,7 @@ const AgentModels = (() => {
   }
 
   return Object.freeze({ faisca: sameHeight(faisca), aurora: sameHeight(aurora), nevoa: sameHeight(nevoa), ferrolho: sameHeight(ferrolho),
-    trabuco, arpao: sameHeight(arpao), vex: sameHeight(vex), rebites: sameHeight(rebites), bearBot, rocketBird, dummy, equip, droppedGun, floatingGun, weaponIds: Object.keys(GUN_BUILD),
+    trabuco, arpao: sameHeight(arpao), vex: sameHeight(vex), rebites: sameHeight(rebites), xereta: sameHeight(xereta), bearBot, rocketBird, dummy, equip, droppedGun, floatingGun, weaponIds: Object.keys(GUN_BUILD),
     // Peças para montar modelos fora deste arquivo (p. ex. drone_suporte.js).
     parts: Object.freeze({ UNIT, toon, glow, ghost, box, chamferBox, solid, decal, pivot }) });
 })();

@@ -12,13 +12,17 @@ function abilityBarOf(player) {
   const t = round.elapsed;
   const volt = player.voltUntil > t;
   const bear = !!player.bigBear; // Ursa Maior ligada
-  const slots = ['q', 'e', 'c', 'x'].map((slot) => {
+  const phase = player.phaseUntil > t; // Passo Fantasma ligado
+  // Vaga sem habilidade (Xereta: só a ultimate) não aparece na barra.
+  const slots = ['q', 'e', 'c', 'x'].filter((slot) => kit[slot]).map((slot) => {
     const id = kit[slot];
     const base = { slot, ability: id, name: ABILITY_NAMES[id], equipped: player.equipped === slot };
     if (slot === 'x') {
       const kills = Math.min(player.ult, CONFIG.ultKills);
-      return { ...base, kills, needed: CONFIG.ultKills, ready: kills >= CONFIG.ultKills || volt || bear,
-        active: volt || bear, beam: (volt && !!player.beam) || bear };
+      return { ...base, kills, needed: CONFIG.ultKills, ready: kills >= CONFIG.ultKills || volt || bear || phase,
+        active: volt || bear || phase, beam: (volt && !!player.beam) || bear || phase,
+        // Passo Fantasma: segundos até voltar para esta dimensão.
+        cooldown: phase ? Math.ceil(player.phaseUntil - t) : null };
     }
     const charges = player.ab[slot];
     // Faísca de ultimate ligada: Investida infinita (pronta a cada 0,5 s).

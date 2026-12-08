@@ -34,5 +34,7 @@ const Map<String, String> abilityIconPaths = {
   'quake': '<rect x="5" y="2" width="7" height="6" rx="1"/><path d="M8.5 8v4l-2 3h4l-2-3"/><path d="M2 21h20M7 21l2-3-1-2M14 21l-1-3 2-3M19 21l-2-2"/><path d="M15 3a4 4 0 0 1 0 6M18 1.5a7 7 0 0 1 0 9"/>',
   'cement': '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M7 8h10M7 13h10M12 8v5M10 13v8M14 13v8"/><path d="M3 18l2-2M21 18l-2-2"/>',
   'sinkhole': '<ellipse cx="12" cy="16" rx="10" ry="5"/><ellipse cx="12" cy="16" rx="4" ry="2"/><path d="M9 3v7M15 4v7M7 8l2 2.5L11 8M13 9l2 2.5L17 9"/>',
+  'phase': '<path d="M5 20c-2-6 0-13 7-15 7 2 9 9 7 15l-2.5-2-2.5 2.5L12 18l-2 2.5L7.5 18z" stroke-dasharray="3 2"/><path d="M7 7L6 2l4 3M17 7l1-5-4 3"/><path d="M9 11h1M14 11h1"/>',
+  'soon': '<rect x="5" y="10" width="14" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/>',
   'bigbear': '<path d="M12 2c3 4 7 5 7 11a7 7 0 0 1-14 0c0-6 4-7 7-11z"/><circle cx="9" cy="10" r="1.5"/><circle cx="15" cy="10" r="1.5"/><path d="M8 15a4 3 0 0 0 8 0"/>',
 };

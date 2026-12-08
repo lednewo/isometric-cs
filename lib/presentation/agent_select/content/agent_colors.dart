@@ -12,5 +12,6 @@ extension AgentKindColor on AgentKind {
     AgentKind.ferrolho => const Color(0xFFF26A21), // aço quente
     AgentKind.vex => const Color(0xFF56F08A), // holograma verde
     AgentKind.rebites => const Color(0xFFF2B233), // amarelo de obra
+    AgentKind.xereta => const Color(0xFFA98BFF), // outra dimensão
   };
 }

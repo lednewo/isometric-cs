@@ -47,7 +47,7 @@ function nearestDrop(round, a, range = CONFIG.weaponPickupRange) {
 /** Pega a arma do chão e deixa a sua no lugar (troca). */
 function pickupWeapon(round, a, drop) {
   const i = round.drops.indexOf(drop);
-  if (i < 0 || !a.alive) return false;
+  if (i < 0 || !a.alive || phased(round, a)) return false; // fora de fase: não pega nada
   round.drops.splice(i, 1);
   // Vai para a vaga do tipo dela; a que estava lá (se tinha) cai no lugar.
   const out = equipGun(a, drop);
@@ -59,7 +59,7 @@ function pickupWeapon(round, a, drop) {
 
 /** Bot: a melhor arma no chão (mais dano que a dele) que vale ir buscar. */
 function botDropGoal(round, a) {
-  if (round.phase !== 'live' || a.hasBomb) return null;
+  if (round.phase !== 'live' || a.hasBomb || phased(round, a)) return null;
   let best = null;
   for (const d of round.drops) {
     // Compara com a arma da mesma vaga (principal com principal…); vaga
